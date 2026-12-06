@@ -59,17 +59,13 @@ class Asset(models.Model):
         null=True
     )
 
-    purchase_date = models.DateField(
-        blank=True,
-        null=True
-    )
-
     purchase_price = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         blank=True,
         null=True
     )
+
 
     status = models.CharField(
         max_length=20,

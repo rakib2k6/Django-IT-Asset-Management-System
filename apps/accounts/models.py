@@ -8,8 +8,8 @@ from .managers import CustomUserManager
 class User(AbstractBaseUser, PermissionsMixin):
 
     email = models.EmailField(
-        unique=True,
-        max_length=255
+        max_length=255,
+        unique=True
     )
 
     first_name = models.CharField(
