@@ -9,6 +9,7 @@ pymysql = "*"
 python-dotenv = "*"
 pillow = "*"
 django-filter = "*"
+django-jazzmin = "*"
 
 [dev-packages]
 

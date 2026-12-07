@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "92334cee7e10a6c52c113a648c95528bcc7d2d6c8d62c7200f06d1fe29f1c46f"
+            "sha256": "4f6eaa7c48181dc15a75e5d331323d27f940ce52cbf030caf5380c47df22c7c3"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -42,6 +42,15 @@
             "index": "pypi",
             "markers": "python_version >= '3.11'",
             "version": "==26.2"
+        },
+        "django-jazzmin": {
+            "hashes": [
+                "sha256:b2916b28884974950c37eeb5a9c0567aad879e641861dcbdb0d5a53c86a7ee5e",
+                "sha256:f0f8d03a89047e4263e7abed9c8f0c19b32d2ee230873eb0bcd637a5f2ab37aa"
+            ],
+            "index": "pypi",
+            "markers": "python_version >= '3.11'",
+            "version": "==4.1.1"
         },
         "pillow": {
             "hashes": [

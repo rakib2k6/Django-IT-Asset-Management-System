@@ -1,0 +1,281 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asset Management</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 30px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        h1 {
+            margin: 0;
+        }
+
+        .summary {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .summary h3 {
+            margin: 0 0 8px;
+            color: #666;
+        }
+
+        .summary p {
+            font-size: 28px;
+            font-weight: bold;
+            margin: 0;
+        }
+
+        
+        .filter-form {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        
+        .filter-form input,
+        .filter-form select {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            flex: 1;
+            min-width: 150px;
+        }
+        
+        .filter-form button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        .reset-btn {
+            background: #6b7280;
+            color: white;
+            padding: 10px 16px;
+            text-decoration: none;
+            border-radius: 5px;
+        }
+        
+
+        .btn {
+            background: #2563eb;
+            color: white;
+            padding: 10px 16px;
+            text-decoration: none;
+            border-radius: 5px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 13px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        th {
+            background: #e9eef5;
+        }
+
+        .status {
+            padding: 5px 9px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        .available {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .assigned {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .maintenance {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .retired {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 30px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h1>Asset Management</h1>
+
+        <a href="{% url 'asset_create' %}" class="btn">
+            Add New Asset
+        </a>
+        
+    </div>
+
+    <div class="summary">
+        <h3>Total Assets</h3>
+        <p>{{ total_assets }}</p>
+    </div>
+
+    
+    <form method="GET" class="filter-form">
+    
+        <!-- Search -->
+        <input
+            type="text"
+            name="q"
+            placeholder="Search by asset name, tag, brand..."
+            value="{{ search_query }}"
+        >
+    
+        <!-- Status Filter -->
+        <select name="status">
+            <option value="">All Status</option>
+    
+            {% for value, label in status_choices %}
+                <option
+                    value="{{ value }}"
+                    {% if selected_status == value %}selected{% endif %}
+                >
+                    {{ label }}
+                </option>
+            {% endfor %}
+        </select>
+    
+        <!-- Category Filter -->
+        <select name="category">
+            <option value="">All Categories</option>
+    
+            {% for category in categories %}
+                <option
+                    value="{{ category.id }}"
+                    {% if selected_category == category.id|stringformat:"s" %}
+                        selected
+                    {% endif %}
+                >
+                    {{ category.name }}
+                </option>
+            {% endfor %}
+        </select>
+    
+        <button type="submit">Search / Filter</button>
+    
+        <a href="{% url 'asset_list' %}" class="reset-btn">
+            Reset
+        </a>
+    
+    </form>
+    
+
+    <table>
+        <thead>
+            <tr>
+                <th>Asset Tag</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Brand</th>
+                <th>Model</th>
+                <th>Serial Number</th>
+                <th>Purchase Price</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for asset in assets %}
+            <tr>
+                <td>{{ asset.asset_tag }}</td>
+                <td>{{ asset.name }}</td>
+                <td>{{ asset.category.name }}</td>
+                <td>{{ asset.brand|default:"-" }}</td>
+                <td>{{ asset.model_number|default:"-" }}</td>
+                <td>{{ asset.serial_number|default:"-" }}</td>
+                <td>{{ asset.purchase_price|default:"-" }}</td>
+
+                <td>
+                    <span class="status {{ asset.status }}">
+                        {{ asset.get_status_display }}
+                    </span>
+                </td>
+
+                <td>
+                    <a href="{% url 'asset_update' asset.pk %}"
+                       style="color: #2563eb; text-decoration: none; font-weight: bold;">
+                        Edit
+                    </a>
+                
+                    |
+                
+                    <a href="{% url 'asset_delete' asset.pk %}"
+                        style="color: #dc2626; text-decoration: none; font-weight: bold;">
+                        Delete
+                    </a>
+                </td>
+            </tr>
+
+            {% empty %}
+            <tr>
+                <td colspan="9" class="empty">
+                    No assets found.
+                </td>
+            </tr>
+            {% endfor %}
+
+        </tbody>
+    </table>
+
+</div>
+
+</body>
+</html>

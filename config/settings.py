@@ -38,6 +38,7 @@ LLOWED_HOSTS = [
 # Application definition
 
 INSTALLED_APPS = [
+    "jazzmin",
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -155,3 +156,51 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "accounts.User"
+
+
+# ==========================================
+# JAZZMIN ADMIN CUSTOMIZATION
+# ==========================================
+
+JAZZMIN_SETTINGS = {
+    "site_title": "ITAMS Administration",
+    "site_header": "IT Asset Management System",
+    "site_brand": "ITAMS",
+    "welcome_sign": "Welcome to IT Asset Management System",
+    "copyright": "ITAMS",
+
+    # Search models from admin panel
+   
+    "search_model": [
+        "accounts.User",
+        "employees.Employee",
+        "assets.Asset",
+    ],
+
+
+    # Top menu links
+    "topmenu_links": [
+        {"name": "Home", "url": "admin:index", "permissions": ["auth.view_user"]},
+        {"name": "View Website", "url": "/", "new_window": False},
+    ],
+
+    # Sidebar icons
+    "icons": {
+        "auth": "fas fa-users-cog",
+        "apps.accounts": "fas fa-user-shield",
+        "apps.accounts.user": "fas fa-user",
+        "apps.employees": "fas fa-id-card",
+        "apps.employees.employee": "fas fa-user-tie",
+        "apps.assets": "fas fa-laptop",
+        "apps.assets.asset": "fas fa-desktop",
+        "apps.assets.assetcategory": "fas fa-tags",
+        "apps.assignments": "fas fa-exchange-alt",
+    },
+
+    # UI settings
+    "show_ui_builder": True,
+    "navigation_expanded": True,
+    "show_sidebar": True,
+    "hide_apps": [],
+    "hide_models": [],
+}
