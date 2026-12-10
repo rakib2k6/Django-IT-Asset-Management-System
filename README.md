@@ -1,95 +1,290 @@
 # Django IT Asset Management System (ITAMS)
 
-A basic-to-mid-level IT Asset Management System built with Django and MySQL.
+**Django IT Asset Management System (ITAMS)** একটি Web-Based IT Asset Management Application। এই সিস্টেমের মাধ্যমে একটি প্রতিষ্ঠানের Employee, IT Assets এবং Asset Assignment সহজে পরিচালনা ও পর্যবেক্ষণ করা যায়।
+
+এই Project তৈরি করা হয়েছে Python, Django, MySQL এবং Bootstrap 5 ব্যবহার করে।
+
+---
 
 ## Project Overview
 
-This application helps an organization manage IT assets, employee information, asset assignments, and returns from a centralized system.
+IT Asset Management System-এর মূল উদ্দেশ্য হলো প্রতিষ্ঠানের IT Equipment যেমন Laptop, Desktop, Monitor, Printer এবং Networking Devices-এর তথ্য সংরক্ষণ, পরিচালনা এবং Employee-দের মধ্যে Asset Assignment ট্র্যাক করা।
+
+Dashboard থেকে গুরুত্বপূর্ণ তথ্য এবং Asset-এর বর্তমান অবস্থা সহজে দেখা যায়।
 
 ## Features
 
-- Email-based user authentication
-- Employee management (CRUD)
-- IT asset management (CRUD)
-- Asset category management
-- Asset assignment and return
-- Assignment history
-- Dashboard with asset statistics
+### 1. Dashboard
+- Total Employees এবং Total Assets দেখানো।
+- Available, Assigned, Maintenance এবং Retired Asset-এর সংখ্যা দেখা।
+- Recent Asset Assignments দেখা।
+- গুরুত্বপূর্ণ Management Page-এ দ্রুত যাওয়ার সুবিধা।
 
-## Technology Stack
+### 2. Employee Management
+- নতুন Employee তৈরি করা।
+- Employee Information Update করা।
+- Employee Information Delete করা।
+- Employee Search এবং Filter করা।
+- Employee ID, Name, Email, Department এবং Status পরিচালনা করা।
 
-- Python
-- Django
-- MySQL
-- HTML5
-- CSS3
-- Bootstrap
-- JavaScript
-- Git and GitHub
-- Pipenv
+### 3. Asset Management
+- নতুন Asset তৈরি করা।
+- Asset Information Update এবং Delete করা।
+- Asset Category পরিচালনা করা।
+- Asset Tag, Name, Brand এবং Model দিয়ে Search করা।
+- Status এবং Category অনুযায়ী Filter করা।
+- Asset Status পরিচালনা:
+  - Available
+  - Assigned
+  - Maintenance
+  - Retired
+
+### 4. Assignment Management
+- Employee-কে Asset Assign করা।
+- Assignment Information দেখা এবং Update করা।
+- Asset Return Management।
+- Active এবং Returned Assignment দেখা।
+- Employee ও Asset Information দিয়ে Search করা।
+- Assignment Date এবং Status অনুযায়ী Filter করা।
+- একই Asset একাধিক Employee-কে Active অবস্থায় Assign হওয়া প্রতিরোধ করা।
+- Asset Return করার পর Available Status-এ ফিরিয়ে আনা।
+
+### 5. Authentication and Admin
+- Django Custom User Model।
+- Django Admin Panel।
+- Admin-এর মাধ্যমে Data Management।
+
+### 6. Demo Data
+- একটি Custom Django Management Command দিয়ে Demo Data তৈরি করা।
+- Employee, Asset Category, Asset এবং Assignment-এর Sample Data Insert করা।
+
+---
+
+## Technologies Used
+
+| Technology | Usage |
+|---|---|
+| Python | Backend Programming |
+| Django 5.2.19 | Web Framework |
+| MySQL 8.0.46 | Database |
+| HTML5 | Web Structure |
+| CSS3 | Styling |
+| Bootstrap 5 | Responsive UI |
+| Bootstrap Icons | Icons |
+| JavaScript | Frontend Interaction |
+| Git & GitHub | Version Control |
+
+---
 
 ## Project Structure
 
 ```text
 django_itams/
-├── config/
+│
 ├── apps/
 │   ├── accounts/
 │   ├── employees/
+│   │   └── management/
+│   │       └── commands/
+│   │           └── seed_demo_data.py
 │   ├── assets/
 │   └── assignments/
+│
+├── config/
+│
 ├── templates/
+│   ├── base.html
+│   ├── dashboard.html
+│   ├── employees/
+│   ├── assets/
+│   └── assignments/
+│
 ├── static/
 ├── media/
-├── docs/
+│
 ├── manage.py
 ├── Pipfile
-└── Pipfile.lock
+├── Pipfile.lock
+├── README.md
+└── .gitignore
 ```
 
-## Installation
+---
 
-### 1. Clone the repository
+## Installation Guide
+
+### Step 1: Clone Repository
 
 ```bash
-git clone YOUR_REPOSITORY_URL
-cd django_itams
+git clone https://github.com/rakib2k6/Django-IT-Asset-Management-System.git
 ```
 
-### 2. Install dependencies
+### Step 2: Project Directory-তে প্রবেশ করুন
+
+```bash
+cd Django-IT-Asset-Management-System
+```
+
+### Step 3: Pipenv Install করুন
+
+```bash
+pip install pipenv
+```
+
+### Step 4: Project Dependencies Install করুন
 
 ```bash
 pipenv install
 ```
 
-### 3. Configure environment variables
-
-Create a `.env` file in the project root using `.env.example` as a reference.
-
-Configure your local Django secret key and MySQL database credentials.
-
-### 4. Run database migrations
+### Step 5: Virtual Environment Activate করুন
 
 ```bash
-pipenv run python manage.py migrate
+pipenv shell
 ```
 
-### 5. Run the development server
+---
+
+## Database Configuration
+
+এই Project-এ MySQL Database ব্যবহার করা হয়েছে।
+
+প্রথমে MySQL Server চালু করুন এবং MySQL Workbench অথবা MySQL Command Line ব্যবহার করে Database তৈরি করুন।
+
+```sql
+CREATE DATABASE django_itams_db
+CHARACTER SET utf8mb4
+COLLATE utf8mb4_0900_ai_ci;
+```
+
+Project-এর root directory-তে `.env` নামে একটি ফাইল তৈরি করুন।
+
+`.env` ফাইলে নিচের configuration যুক্ত করুন:
+
+```env
+SECRET_KEY=your-django-secret-key
+DEBUG=True
+ALLOWED_HOSTS=127.0.0.1,localhost
+
+DB_NAME=django_itams_db
+DB_USER=your_mysql_username
+DB_PASSWORD=your_mysql_password
+DB_HOST=127.0.0.1
+DB_PORT=3307
+```
+
+**গুরুত্বপূর্ণ:** নিজের MySQL username এবং password ব্যবহার করবেন। `.env` ফাইল কখনো GitHub-এ Upload করবেন না।
+
+---
+
+## Run the Project
+
+### Step 1: Apply Migrations
 
 ```bash
-pipenv run python manage.py runserver
+python manage.py makemigrations
+python manage.py migrate
 ```
 
-## Project Documentation
+### Step 2: Create Superuser
 
-See `docs/PROJECT_DOCUMENTATION.md` for the project scope, modules, database design, and development roadmap.
+```bash
+python manage.py createsuperuser
+```
 
-## Project Status
+Admin Username, Email এবং Password দিন।
 
-Currently under development.
+### Step 3: Run Development Server
 
-## Author
+```bash
+python manage.py runserver
+```
 
-Rakibul Islam
+Browser-এ Project খুলুন:
 
-GitHub: [rakib2k6](https://github.com/rakib2k6)
+```text
+http://127.0.0.1:8000/
+```
+
+Admin Panel:
+
+```text
+http://127.0.0.1:8000/admin/
+```
+
+---
+
+## Demo Data Insert
+
+Project-এর Management Command ব্যবহার করে Demo Data তৈরি করা যায়।
+
+```bash
+python manage.py seed_demo_data
+```
+
+এই Command-এর মাধ্যমে Sample Data তৈরি হবে:
+
+| Data | Quantity |
+|---|---:|
+| Employees | 20 |
+| Asset Categories | 5 |
+| Assets | 30 |
+| Assignments | 15 |
+| Active Assignments | 7 |
+| Returned Assignments | 8 |
+
+এটি Testing এবং Demonstration-এর জন্য তৈরি করা হয়েছে।
+
+---
+
+## Main Application URLs
+
+| Page | URL |
+|---|---|
+| Dashboard | `/` |
+| Employee Management | `/employees/` |
+| Asset Management | `/assets/` |
+| Assignment Management | `/assignments/` |
+| Admin Panel | `/admin/` |
+
+---
+
+## Testing
+
+Django System Check:
+
+```bash
+python manage.py check
+```
+
+Migration Check:
+
+```bash
+python manage.py makemigrations --check --dry-run
+```
+
+Run Tests:
+
+```bash
+python manage.py test
+```
+
+---
+
+## Developer
+
+**Project:** Django IT Asset Management System
+
+**Developer:** Rakibul Islam
+
+**GitHub:** [rakib2k6](https://github.com/rakib2k6)
+
+**Repository:** [Django IT Asset Management System](https://github.com/rakib2k6/Django-IT-Asset-Management-System)
+
+**Target Role:** Junior Python and Django Developer
+
+---
+
+## License
+
+This project was developed for educational purposes and practical learning of Django Web Application Development.
