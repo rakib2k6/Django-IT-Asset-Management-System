@@ -1,215 +1,228 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{% extends 'base.html' %}
 
-    <title>ITAMS Dashboard</title>
+{% block title %}Dashboard - ITAMS{% endblock %}
 
-    <style>
-        * {
-            box-sizing: border-box;
-        }
+{% block content %}
 
-        body {
-            margin: 0;
-            padding: 25px;
-            font-family: Arial, sans-serif;
-            background: #f4f6f9;
-            color: #333;
-        }
+<div class="container-fluid py-3">
 
-        .container {
-            max-width: 1200px;
-            margin: auto;
-        }
+    <!-- Dashboard Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">
+                <i class="bi bi-speedometer2 me-2"></i>Dashboard
+            </h2>
+            <p class="text-muted mb-0">
+                IT Asset Management System Overview
+            </p>
+        </div>
 
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 30px;
-            flex-wrap: wrap;
-            gap: 15px;
-        }
-
-        .header h1 {
-            margin: 0;
-        }
-
-        .header a {
-            text-decoration: none;
-            background: #343a40;
-            color: white;
-            padding: 10px 18px;
-            border-radius: 5px;
-        }
-
-        .cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 20px;
-            margin-bottom: 35px;
-        }
-
-        .card {
-            background: white;
-            padding: 25px;
-            border-radius: 10px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-        }
-
-        .card h3 {
-            margin: 0 0 15px;
-            color: #666;
-            font-size: 15px;
-        }
-
-        .card h2 {
-            margin: 0;
-            font-size: 32px;
-        }
-
-        .section {
-            background: white;
-            padding: 25px;
-            border-radius: 10px;
-            overflow-x: auto;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 20px;
-        }
-
-        th, td {
-            padding: 14px;
-            text-align: left;
-            border-bottom: 1px solid #eee;
-        }
-
-        th {
-            background: #f8f9fa;
-        }
-
-        .empty {
-            text-align: center;
-            color: #777;
-            padding: 25px;
-        }
-
-        @media (max-width: 600px) {
-            body {
-                padding: 15px;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-<div class="container">
-
-    <div class="header">
-        <h1>ITAMS Dashboard</h1>
-
-        <a href="{% url 'admin:index' %}">
-            Admin Panel
+        <a href="{% url 'admin:index' %}" class="btn btn-outline-dark mt-2 mt-md-0">
+            <i class="bi bi-gear me-1"></i> Admin Panel
         </a>
     </div>
 
-    <div class="cards">
+    <!-- Statistics Cards -->
+    <div class="row g-3 mb-4">
 
-        <div class="card">
-            <h3>Total Employees</h3>
-            <h2>{{ total_employees }}</h2>
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Total Employees</p>
+                        <h3 class="fw-bold mb-0">{{ total_employees }}</h3>
+                    </div>
+                    <div class="bg-primary bg-opacity-10 text-primary rounded p-3">
+                        <i class="bi bi-people-fill fs-3"></i>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0">
+                    <a href="{% url 'employee_list' %}" class="text-decoration-none small">
+                        View Employees <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
         </div>
 
-        <div class="card">
-            <h3>Total Assets</h3>
-            <h2>{{ total_assets }}</h2>
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Total Assets</p>
+                        <h3 class="fw-bold mb-0">{{ total_assets }}</h3>
+                    </div>
+                    <div class="bg-info bg-opacity-10 text-info rounded p-3">
+                        <i class="bi bi-laptop-fill fs-3"></i>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0">
+                    <a href="{% url 'asset_list' %}" class="text-decoration-none small">
+                        View Assets <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
         </div>
 
-        <div class="card">
-            <h3>Available Assets</h3>
-            <h2>{{ available_assets }}</h2>
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Available Assets</p>
+                        <h3 class="fw-bold mb-0">{{ available_assets }}</h3>
+                    </div>
+                    <div class="bg-success bg-opacity-10 text-success rounded p-3">
+                        <i class="bi bi-check-circle-fill fs-3"></i>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0">
+                    <a href="{% url 'asset_list' %}?status=available" class="text-decoration-none small">
+                        View Available <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
         </div>
 
-        <div class="card">
-            <h3>Assigned Assets</h3>
-            <h2>{{ assigned_assets }}</h2>
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Assigned Assets</p>
+                        <h3 class="fw-bold mb-0">{{ assigned_assets }}</h3>
+                    </div>
+                    <div class="bg-warning bg-opacity-10 text-warning rounded p-3">
+                        <i class="bi bi-person-check-fill fs-3"></i>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0">
+                    <a href="{% url 'asset_list' %}?status=assigned" class="text-decoration-none small">
+                        View Assigned <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
         </div>
 
-        <div class="card">
-            <h3>Maintenance Assets</h3>
-            <h2>{{ maintenance_assets }}</h2>
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Maintenance Assets</p>
+                        <h3 class="fw-bold mb-0">{{ maintenance_assets }}</h3>
+                    </div>
+                    <div class="bg-danger bg-opacity-10 text-danger rounded p-3">
+                        <i class="bi bi-tools fs-3"></i>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0">
+                    <a href="{% url 'asset_list' %}?status=maintenance" class="text-decoration-none small">
+                        View Maintenance <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
         </div>
 
-        <div class="card">
-            <h3>Retired Assets</h3>
-            <h2>{{ retired_assets }}</h2>
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Retired Assets</p>
+                        <h3 class="fw-bold mb-0">{{ retired_assets }}</h3>
+                    </div>
+                    <div class="bg-secondary bg-opacity-10 text-secondary rounded p-3">
+                        <i class="bi bi-archive-fill fs-3"></i>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0">
+                    <a href="{% url 'asset_list' %}?status=retired" class="text-decoration-none small">
+                        View Retired <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
         </div>
 
     </div>
 
-    <div class="section">
+    <!-- Recent Assignments -->
+    <div class="card border-0 shadow-sm">
 
-        <h2>Recent Asset Assignments</h2>
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-clock-history me-2"></i>
+                Recent Asset Assignments
+            </h5>
 
-        <table>
-            <thead>
-                <tr>
-                    <th>Asset Tag</th>
-                    <th>Asset Name</th>
-                    <th>Employee</th>
-                    <th>Assigned Date</th>
-                    <th>Return Date</th>
-                </tr>
-            </thead>
+            <a href="{% url 'assignment_list' %}" class="btn btn-sm btn-outline-primary mt-2 mt-md-0">
+                View All Assignments
+            </a>
+        </div>
 
-            <tbody>
+        <div class="card-body p-0">
 
-                {% for assignment in recent_assignments %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
 
-                <tr>
-                    <td>{{ assignment.asset.asset_tag }}</td>
+                    <thead class="table-light">
+                        <tr>
+                            <th>Asset Tag</th>
+                            <th>Asset Name</th>
+                            <th>Employee</th>
+                            <th>Assigned Date</th>
+                            <th>Return Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
 
-                    <td>{{ assignment.asset.name }}</td>
+                    <tbody>
 
-                    <td>
-                        {{ assignment.employee.first_name }}
-                        {{ assignment.employee.last_name }}
-                    </td>
+                        {% for assignment in recent_assignments %}
+                        <tr>
+                            <td class="fw-semibold">
+                                {{ assignment.asset.asset_tag }}
+                            </td>
 
-                    <td>{{ assignment.assigned_date|date:"d M Y" }}</td>
+                            <td>{{ assignment.asset.name }}</td>
 
-                    <td>
-                        {% if assignment.return_date %}
-                            {{ assignment.return_date|date:"d M Y" }}
-                        {% else %}
-                            Not Returned
-                        {% endif %}
-                    </td>
-                </tr>
+                            <td>
+                                {{ assignment.employee.first_name }}
+                                {{ assignment.employee.last_name }}
+                            </td>
 
-                {% empty %}
+                            <td>{{ assignment.assigned_date|date:"d M Y" }}</td>
 
-                <tr>
-                    <td colspan="5" class="empty">
-                        No asset assignments found.
-                    </td>
-                </tr>
+                            <td>
+                                {% if assignment.return_date %}
+                                    {{ assignment.return_date|date:"d M Y" }}
+                                {% else %}
+                                    <span class="text-muted">Not Returned</span>
+                                {% endif %}
+                            </td>
 
-                {% endfor %}
+                            <td>
+                                {% if assignment.return_date %}
+                                    <span class="badge bg-success">Returned</span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark">Active</span>
+                                {% endif %}
+                            </td>
+                        </tr>
 
-            </tbody>
-        </table>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">
+                                <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+                                No asset assignments found.
+                            </td>
+                        </tr>
+                        {% endfor %}
 
+                    </tbody>
+
+                </table>
+            </div>
+
+        </div>
     </div>
 
 </div>
 
-</body>
-</html>
+{% endblock %}
