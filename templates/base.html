@@ -7,7 +7,7 @@
 
     <title>{% block title %}ITAMS - IT Asset Management{% endblock %}</title>
 
-    <!-- Bootstrap 5 CSS -->
+    <!-- Bootstrap 5 -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
           rel="stylesheet">
 
@@ -16,24 +16,165 @@
           href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <style>
-        body {
-            background-color: #f5f7fb;
-            min-height: 100vh;
+        :root {
+            --sidebar-bg: #17283f;
+            --sidebar-hover: #243b57;
+            --sidebar-active: #168b83;
+            --main-bg: #f4f6f9;
+            --text-main: #26364b;
+            --text-muted: #8994a3;
+            --sidebar-width: 255px;
         }
 
-        .navbar-brand {
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--main-bg);
+            min-height: 100vh;
+            margin: 0;
+            color: var(--text-main);
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        /* Sidebar */
+
+        .app-sidebar {
+            width: var(--sidebar-width);
+            background: var(--sidebar-bg);
+            color: #fff;
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 1045;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid rgba(255,255,255,.05);
+        }
+
+        .sidebar-brand {
+            height: 75px;
+            display: flex;
+            align-items: center;
+            padding: 0 25px;
+            border-bottom: 1px solid rgba(255,255,255,.09);
+            text-decoration: none;
+            color: #fff;
+            font-size: 21px;
             font-weight: 700;
-            letter-spacing: 0.5px;
+            letter-spacing: .5px;
+        }
+
+        .sidebar-brand i {
+            color: #55c5b9;
+            font-size: 25px;
+            margin-right: 12px;
+        }
+
+        .sidebar-label {
+            color: #8394a9;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            padding: 28px 25px 12px;
+        }
+
+        .sidebar-menu {
+            list-style: none;
+            padding: 0 13px;
+            margin: 0;
+        }
+
+        .sidebar-menu li {
+            margin-bottom: 5px;
+        }
+
+        .sidebar-link {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 12px 14px;
+            border-radius: 7px;
+            color: #b8c5d4;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            transition: .2s ease;
+        }
+
+        .sidebar-link i {
+            font-size: 17px;
+            width: 21px;
+            text-align: center;
+        }
+
+        .sidebar-link:hover {
+            color: #fff;
+            background: var(--sidebar-hover);
+        }
+
+        .sidebar-link.active {
+            background: var(--sidebar-active);
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(0,0,0,.12);
+        }
+
+        .sidebar-bottom {
+            margin-top: auto;
+            padding: 15px 13px 20px;
+            border-top: 1px solid rgba(255,255,255,.09);
+        }
+
+        .sidebar-footer-text {
+            color: #8191a5;
+            font-size: 10px;
+            text-align: center;
+            margin-top: 15px;
+        }
+
+        /* Main Layout */
+
+        .app-wrapper {
+            margin-left: var(--sidebar-width);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .top-header {
+            height: 75px;
+            background: #fff;
+            border-bottom: 1px solid #e8edf2;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 30px;
+        }
+
+        .top-header-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #34445a;
+        }
+
+        .top-header-subtitle {
+            color: var(--text-muted);
+            font-size: 11px;
+            margin-top: 3px;
         }
 
         .main-content {
-            padding-top: 30px;
-            padding-bottom: 40px;
+            padding: 30px;
+            flex: 1;
         }
 
+        /* General Elements */
+
         .card {
-            border: none;
-            border-radius: 12px;
+            border: 1px solid #e8edf2;
+            border-radius: 10px;
         }
 
         .btn {
@@ -44,8 +185,53 @@
             white-space: nowrap;
         }
 
-        footer {
-            color: #6c757d;
+        .alert {
+            border-radius: 8px;
+        }
+
+        .app-footer {
+            background: #fff;
+            border-top: 1px solid #e8edf2;
+            padding: 16px 25px;
+            text-align: center;
+            color: #8994a3;
+            font-size: 11px;
+        }
+
+        .mobile-menu-btn {
+            border: 1px solid #e1e7ed;
+            background: #fff;
+            color: #34445a;
+            border-radius: 7px;
+            padding: 7px 11px;
+        }
+
+        /* Responsive */
+
+        @media (max-width: 991.98px) {
+            .app-sidebar {
+                width: 270px;
+            }
+
+            .app-wrapper {
+                margin-left: 0;
+            }
+
+            .top-header {
+                height: 65px;
+                padding: 0 18px;
+            }
+
+            .main-content {
+                padding: 20px 16px;
+            }
+        }
+
+        @media (min-width: 992px) {
+            .app-sidebar.offcanvas-lg {
+                transform: none !important;
+                visibility: visible !important;
+            }
         }
     </style>
 
@@ -54,92 +240,141 @@
 
 <body>
 
-    <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
-        <div class="container-fluid px-4">
+    <!-- Sidebar -->
+    <aside class="app-sidebar offcanvas-lg offcanvas-start"
+           tabindex="-1"
+           id="appSidebar"
+           aria-label="Main navigation">
 
-            <a class="navbar-brand" href="/">
-                <i class="bi bi-pc-display-horizontal me-2"></i>
-                ITAMS
+        <a href="{% url 'dashboard' %}" class="sidebar-brand">
+            <i class="bi bi-pc-display-horizontal"></i>
+            ITAMS
+        </a>
+
+        <div class="sidebar-label">MAIN MENU</div>
+
+        <ul class="sidebar-menu">
+
+            <li>
+                <a href="{% url 'dashboard' %}"
+                   class="sidebar-link {% if request.path == '/' %}active{% endif %}">
+                    <i class="bi bi-speedometer2"></i>
+                    Dashboard
+                </a>
+            </li>
+
+            <li>
+                <a href="{% url 'employee_list' %}"
+                   class="sidebar-link {% if '/employees/' in request.path %}active{% endif %}">
+                    <i class="bi bi-people"></i>
+                    Employees
+                </a>
+            </li>
+
+            <li>
+                <a href="{% url 'asset_list' %}"
+                   class="sidebar-link {% if '/assets/' in request.path %}active{% endif %}">
+                    <i class="bi bi-laptop"></i>
+                    Assets
+                </a>
+            </li>
+
+            <li>
+                <a href="{% url 'assignment_list' %}"
+                   class="sidebar-link {% if '/assignments/' in request.path %}active{% endif %}">
+                    <i class="bi bi-arrow-left-right"></i>
+                    Assignments
+                </a>
+            </li>
+
+        </ul>
+
+        <div class="sidebar-bottom">
+
+            <div class="sidebar-label" style="padding: 5px 12px 12px;">
+                SYSTEM
+            </div>
+
+            <a href="{% url 'admin:index' %}" class="sidebar-link">
+                <i class="bi bi-gear"></i>
+                Administration
             </a>
 
-            <button class="navbar-toggler"
-                    type="button"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#mainNavbar">
-                <span class="navbar-toggler-icon"></span>
-            </button>
+            <div class="sidebar-footer-text">
+                IT Asset Management System<br>
+                Version 1.0
+            </div>
 
-            <div class="collapse navbar-collapse" id="mainNavbar">
+        </div>
 
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+    </aside>
 
-                    <li class="nav-item">
-                        <a class="nav-link" href="/">
-                            <i class="bi bi-speedometer2 me-1"></i>
-                            Dashboard
-                        </a>
-                    </li>
+    <!-- Main Application -->
+    <div class="app-wrapper">
 
-                    <li class="nav-item">
-                        <a class="nav-link" href="/employees/">
-                            <i class="bi bi-people me-1"></i>
-                            Employees
-                        </a>
-                    </li>
+        <!-- Top Header -->
+        <header class="top-header">
 
-                    <li class="nav-item">
-                        <a class="nav-link" href="/assets/">
-                            <i class="bi bi-laptop me-1"></i>
-                            Assets
-                        </a>
-                    </li>
+            <div class="d-flex align-items-center gap-3">
 
-                    <li class="nav-item">
-                        <a class="nav-link" href="/assignments/">
-                            <i class="bi bi-arrow-left-right me-1"></i>
-                            Assignments
-                        </a>
-                    </li>
+                <button class="mobile-menu-btn d-lg-none"
+                        type="button"
+                        data-bs-toggle="offcanvas"
+                        data-bs-target="#appSidebar"
+                        aria-controls="appSidebar"
+                        aria-label="Open navigation">
+                    <i class="bi bi-list fs-5"></i>
+                </button>
 
-                </ul>
-
-                <span class="navbar-text text-light">
-                    IT Asset Management System
-                </span>
+                <div>
+                    <div class="top-header-title">
+                        IT Asset Management
+                    </div>
+                    <div class="top-header-subtitle">
+                        Manage your organization's IT resources
+                    </div>
+                </div>
 
             </div>
-        </div>
-    </nav>
 
-    <!-- Main Content -->
-    <main class="container-fluid px-4 main-content">
+            <div class="d-none d-sm-flex align-items-center gap-2 text-muted small">
+                <i class="bi bi-calendar3"></i>
+                <span>{% now "d M Y" %}</span>
+            </div>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show"
-                     role="alert">
-                    {{ message }}
-                    <button type="button"
-                            class="btn-close"
-                            data-bs-dismiss="alert"></button>
-                </div>
-            {% endfor %}
-        {% endif %}
+        </header>
 
-        {% block content %}
-        {% endblock %}
+        <!-- Page Content -->
+        <main class="main-content">
 
-    </main>
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show"
+                         role="alert">
 
-    <!-- Footer -->
-    <footer class="text-center py-3 border-top bg-white">
-        <small>
+                        {{ message }}
+
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="alert"
+                                aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% block content %}
+            {% endblock %}
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="app-footer">
             &copy; 2026 ITAMS. All rights reserved.
-        </small>
-    </footer>
+        </footer>
 
-    <!-- Bootstrap 5 JavaScript -->
+    </div>
+
+    <!-- Bootstrap JavaScript -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
     {% block extra_js %}{% endblock %}
