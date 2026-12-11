@@ -295,6 +295,16 @@
             </li>
             {% endif %}
 
+            {% if perms.maintenance.view_maintenancerecord %}
+            <li>
+                <a href="{% url 'maintenance:maintenance_list' %}"
+                   class="sidebar-link {% if request.resolver_match.app_name == 'maintenance' %}active{% endif %}">
+                    <i class="bi bi-tools"></i>
+                    Maintenance
+                </a>
+            </li>
+            {% endif %}
+
             {% if perms.reports.view_reports %}
             <li>
                 <a href="{% url 'reports:dashboard' %}"

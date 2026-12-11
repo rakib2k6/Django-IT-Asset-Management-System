@@ -60,6 +60,19 @@ MODULE_PERMISSION_CONFIG = [
         },
     },
     {
+        "key": "maintenance",
+        "label": "Maintenance",
+        "description": "Record, track, and update IT asset repair and servicing records.",
+        "icon": "bi-tools",
+        "app_label": "maintenance",
+        "actions": {
+            "view": "view_maintenancerecord",
+            "add": "add_maintenancerecord",
+            "edit": "change_maintenancerecord",
+            "delete": "delete_maintenancerecord",
+        },
+    },
+    {
         "key": "reports",
         "label": "Reports",
         "description": "Access Reports dashboard, module summaries, charts, and exports.",
@@ -155,6 +168,8 @@ def get_user_landing_url(user):
         return reverse("asset_list")
     if user.has_perm("assignments.view_assignment"):
         return reverse("assignment_list")
+    if user.has_perm("maintenance.view_maintenancerecord"):
+        return reverse("maintenance:maintenance_list")
     if user.has_perm("reports.view_reports"):
         return reverse("reports:dashboard")
     return reverse("accounts:no_access")
