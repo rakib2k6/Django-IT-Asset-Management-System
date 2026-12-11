@@ -209,3 +209,94 @@ class EmployeeReportsPhaseTests(TestCase):
             reverse("reports:employee_report"), {"q": "no_such_person"}
         )
         self.assertContains(empty_resp, "No Matching Employees Found")
+
+
+class AssetReportsPhaseTests(TestCase):
+    def setUp(self):
+        self.reports_only = User.objects.create_user(
+            username="rep_only_asset",
+            email="rep_only_asset@example.com",
+            first_name="Rep",
+            last_name="Asset",
+            password="Pass123!",
+        )
+        self.asset_user = User.objects.create_user(
+            username="asset_rep_user",
+            email="asset_rep_user@example.com",
+            first_name="Asset",
+            last_name="Viewer",
+            password="Pass123!",
+        )
+        view_reports = Permission.objects.get(
+            content_type__app_label="reports", codename="view_reports"
+        )
+        view_asset = Permission.objects.get(
+            content_type__app_label="assets", codename="view_asset"
+        )
+        self.reports_only.user_permissions.set([view_reports])
+        self.asset_user.user_permissions.set([view_reports, view_asset])
+
+        self.cat_laptop = AssetCategory.objects.create(name="Laptop")
+        self.cat_monitor = AssetCategory.objects.create(name="Monitor")
+
+        Asset.objects.create(
+            asset_tag="LAP-01",
+            name="ThinkPad",
+            category=self.cat_laptop,
+            brand="Lenovo",
+            status="available",
+        )
+        Asset.objects.create(
+            asset_tag="LAP-02",
+            name="EliteBook",
+            category=self.cat_laptop,
+            brand="HP",
+            status="assigned",
+        )
+        Asset.objects.create(
+            asset_tag="MON-01",
+            name="UltraSharp",
+            category=self.cat_monitor,
+            brand="Dell",
+            status="maintenance",
+        )
+        Asset.objects.create(
+            asset_tag="MON-02",
+            name="OldMonitor",
+            category=self.cat_monitor,
+            brand="LG",
+            status="retired",
+        )
+
+    def test_asset_report_requires_reports_and_asset_view_permissions(self):
+        self.client.force_login(self.reports_only)
+        self.assertEqual(self.client.get(reverse("reports:asset_report")).status_code, 403)
+
+        self.client.force_login(self.asset_user)
+        self.assertEqual(self.client.get(reverse("reports:asset_report")).status_code, 200)
+
+    def test_asset_report_status_category_search_and_validation(self):
+        self.client.force_login(self.asset_user)
+
+        for status_val in ("available", "assigned", "maintenance", "retired"):
+            resp = self.client.get(
+                reverse("reports:asset_report"), {"report_type": status_val}
+            )
+            self.assertEqual(resp.context["summary"]["total"], 1)
+
+        cat_resp = self.client.get(
+            reverse("reports:asset_report"),
+            {"report_type": "category", "category": self.cat_laptop.pk},
+        )
+        self.assertEqual(cat_resp.context["summary"]["total"], 2)
+
+        search_resp = self.client.get(
+            reverse("reports:asset_report"), {"q": "UltraSharp"}
+        )
+        self.assertEqual(search_resp.context["summary"]["total"], 1)
+
+        invalid_cat_resp = self.client.get(
+            reverse("reports:asset_report"), {"category": "not_an_int"}
+        )
+        self.assertEqual(invalid_cat_resp.status_code, 200)
+        self.assertTrue(invalid_cat_resp.context["validation_errors"])

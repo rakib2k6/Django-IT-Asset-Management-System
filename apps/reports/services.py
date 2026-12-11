@@ -211,3 +211,117 @@ def get_employee_report_data(params):
         "validation_errors": validation_errors,
         "filter_summary": filter_summary,
     }
+
+
+def get_asset_report_data(params):
+    """Filter and summarize Asset records from GET parameters."""
+    valid_report_types = {
+        "all",
+        "available",
+        "assigned",
+        "maintenance",
+        "retired",
+        "category",
+    }
+    valid_statuses = {choice[0] for choice in Asset.STATUS_CHOICES}
+    validation_errors = []
+
+    raw_report_type = (params.get("report_type") or "all").strip().lower()
+    if raw_report_type not in valid_report_types:
+        validation_errors.append("Invalid asset report type selected; showing all assets.")
+        report_type = "all"
+    else:
+        report_type = raw_report_type
+
+    search_query = (params.get("q") or "").strip()
+
+    if "status" in params:
+        selected_status = (params.get("status") or "").strip().lower()
+    elif report_type in valid_statuses:
+        selected_status = report_type
+    else:
+        selected_status = ""
+
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid asset status filter ignored.")
+        selected_status = ""
+
+    raw_category = (params.get("category") or "").strip()
+    selected_category = ""
+    selected_category_obj = None
+    if raw_category:
+        try:
+            cat_id = int(raw_category)
+        except ValueError:
+            validation_errors.append("Invalid category filter ignored.")
+        else:
+            selected_category_obj = AssetCategory.objects.filter(pk=cat_id).first()
+            if selected_category_obj:
+                selected_category = str(cat_id)
+            else:
+                validation_errors.append("Selected asset category does not exist.")
+
+    queryset = Asset.objects.select_related("category").all()
+
+    if search_query:
+        queryset = queryset.filter(
+            Q(asset_tag__icontains=search_query)
+            | Q(name__icontains=search_query)
+            | Q(brand__icontains=search_query)
+            | Q(model_number__icontains=search_query)
+            | Q(serial_number__icontains=search_query)
+        )
+
+    if selected_status:
+        queryset = queryset.filter(status=selected_status)
+
+    if selected_category_obj:
+        queryset = queryset.filter(category=selected_category_obj)
+
+    queryset = queryset.order_by("asset_tag")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        available=Count("id", filter=Q(status="available")),
+        assigned=Count("id", filter=Q(status="assigned")),
+        maintenance=Count("id", filter=Q(status="maintenance")),
+        retired=Count("id", filter=Q(status="retired")),
+        total_value=Sum("purchase_price"),
+    )
+    category_breakdown = list(
+        queryset.values("category__id", "category__name")
+        .annotate(
+            total=Count("id"),
+            available=Count("id", filter=Q(status="available")),
+            assigned=Count("id", filter=Q(status="assigned")),
+            maintenance=Count("id", filter=Q(status="maintenance")),
+            retired=Count("id", filter=Q(status="retired")),
+            total_value=Sum("purchase_price"),
+        )
+        .order_by("category__name")
+    )
+    categories = AssetCategory.objects.order_by("name")
+
+    filter_summary = []
+    if report_type != "all":
+        filter_summary.append(f"View: {report_type.title()}")
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.title()}")
+    if selected_category_obj:
+        filter_summary.append(f"Category: {selected_category_obj.name}")
+
+    return {
+        "queryset": queryset,
+        "report_type": report_type,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_category": selected_category,
+        "categories": categories,
+        "status_choices": Asset.STATUS_CHOICES,
+        "summary": summary,
+        "category_breakdown": category_breakdown,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }

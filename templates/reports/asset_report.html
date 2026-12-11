@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+
+{% block title %}Asset Reports | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Reports &amp; Analytics
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-laptop me-2"></i>Asset Reports
+            </h2>
+            <p class="text-muted mb-0">
+                Inspect complete inventory, asset status distributions, and category-wise reports.
+            </p>
+        </div>
+
+        <a href="{% url 'reports:dashboard' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>
+            Reports Center
+        </a>
+    </div>
+
+    <!-- Report Preset Tabs -->
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a href="{% url 'reports:asset_report' %}?report_type=all"
+           class="btn btn-sm {% if report_type == 'all' and not selected_status %}btn-primary{% else %}btn-outline-primary{% endif %}">
+            Complete Inventory
+        </a>
+        <a href="{% url 'reports:asset_report' %}?report_type=available"
+           class="btn btn-sm {% if selected_status == 'available' or report_type == 'available' %}btn-success{% else %}btn-outline-success{% endif %}">
+            Available
+        </a>
+        <a href="{% url 'reports:asset_report' %}?report_type=assigned"
+           class="btn btn-sm {% if selected_status == 'assigned' or report_type == 'assigned' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+            Assigned
+        </a>
+        <a href="{% url 'reports:asset_report' %}?report_type=maintenance"
+           class="btn btn-sm {% if selected_status == 'maintenance' or report_type == 'maintenance' %}btn-warning{% else %}btn-outline-warning{% endif %}">
+            Maintenance
+        </a>
+        <a href="{% url 'reports:asset_report' %}?report_type=retired"
+           class="btn btn-sm {% if selected_status == 'retired' or report_type == 'retired' %}btn-danger{% else %}btn-outline-danger{% endif %}">
+            Retired
+        </a>
+        <a href="{% url 'reports:asset_report' %}?report_type=category"
+           class="btn btn-sm {% if report_type == 'category' %}btn-info text-white{% else %}btn-outline-info{% endif %}">
+            Category-wise
+        </a>
+    </div>
+
+    {% if validation_errors %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            {% for err in validation_errors %}
+                <div><i class="bi bi-exclamation-triangle me-1"></i>{{ err }}</div>
+            {% endfor %}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    {% endif %}
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Total Assets</div>
+                    <h4 class="fw-bold mb-0 mt-1">{{ summary.total }}</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Available</div>
+                    <h4 class="fw-bold text-success mb-0 mt-1">{{ summary.available }}</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Assigned</div>
+                    <h4 class="fw-bold text-primary mb-0 mt-1">{{ summary.assigned }}</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Maintenance</div>
+                    <h4 class="fw-bold text-warning-emphasis mb-0 mt-1">{{ summary.maintenance }}</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Retired</div>
+                    <h4 class="fw-bold text-danger mb-0 mt-1">{{ summary.retired }}</h4>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filters -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-funnel text-primary me-2"></i>
+                Filter Asset Report
+            </h5>
+        </div>
+
+        <div class="card-body p-4">
+            <form method="GET">
+                <input type="hidden" name="report_type" value="{{ report_type }}">
+                <div class="row g-3">
+                    <div class="col-12 col-md-5 col-lg-4">
+                        <label for="assetSearch" class="form-label fw-semibold">Search</label>
+                        <input
+                            type="text"
+                            id="assetSearch"
+                            name="q"
+                            class="form-control"
+                            placeholder="Tag, name, brand, model, or serial..."
+                            value="{{ search_query }}"
+                        >
+                    </div>
+
+                    <div class="col-12 col-md-3 col-lg-3">
+                        <label for="assetStatus" class="form-label fw-semibold">Status</label>
+                        <select id="assetStatus" name="status" class="form-select">
+                            <option value="">All Statuses</option>
+                            {% for value, label in status_choices %}
+                                <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label for="assetCategory" class="form-label fw-semibold">Category</label>
+                        <select id="assetCategory" name="category" class="form-select">
+                            <option value="">All Categories</option>
+                            {% for cat in categories %}
+                                <option value="{{ cat.id }}" {% if selected_category == cat.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ cat.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-lg-2 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="bi bi-search me-1"></i>Apply
+                        </button>
+                        <a href="{% url 'reports:asset_report' %}"
+                           class="btn btn-outline-secondary"
+                           title="Clear Filters">
+                            <i class="bi bi-x-circle"></i>
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if report_type == "category" or selected_category %}
+    <!-- Category Breakdown -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-tags text-primary me-2"></i>
+                Category-wise Asset Breakdown
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Category</th>
+                            <th class="text-center">Total</th>
+                            <th class="text-center">Available</th>
+                            <th class="text-center">Assigned</th>
+                            <th class="text-center">Maintenance</th>
+                            <th class="text-center">Retired</th>
+                            <th class="text-end pe-4">Purchase Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in category_breakdown %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">
+                                <a href="{% url 'reports:asset_report' %}?report_type=category&category={{ row.category__id }}"
+                                   class="text-decoration-none">
+                                    {{ row.category__name }}
+                                </a>
+                            </td>
+                            <td class="text-center fw-bold">{{ row.total }}</td>
+                            <td class="text-center text-success fw-semibold">{{ row.available }}</td>
+                            <td class="text-center text-primary fw-semibold">{{ row.assigned }}</td>
+                            <td class="text-center text-warning-emphasis fw-semibold">{{ row.maintenance }}</td>
+                            <td class="text-center text-danger fw-semibold">{{ row.retired }}</td>
+                            <td class="text-end pe-4">
+                                {% if row.total_value %}
+                                    {{ row.total_value|floatformat:2 }}
+                                {% else %}
+                                    &mdash;
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                No categories match the current filters.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Asset Report Table -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom py-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h5 class="fw-bold mb-1">
+                        <i class="bi bi-table text-primary me-2"></i>
+                        Asset Inventory Results
+                    </h5>
+                    <small class="text-muted">
+                        {% if filter_summary %}
+                            Active Filters: {{ filter_summary|join:" | " }}
+                        {% else %}
+                            Showing all registered IT assets
+                        {% endif %}
+                    </small>
+                </div>
+
+                <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2">
+                    {{ summary.total }} Record(s)
+                </span>
+            </div>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Asset Tag</th>
+                            <th>Asset Name</th>
+                            <th>Category</th>
+                            <th>Brand</th>
+                            <th>Model Number</th>
+                            <th>Serial Number</th>
+                            <th>Purchase Price</th>
+                            <th>Status</th>
+                            <th class="pe-4">Created At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for asset in assets %}
+                        <tr>
+                            <td class="ps-4 fw-bold text-primary">{{ asset.asset_tag }}</td>
+                            <td class="fw-semibold text-dark">{{ asset.name }}</td>
+                            <td class="text-muted">{{ asset.category.name }}</td>
+                            <td>{{ asset.brand|default:"—" }}</td>
+                            <td class="text-muted">{{ asset.model_number|default:"—" }}</td>
+                            <td class="text-muted">{{ asset.serial_number|default:"—" }}</td>
+                            <td class="fw-semibold">
+                                {% if asset.purchase_price %}
+                                    {{ asset.purchase_price|floatformat:2 }}
+                                {% else %}
+                                    &mdash;
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if asset.status == "available" %}
+                                    <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-2">Available</span>
+                                {% elif asset.status == "assigned" %}
+                                    <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary px-3 py-2">Assigned</span>
+                                {% elif asset.status == "maintenance" %}
+                                    <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis px-3 py-2">Maintenance</span>
+                                {% elif asset.status == "retired" %}
+                                    <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 py-2">Retired</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">{{ asset.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-muted pe-4">{{ asset.created_at|date:"d M Y" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="9" class="text-center py-5">
+                                <i class="bi bi-laptop text-secondary d-block mb-2" style="font-size: 2.75rem;"></i>
+                                <h5 class="fw-bold text-dark">No Matching Assets Found</h5>
+                                <p class="text-muted mb-3">
+                                    Try adjusting your search keywords, status, or category filter.
+                                </p>
+                                <a href="{% url 'reports:asset_report' %}" class="btn btn-outline-primary btn-sm">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i>Clear Filters
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if page_obj.has_other_pages %}
+        <div class="card-footer bg-white border-top py-3">
+            <nav aria-label="Asset report pagination">
+                <ul class="pagination pagination-sm justify-content-center mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">
+                                Previous
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                    {% endif %}
+
+                    <li class="page-item disabled">
+                        <span class="page-link">
+                            Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                        </span>
+                    </li>
+
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.next_page_number }}">
+                                Next
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled"><span class="page-link">Next</span></li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

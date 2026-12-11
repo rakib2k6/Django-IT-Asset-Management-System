@@ -192,6 +192,16 @@
                         <li><i class="bi bi-check2 text-success me-1"></i>Available / Assigned / Maintenance / Retired</li>
                         <li><i class="bi bi-check2 text-success me-1"></i>Category-wise Breakdown</li>
                     </ul>
+                    <div class="mt-auto d-grid gap-2">
+                        <a href="{% url 'reports:asset_report' %}" class="btn btn-success btn-sm">
+                            Open Asset Reports
+                        </a>
+                        <div class="d-flex flex-wrap gap-1">
+                            <a href="{% url 'reports:asset_report' %}?report_type=available" class="btn btn-outline-success btn-sm flex-fill">Available</a>
+                            <a href="{% url 'reports:asset_report' %}?report_type=assigned" class="btn btn-outline-primary btn-sm flex-fill">Assigned</a>
+                            <a href="{% url 'reports:asset_report' %}?report_type=category" class="btn btn-outline-secondary btn-sm flex-fill">Categories</a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
