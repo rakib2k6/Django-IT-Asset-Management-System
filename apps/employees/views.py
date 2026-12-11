@@ -1,9 +1,11 @@
 
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from .models import Employee
 from .forms import EmployeeForm
 
 
+@login_required
 def employee_list(request):
     employees = Employee.objects.all()
 
@@ -14,6 +16,7 @@ def employee_list(request):
     return render(request, "employees/employee_list.html", context)
 
 
+@login_required
 def employee_create(request):
     if request.method == "POST":
         form = EmployeeForm(request.POST)
@@ -33,6 +36,7 @@ def employee_create(request):
     return render(request, "employees/employee_form.html", context)
 
 
+@login_required
 def employee_update(request, pk):
     employee = get_object_or_404(Employee, pk=pk)
 
@@ -54,6 +58,7 @@ def employee_update(request, pk):
     return render(request, "employees/employee_form.html", context)
 
 
+@login_required
 def employee_delete(request, pk):
     employee = get_object_or_404(Employee, pk=pk)
 

@@ -1,4 +1,5 @@
 
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.db import transaction
 
@@ -9,6 +10,7 @@ from django.utils import timezone
 from django.db.models import Q
 
 
+@login_required
 def assignment_list(request):
     assignments = Assignment.objects.select_related(
         "employee", "asset"
@@ -58,6 +60,7 @@ def assignment_list(request):
     )
 
 
+@login_required
 def assignment_create(request):
     if request.method == "POST":
         form = AssignmentForm(request.POST)
@@ -118,6 +121,7 @@ def assignment_create(request):
     )
 
 
+@login_required
 def assignment_update(request, assignment_id):
     assignment = get_object_or_404(
         Assignment.objects.select_related("employee", "asset"),
@@ -216,6 +220,7 @@ def assignment_update(request, assignment_id):
         context
     )
 
+@login_required
 def assignment_return(request, assignment_id):
     assignment = get_object_or_404(
         Assignment.objects.select_related("employee", "asset"),

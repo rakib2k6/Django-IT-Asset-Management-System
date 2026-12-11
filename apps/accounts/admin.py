@@ -12,11 +12,13 @@ class CustomUserAdmin(UserAdmin):
     add_form = CustomUserCreationForm
 
     list_display = (
+        "username",
         "email",
         "first_name",
         "last_name",
         "is_active",
         "is_staff",
+        "is_superuser",
     )
 
     list_filter = (
@@ -26,15 +28,16 @@ class CustomUserAdmin(UserAdmin):
     )
 
     search_fields = (
+        "username",
         "email",
         "first_name",
         "last_name",
     )
 
-    ordering = ("email",)
+    ordering = ("username",)
 
     fieldsets = (
-        (None, {"fields": ("email", "password")}),
+        (None, {"fields": ("username", "email", "password")}),
         (
             "Personal Information",
             {"fields": ("first_name", "last_name")},
@@ -60,6 +63,7 @@ class CustomUserAdmin(UserAdmin):
             {
                 "classes": ("wide",),
                 "fields": (
+                    "username",
                     "email",
                     "first_name",
                     "last_name",

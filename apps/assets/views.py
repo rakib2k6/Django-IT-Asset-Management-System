@@ -1,4 +1,5 @@
 
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from .models import Asset
 from .forms import AssetForm
@@ -7,6 +8,7 @@ from .models import Asset, AssetCategory
 
 
 
+@login_required
 def asset_list(request):
     assets = Asset.objects.select_related("category").all()
 
@@ -50,6 +52,7 @@ def asset_list(request):
 
 
 
+@login_required
 def asset_create(request):
     if request.method == "POST":
         form = AssetForm(request.POST)
@@ -68,6 +71,7 @@ def asset_create(request):
     return render(request, "assets/asset_form.html", context)
 
 
+@login_required
 def asset_update(request, pk):
     asset = get_object_or_404(Asset, pk=pk)
 
@@ -89,6 +93,7 @@ def asset_update(request, pk):
     return render(request, "assets/asset_form.html", context)
 
 
+@login_required
 def asset_delete(request, pk):
     asset = get_object_or_404(Asset, pk=pk)
 
