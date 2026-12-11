@@ -41,18 +41,28 @@ Dashboard থেকে গুরুত্বপূর্ণ তথ্য এব�
 
 ### 4. Assignment Management
 - Employee-কে Asset Assign করা।
-- Assignment Information দেখা এবং Update করা।
+- Assignment Information দেখা, Update এবং Delete করা।
 - Asset Return Management।
 - Active এবং Returned Assignment দেখা।
 - Employee ও Asset Information দিয়ে Search করা।
 - Assignment Date এবং Status অনুযায়ী Filter করা।
 - একই Asset একাধিক Employee-কে Active অবস্থায় Assign হওয়া প্রতিরোধ করা।
-- Asset Return করার পর Available Status-এ ফিরিয়ে আনা।
+- Asset Return বা Active Assignment Delete করার পর Available Status-এ ফিরিয়ে আনা।
 
-### 5. Authentication and Admin
-- Django Custom User Model।
-- Django Admin Panel।
-- Admin-এর মাধ্যমে Data Management।
+### 5. Authentication, User Management & Custom Permission System
+- Username এবং Password ভিত্তিক Login ও Secure POST Logout।
+- Login ছাড়া কোনো ITAMS Module বা Dashboard-এ প্রবেশ করা যাবে না।
+- **Super Administrator** (Superuser):
+  - সকল Module এবং Django Admin-এ পূর্ণ প্রবেশাধিকার।
+  - Normal User তৈরি, Profile Edit, Activate/Deactivate এবং Password Reset করা।
+  - প্রতিটি Normal User-এর জন্য আলাদাভাবে Module-wise Permission (View, Add, Edit, Delete) নির্ধারণ ও আপডেট করা।
+- **Normal User**:
+  - সর্বদা `is_superuser = False` এবং `is_staff = False` হিসেবে তৈরি হয়।
+  - শুধুমাত্র অনুমোদিত Module ও Action (View, Add, Edit, Delete, Return) ব্যবহার করতে পারে।
+  - Add, Edit বা Delete Permission দিলে View Permission বাধ্যতামূলকভাবে যুক্ত থাকতে হয়।
+  - User Management এবং Django Admin-এ প্রবেশাধিকার সম্পূর্ণ নিষিদ্ধ (403 Forbidden)।
+  - Inactive User লগইন করতে পারবে না।
+  - Sidebar Navigation এবং Action Button গুলো অনুমোদিত Permission অনুযায়ী প্রদর্শিত হয়।
 
 ### 6. Demo Data
 - একটি Custom Django Management Command দিয়ে Demo Data তৈরি করা।
@@ -83,6 +93,17 @@ django_itams/
 │
 ├── apps/
 │   ├── accounts/
+│   │   ├── migrations/
+│   │   ├── admin.py
+│   │   ├── decorators.py
+│   │   ├── forms.py
+│   │   ├── managers.py
+│   │   ├── middleware.py
+│   │   ├── models.py
+│   │   ├── permissions.py
+│   │   ├── tests.py
+│   │   ├── urls.py
+│   │   └── views.py
 │   ├── employees/
 │   │   └── management/
 │   │       └── commands/
@@ -93,8 +114,10 @@ django_itams/
 ├── config/
 │
 ├── templates/
+│   ├── 403.html
 │   ├── base.html
 │   ├── dashboard.html
+│   ├── accounts/
 │   ├── employees/
 │   ├── assets/
 │   └── assignments/
@@ -241,11 +264,14 @@ python manage.py seed_demo_data
 
 | Page | URL |
 |---|---|
+| Login | `/accounts/login/` |
+| Logout | `/accounts/logout/` |
 | Dashboard | `/` |
+| User Management (Super Admin Only) | `/accounts/users/` |
 | Employee Management | `/employees/` |
 | Asset Management | `/assets/` |
 | Assignment Management | `/assignments/` |
-| Admin Panel | `/admin/` |
+| Admin Panel (Super Admin Only) | `/admin/` |
 
 ---
 

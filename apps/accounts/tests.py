@@ -839,3 +839,211 @@ class UserInterfacePhaseTests(TestCase):
         self.assertNotContains(asset_resp, reverse("assignment_list"))
         self.assertNotContains(asset_resp, reverse("accounts:user_list"))
         self.assertNotContains(asset_resp, reverse("admin:index"))
+
+
+class FinalIntegrationPhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="superadmin",
+            email="superadmin@example.com",
+            first_name="Super",
+            last_name="Admin",
+            password="StrongPass123!",
+        )
+        self.category = AssetCategory.objects.create(name="Networking")
+
+    def test_superadmin_end_to_end_existing_modules_still_work(self):
+        self.client.force_login(self.superadmin)
+
+        # Create Employee
+        self.assertRedirects(
+            self.client.post(
+                reverse("employee_create"),
+                {
+                    "employee_id": "EMP-701",
+                    "first_name": "Tariq",
+                    "last_name": "Mahmud",
+                    "email": "tariq@example.com",
+                    "department": "IT",
+                    "status": "active",
+                },
+            ),
+            reverse("employee_list"),
+        )
+        employee = Employee.objects.get(employee_id="EMP-701")
+
+        # Create Asset
+        self.assertRedirects(
+            self.client.post(
+                reverse("asset_create"),
+                {
+                    "asset_tag": "NET-701",
+                    "name": "Cisco Switch",
+                    "category": self.category.pk,
+                    "status": "available",
+                },
+            ),
+            reverse("asset_list"),
+        )
+        asset = Asset.objects.get(asset_tag="NET-701")
+
+        # Assign Asset -> Return Asset
+        self.assertRedirects(
+            self.client.post(
+                reverse("assignment_create"),
+                {
+                    "employee": employee.pk,
+                    "asset": asset.pk,
+                    "assigned_date": date.today().isoformat(),
+                    "notes": "Core switch deployment",
+                },
+            ),
+            reverse("assignment_list"),
+        )
+        assignment = Assignment.objects.get(employee=employee, asset=asset)
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, "assigned")
+
+        self.assertRedirects(
+            self.client.post(reverse("assignment_return", args=[assignment.pk])),
+            reverse("assignment_list"),
+        )
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, "available")
+
+        # Dashboard renders updated statistics
+        dash_resp = self.client.get(reverse("dashboard"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertEqual(dash_resp.context["total_employees"], 1)
+        self.assertEqual(dash_resp.context["total_assets"], 1)
+        self.assertEqual(dash_resp.context["returned_assignments"], 1)
+
+    def test_karim_and_hasan_permission_profiles(self):
+        self.client.force_login(self.superadmin)
+
+        # Create Karim and assign: Dashboard View, Employees View+Add+Edit, Assets View, Assignments View+Add
+        self.client.post(
+            reverse("accounts:user_create"),
+            {
+                "username": "karim",
+                "email": "karim@example.com",
+                "first_name": "Karim",
+                "last_name": "Rahman",
+                "password1": "KarimPass123!",
+                "password2": "KarimPass123!",
+                "is_active": "True",
+            },
+        )
+        karim = User.objects.get(username="karim")
+        self.client.post(
+            reverse("accounts:user_permissions", args=[karim.pk]),
+            {
+                "permissions": [
+                    "accounts.view_dashboard",
+                    "employees.view_employee",
+                    "employees.add_employee",
+                    "employees.change_employee",
+                    "assets.view_asset",
+                    "assignments.view_assignment",
+                    "assignments.add_assignment",
+                ]
+            },
+        )
+
+        # Create Hasan and assign: Dashboard View, Employees View, Assets View+Add+Edit+Delete, Assignments View+Add+Edit
+        self.client.post(
+            reverse("accounts:user_create"),
+            {
+                "username": "hasan",
+                "email": "hasan@example.com",
+                "first_name": "Hasan",
+                "last_name": "Ali",
+                "password1": "HasanPass123!",
+                "password2": "HasanPass123!",
+                "is_active": "True",
+            },
+        )
+        hasan = User.objects.get(username="hasan")
+        self.client.post(
+            reverse("accounts:user_permissions", args=[hasan.pk]),
+            {
+                "permissions": [
+                    "accounts.view_dashboard",
+                    "employees.view_employee",
+                    "assets.view_asset",
+                    "assets.add_asset",
+                    "assets.change_asset",
+                    "assets.delete_asset",
+                    "assignments.view_assignment",
+                    "assignments.add_assignment",
+                    "assignments.change_assignment",
+                ]
+            },
+        )
+
+        # Verify Karim's effective access
+        karim_client = self.client_class()
+        karim_client.post(
+            reverse("accounts:login"),
+            {"username": "karim", "password": "KarimPass123!"},
+        )
+        self.assertEqual(karim_client.get(reverse("dashboard")).status_code, 200)
+        self.assertEqual(karim_client.get(reverse("employee_create")).status_code, 200)
+        self.assertEqual(karim_client.get(reverse("asset_create")).status_code, 403)
+        self.assertEqual(karim_client.get(reverse("assignment_create")).status_code, 200)
+        self.assertEqual(karim_client.get(reverse("accounts:user_list")).status_code, 403)
+        self.assertEqual(karim_client.get(reverse("admin:index")).status_code, 403)
+
+        # Verify Hasan's effective access
+        hasan_client = self.client_class()
+        hasan_client.post(
+            reverse("accounts:login"),
+            {"username": "hasan", "password": "HasanPass123!"},
+        )
+        self.assertEqual(hasan_client.get(reverse("dashboard")).status_code, 200)
+        self.assertEqual(hasan_client.get(reverse("employee_list")).status_code, 200)
+        self.assertEqual(hasan_client.get(reverse("employee_create")).status_code, 403)
+        self.assertEqual(hasan_client.get(reverse("asset_create")).status_code, 200)
+        self.assertEqual(hasan_client.get(reverse("assignment_create")).status_code, 200)
+
+    def test_deactivating_logged_in_user_invalidates_session_access(self):
+        user = User.objects.create_user(
+            username="session_user",
+            email="session@example.com",
+            first_name="Session",
+            last_name="User",
+            password="SessionPass123!",
+        )
+        from django.contrib.auth.models import Permission
+
+        user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="accounts", codename="view_dashboard")
+        )
+
+        user_client = self.client_class()
+        user_client.force_login(user)
+        self.assertEqual(user_client.get(reverse("dashboard")).status_code, 200)
+
+        # Admin deactivates user
+        self.client.force_login(self.superadmin)
+        self.client.post(reverse("accounts:user_deactivate", args=[user.pk]))
+
+        # Deactivated user's next request is redirected to login
+        resp = user_client.get(reverse("dashboard"))
+        self.assertRedirects(
+            resp, f"{reverse('accounts:login')}?next={reverse('dashboard')}"
+        )
+
+    def test_non_superuser_staff_flag_cannot_enter_admin_or_user_management(self):
+        staff_non_super = User.objects.create_user(
+            username="staffonly",
+            email="staffonly@example.com",
+            first_name="Staff",
+            last_name="Only",
+            password="StaffPass123!",
+            is_staff=True,
+            is_superuser=False,
+        )
+        self.client.force_login(staff_non_super)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, 403)
