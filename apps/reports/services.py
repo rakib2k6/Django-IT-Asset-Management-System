@@ -119,3 +119,95 @@ def get_permitted_summary_data(user):
         }
 
     return data
+
+
+def get_employee_report_data(params):
+    """Filter and summarize Employee records from GET parameters."""
+    valid_report_types = {"all", "active", "inactive", "department"}
+    valid_statuses = {choice[0] for choice in Employee.STATUS_CHOICES}
+
+    raw_report_type = (params.get("report_type") or "all").strip().lower()
+    validation_errors = []
+
+    if raw_report_type not in valid_report_types:
+        validation_errors.append("Invalid employee report type selected; showing all employees.")
+        report_type = "all"
+    else:
+        report_type = raw_report_type
+
+    search_query = (params.get("q") or "").strip()
+    if "status" in params:
+        selected_status = (params.get("status") or "").strip().lower()
+    elif report_type in ("active", "inactive"):
+        selected_status = report_type
+    else:
+        selected_status = ""
+
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid employee status filter ignored.")
+        selected_status = ""
+
+    selected_department = (params.get("department") or "").strip()
+
+    queryset = Employee.objects.all()
+
+    if search_query:
+        queryset = queryset.filter(
+            Q(employee_id__icontains=search_query)
+            | Q(first_name__icontains=search_query)
+            | Q(last_name__icontains=search_query)
+            | Q(email__icontains=search_query)
+            | Q(phone__icontains=search_query)
+        )
+
+    if selected_status:
+        queryset = queryset.filter(status=selected_status)
+
+    if selected_department:
+        queryset = queryset.filter(department__iexact=selected_department)
+
+    queryset = queryset.order_by("employee_id")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(status="active")),
+        inactive=Count("id", filter=Q(status="inactive")),
+    )
+    department_breakdown = list(
+        queryset.values("department")
+        .annotate(
+            total=Count("id"),
+            active=Count("id", filter=Q(status="active")),
+            inactive=Count("id", filter=Q(status="inactive")),
+        )
+        .order_by("department")
+    )
+    departments = list(
+        Employee.objects.order_by("department")
+        .values_list("department", flat=True)
+        .distinct()
+    )
+
+    filter_summary = []
+    if report_type != "all":
+        filter_summary.append(f"View: {report_type.title()}")
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.title()}")
+    if selected_department:
+        filter_summary.append(f"Department: {selected_department}")
+
+    return {
+        "queryset": queryset,
+        "report_type": report_type,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_department": selected_department,
+        "departments": departments,
+        "status_choices": Employee.STATUS_CHOICES,
+        "summary": summary,
+        "department_breakdown": department_breakdown,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }

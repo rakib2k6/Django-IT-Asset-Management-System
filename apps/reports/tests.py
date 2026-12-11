@@ -122,3 +122,90 @@ class ReportsDashboardPhaseTests(TestCase):
         self.assertIsNone(resp.context["employee_stats"])
         self.assertIsNone(resp.context["asset_stats"])
         self.assertIsNone(resp.context["assignment_stats"])
+
+
+class EmployeeReportsPhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="super_emp_rep",
+            email="super_emp_rep@example.com",
+            first_name="Super",
+            last_name="Admin",
+            password="Pass123!",
+        )
+        self.reports_only = User.objects.create_user(
+            username="rep_only_emp",
+            email="rep_only_emp@example.com",
+            first_name="Rep",
+            last_name="Only",
+            password="Pass123!",
+        )
+        self.emp_report_user = User.objects.create_user(
+            username="emp_rep_allowed",
+            email="emp_rep_allowed@example.com",
+            first_name="Emp",
+            last_name="Allowed",
+            password="Pass123!",
+        )
+
+        view_reports = Permission.objects.get(
+            content_type__app_label="reports", codename="view_reports"
+        )
+        view_employee = Permission.objects.get(
+            content_type__app_label="employees", codename="view_employee"
+        )
+        self.reports_only.user_permissions.set([view_reports])
+        self.emp_report_user.user_permissions.set([view_reports, view_employee])
+
+        for i in range(1, 18):
+            Employee.objects.create(
+                employee_id=f"EMP-{i:03d}",
+                first_name=f"First{i}",
+                last_name=f"Last{i}",
+                email=f"emp{i}@example.com",
+                phone=f"0170000{i:04d}",
+                department="IT" if i <= 10 else "HR",
+                status="active" if i % 2 == 1 else "inactive",
+            )
+
+    def test_employee_report_requires_reports_and_employee_view_permissions(self):
+        self.client.force_login(self.reports_only)
+        self.assertEqual(self.client.get(reverse("reports:employee_report")).status_code, 403)
+
+        self.client.force_login(self.emp_report_user)
+        self.assertEqual(self.client.get(reverse("reports:employee_report")).status_code, 200)
+
+    def test_employee_report_filters_search_and_pagination(self):
+        self.client.force_login(self.emp_report_user)
+
+        # Active only (9 active out of 17)
+        active_resp = self.client.get(
+            reverse("reports:employee_report"), {"report_type": "active"}
+        )
+        self.assertEqual(active_resp.status_code, 200)
+        self.assertEqual(active_resp.context["summary"]["total"], 9)
+
+        # Department filter + search
+        hr_resp = self.client.get(
+            reverse("reports:employee_report"),
+            {"department": "HR", "status": "inactive"},
+        )
+        self.assertEqual(hr_resp.context["summary"]["total"], 3)
+
+        # Pagination (17 total, 15 per page -> page 2 has 2)
+        page2_resp = self.client.get(reverse("reports:employee_report"), {"page": 2})
+        self.assertEqual(page2_resp.status_code, 200)
+        self.assertEqual(len(page2_resp.context["employees"]), 2)
+
+        # Invalid status shows validation warning cleanly without 500
+        invalid_resp = self.client.get(
+            reverse("reports:employee_report"), {"status": "bogus"}
+        )
+        self.assertEqual(invalid_resp.status_code, 200)
+        self.assertTrue(invalid_resp.context["validation_errors"])
+
+        # Empty state
+        empty_resp = self.client.get(
+            reverse("reports:employee_report"), {"q": "no_such_person"}
+        )
+        self.assertContains(empty_resp, "No Matching Employees Found")

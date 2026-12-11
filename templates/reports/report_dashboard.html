@@ -156,6 +156,16 @@
                         <li><i class="bi bi-check2 text-primary me-1"></i>All / Active / Inactive</li>
                         <li><i class="bi bi-check2 text-primary me-1"></i>Department-wise Breakdown</li>
                     </ul>
+                    <div class="mt-auto d-grid gap-2">
+                        <a href="{% url 'reports:employee_report' %}" class="btn btn-primary btn-sm">
+                            Open Employee Reports
+                        </a>
+                        <div class="d-flex flex-wrap gap-1">
+                            <a href="{% url 'reports:employee_report' %}?report_type=active" class="btn btn-outline-success btn-sm flex-fill">Active</a>
+                            <a href="{% url 'reports:employee_report' %}?report_type=inactive" class="btn btn-outline-danger btn-sm flex-fill">Inactive</a>
+                            <a href="{% url 'reports:employee_report' %}?report_type=department" class="btn btn-outline-primary btn-sm flex-fill">Departments</a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
