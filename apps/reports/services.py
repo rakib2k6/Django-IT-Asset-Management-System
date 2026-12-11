@@ -2,6 +2,7 @@ from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Sum
+from django.utils.dateparse import parse_date
 
 from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
@@ -213,6 +214,203 @@ def get_employee_report_data(params):
     }
 
 
+def _parse_model_pk_filter(raw_value, model_cls, label, validation_errors):
+    """Parse an integer primary key filter safely and fetch the related object."""
+    cleaned = (raw_value or "").strip()
+    if not cleaned:
+        return "", None
+    try:
+        obj_id = int(cleaned)
+    except ValueError:
+        validation_errors.append(f"Invalid {label} filter ignored.")
+        return "", None
+    obj = model_cls.objects.filter(pk=obj_id).first()
+    if obj is None:
+        validation_errors.append(f"Selected {label} does not exist.")
+        return "", None
+    return str(obj_id), obj
+
+
+def _parse_date_range(params, from_key, to_key, label, validation_errors):
+    """Parse and validate a pair of YYYY-MM-DD GET date filter parameters."""
+    raw_from = (params.get(from_key) or "").strip()
+    raw_to = (params.get(to_key) or "").strip()
+    from_date = None
+    to_date = None
+    has_range_error = False
+
+    if raw_from:
+        from_date = parse_date(raw_from)
+        if from_date is None:
+            validation_errors.append(
+                f"Invalid {label} From date '{raw_from}'. Use YYYY-MM-DD format."
+            )
+            has_range_error = True
+
+    if raw_to:
+        to_date = parse_date(raw_to)
+        if to_date is None:
+            validation_errors.append(
+                f"Invalid {label} To date '{raw_to}'. Use YYYY-MM-DD format."
+            )
+            has_range_error = True
+
+    if from_date and to_date and from_date > to_date:
+        validation_errors.append(
+            f"{label} From date cannot be later than {label} To date."
+        )
+        has_range_error = True
+
+    return raw_from, raw_to, from_date, to_date, has_range_error
+
+
+def get_assignment_report_data(params):
+    """Filter and summarize Assignment records from GET parameters."""
+    valid_report_types = {"all", "active", "returned", "employee", "asset"}
+    valid_statuses = {"active", "returned"}
+    validation_errors = []
+
+    raw_report_type = (params.get("report_type") or "all").strip().lower()
+    if raw_report_type not in valid_report_types:
+        validation_errors.append("Invalid assignment report type selected; showing all history.")
+        report_type = "all"
+    else:
+        report_type = raw_report_type
+
+    search_query = (params.get("q") or "").strip()
+
+    if "status" in params:
+        selected_status = (params.get("status") or "").strip().lower()
+    elif report_type in valid_statuses:
+        selected_status = report_type
+    else:
+        selected_status = ""
+
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid assignment status filter ignored.")
+        selected_status = ""
+
+    selected_employee, selected_employee_obj = _parse_model_pk_filter(
+        params.get("employee"), Employee, "employee", validation_errors
+    )
+    selected_asset, selected_asset_obj = _parse_model_pk_filter(
+        params.get("asset"), Asset, "asset", validation_errors
+    )
+
+    assigned_from_str, assigned_to_str, assigned_from, assigned_to, assigned_err = _parse_date_range(
+        params, "assigned_from", "assigned_to", "Assigned Date", validation_errors
+    )
+    return_from_str, return_to_str, return_from, return_to, return_err = _parse_date_range(
+        params, "return_from", "return_to", "Return Date", validation_errors
+    )
+
+    queryset = Assignment.objects.select_related("employee", "asset", "asset__category").all()
+
+    if assigned_err or return_err:
+        queryset = queryset.none()
+    else:
+        if search_query:
+            queryset = queryset.filter(
+                Q(employee__employee_id__icontains=search_query)
+                | Q(employee__first_name__icontains=search_query)
+                | Q(employee__last_name__icontains=search_query)
+                | Q(asset__asset_tag__icontains=search_query)
+                | Q(asset__name__icontains=search_query)
+            )
+
+        if selected_status == "active":
+            queryset = queryset.filter(return_date__isnull=True)
+        elif selected_status == "returned":
+            queryset = queryset.filter(return_date__isnull=False)
+
+        if selected_employee_obj:
+            queryset = queryset.filter(employee=selected_employee_obj)
+
+        if selected_asset_obj:
+            queryset = queryset.filter(asset=selected_asset_obj)
+
+        if assigned_from:
+            queryset = queryset.filter(assigned_date__gte=assigned_from)
+        if assigned_to:
+            queryset = queryset.filter(assigned_date__lte=assigned_to)
+
+        if return_from:
+            queryset = queryset.filter(return_date__gte=return_from)
+        if return_to:
+            queryset = queryset.filter(return_date__lte=return_to)
+
+    queryset = queryset.order_by("-assigned_date", "-created_at")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(return_date__isnull=True)),
+        returned=Count("id", filter=Q(return_date__isnull=False)),
+    )
+    employee_breakdown = list(
+        queryset.values(
+            "employee__id",
+            "employee__employee_id",
+            "employee__first_name",
+            "employee__last_name",
+        )
+        .annotate(
+            total=Count("id"),
+            active=Count("id", filter=Q(return_date__isnull=True)),
+            returned=Count("id", filter=Q(return_date__isnull=False)),
+        )
+        .order_by("employee__employee_id")
+    )
+    asset_breakdown = list(
+        queryset.values("asset__id", "asset__asset_tag", "asset__name")
+        .annotate(
+            total=Count("id"),
+            active=Count("id", filter=Q(return_date__isnull=True)),
+            returned=Count("id", filter=Q(return_date__isnull=False)),
+        )
+        .order_by("asset__asset_tag")
+    )
+
+    filter_summary = []
+    if report_type != "all":
+        filter_summary.append(f"View: {report_type.title()}")
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.title()}")
+    if selected_employee_obj:
+        filter_summary.append(f"Employee: {selected_employee_obj.employee_id}")
+    if selected_asset_obj:
+        filter_summary.append(f"Asset: {selected_asset_obj.asset_tag}")
+    if assigned_from_str or assigned_to_str:
+        filter_summary.append(
+            f"Assigned: {assigned_from_str or '...'} to {assigned_to_str or '...'}"
+        )
+    if return_from_str or return_to_str:
+        filter_summary.append(
+            f"Returned: {return_from_str or '...'} to {return_to_str or '...'}"
+        )
+
+    return {
+        "queryset": queryset,
+        "report_type": report_type,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_employee": selected_employee,
+        "selected_asset": selected_asset,
+        "assigned_from": assigned_from_str,
+        "assigned_to": assigned_to_str,
+        "return_from": return_from_str,
+        "return_to": return_to_str,
+        "employees": Employee.objects.order_by("employee_id"),
+        "assets": Asset.objects.order_by("asset_tag"),
+        "summary": summary,
+        "employee_breakdown": employee_breakdown,
+        "asset_breakdown": asset_breakdown,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
 def get_asset_report_data(params):
     """Filter and summarize Asset records from GET parameters."""
     valid_report_types = {
@@ -322,6 +520,203 @@ def get_asset_report_data(params):
         "status_choices": Asset.STATUS_CHOICES,
         "summary": summary,
         "category_breakdown": category_breakdown,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
+def _parse_model_pk_filter(raw_value, model_cls, label, validation_errors):
+    """Parse an integer primary key filter safely and fetch the related object."""
+    cleaned = (raw_value or "").strip()
+    if not cleaned:
+        return "", None
+    try:
+        obj_id = int(cleaned)
+    except ValueError:
+        validation_errors.append(f"Invalid {label} filter ignored.")
+        return "", None
+    obj = model_cls.objects.filter(pk=obj_id).first()
+    if obj is None:
+        validation_errors.append(f"Selected {label} does not exist.")
+        return "", None
+    return str(obj_id), obj
+
+
+def _parse_date_range(params, from_key, to_key, label, validation_errors):
+    """Parse and validate a pair of YYYY-MM-DD GET date filter parameters."""
+    raw_from = (params.get(from_key) or "").strip()
+    raw_to = (params.get(to_key) or "").strip()
+    from_date = None
+    to_date = None
+    has_range_error = False
+
+    if raw_from:
+        from_date = parse_date(raw_from)
+        if from_date is None:
+            validation_errors.append(
+                f"Invalid {label} From date '{raw_from}'. Use YYYY-MM-DD format."
+            )
+            has_range_error = True
+
+    if raw_to:
+        to_date = parse_date(raw_to)
+        if to_date is None:
+            validation_errors.append(
+                f"Invalid {label} To date '{raw_to}'. Use YYYY-MM-DD format."
+            )
+            has_range_error = True
+
+    if from_date and to_date and from_date > to_date:
+        validation_errors.append(
+            f"{label} From date cannot be later than {label} To date."
+        )
+        has_range_error = True
+
+    return raw_from, raw_to, from_date, to_date, has_range_error
+
+
+def get_assignment_report_data(params):
+    """Filter and summarize Assignment records from GET parameters."""
+    valid_report_types = {"all", "active", "returned", "employee", "asset"}
+    valid_statuses = {"active", "returned"}
+    validation_errors = []
+
+    raw_report_type = (params.get("report_type") or "all").strip().lower()
+    if raw_report_type not in valid_report_types:
+        validation_errors.append("Invalid assignment report type selected; showing all history.")
+        report_type = "all"
+    else:
+        report_type = raw_report_type
+
+    search_query = (params.get("q") or "").strip()
+
+    if "status" in params:
+        selected_status = (params.get("status") or "").strip().lower()
+    elif report_type in valid_statuses:
+        selected_status = report_type
+    else:
+        selected_status = ""
+
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid assignment status filter ignored.")
+        selected_status = ""
+
+    selected_employee, selected_employee_obj = _parse_model_pk_filter(
+        params.get("employee"), Employee, "employee", validation_errors
+    )
+    selected_asset, selected_asset_obj = _parse_model_pk_filter(
+        params.get("asset"), Asset, "asset", validation_errors
+    )
+
+    assigned_from_str, assigned_to_str, assigned_from, assigned_to, assigned_err = _parse_date_range(
+        params, "assigned_from", "assigned_to", "Assigned Date", validation_errors
+    )
+    return_from_str, return_to_str, return_from, return_to, return_err = _parse_date_range(
+        params, "return_from", "return_to", "Return Date", validation_errors
+    )
+
+    queryset = Assignment.objects.select_related("employee", "asset", "asset__category").all()
+
+    if assigned_err or return_err:
+        queryset = queryset.none()
+    else:
+        if search_query:
+            queryset = queryset.filter(
+                Q(employee__employee_id__icontains=search_query)
+                | Q(employee__first_name__icontains=search_query)
+                | Q(employee__last_name__icontains=search_query)
+                | Q(asset__asset_tag__icontains=search_query)
+                | Q(asset__name__icontains=search_query)
+            )
+
+        if selected_status == "active":
+            queryset = queryset.filter(return_date__isnull=True)
+        elif selected_status == "returned":
+            queryset = queryset.filter(return_date__isnull=False)
+
+        if selected_employee_obj:
+            queryset = queryset.filter(employee=selected_employee_obj)
+
+        if selected_asset_obj:
+            queryset = queryset.filter(asset=selected_asset_obj)
+
+        if assigned_from:
+            queryset = queryset.filter(assigned_date__gte=assigned_from)
+        if assigned_to:
+            queryset = queryset.filter(assigned_date__lte=assigned_to)
+
+        if return_from:
+            queryset = queryset.filter(return_date__gte=return_from)
+        if return_to:
+            queryset = queryset.filter(return_date__lte=return_to)
+
+    queryset = queryset.order_by("-assigned_date", "-created_at")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(return_date__isnull=True)),
+        returned=Count("id", filter=Q(return_date__isnull=False)),
+    )
+    employee_breakdown = list(
+        queryset.values(
+            "employee__id",
+            "employee__employee_id",
+            "employee__first_name",
+            "employee__last_name",
+        )
+        .annotate(
+            total=Count("id"),
+            active=Count("id", filter=Q(return_date__isnull=True)),
+            returned=Count("id", filter=Q(return_date__isnull=False)),
+        )
+        .order_by("employee__employee_id")
+    )
+    asset_breakdown = list(
+        queryset.values("asset__id", "asset__asset_tag", "asset__name")
+        .annotate(
+            total=Count("id"),
+            active=Count("id", filter=Q(return_date__isnull=True)),
+            returned=Count("id", filter=Q(return_date__isnull=False)),
+        )
+        .order_by("asset__asset_tag")
+    )
+
+    filter_summary = []
+    if report_type != "all":
+        filter_summary.append(f"View: {report_type.title()}")
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.title()}")
+    if selected_employee_obj:
+        filter_summary.append(f"Employee: {selected_employee_obj.employee_id}")
+    if selected_asset_obj:
+        filter_summary.append(f"Asset: {selected_asset_obj.asset_tag}")
+    if assigned_from_str or assigned_to_str:
+        filter_summary.append(
+            f"Assigned: {assigned_from_str or '...'} to {assigned_to_str or '...'}"
+        )
+    if return_from_str or return_to_str:
+        filter_summary.append(
+            f"Returned: {return_from_str or '...'} to {return_to_str or '...'}"
+        )
+
+    return {
+        "queryset": queryset,
+        "report_type": report_type,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_employee": selected_employee,
+        "selected_asset": selected_asset,
+        "assigned_from": assigned_from_str,
+        "assigned_to": assigned_to_str,
+        "return_from": return_from_str,
+        "return_to": return_to_str,
+        "employees": Employee.objects.order_by("employee_id"),
+        "assets": Asset.objects.order_by("asset_tag"),
+        "summary": summary,
+        "employee_breakdown": employee_breakdown,
+        "asset_breakdown": asset_breakdown,
         "validation_errors": validation_errors,
         "filter_summary": filter_summary,
     }

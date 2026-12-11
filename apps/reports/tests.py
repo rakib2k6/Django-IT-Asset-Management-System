@@ -300,3 +300,117 @@ class AssetReportsPhaseTests(TestCase):
         )
         self.assertEqual(invalid_cat_resp.status_code, 200)
         self.assertTrue(invalid_cat_resp.context["validation_errors"])
+
+
+class AssignmentReportsPhaseTests(TestCase):
+    def setUp(self):
+        self.reports_only = User.objects.create_user(
+            username="rep_only_assign",
+            email="rep_only_assign@example.com",
+            first_name="Rep",
+            last_name="Assign",
+            password="Pass123!",
+        )
+        self.assign_user = User.objects.create_user(
+            username="assign_rep_user",
+            email="assign_rep_user@example.com",
+            first_name="Assign",
+            last_name="Viewer",
+            password="Pass123!",
+        )
+        view_reports = Permission.objects.get(
+            content_type__app_label="reports", codename="view_reports"
+        )
+        view_assign = Permission.objects.get(
+            content_type__app_label="assignments", codename="view_assignment"
+        )
+        self.reports_only.user_permissions.set([view_reports])
+        self.assign_user.user_permissions.set([view_reports, view_assign])
+
+        cat = AssetCategory.objects.create(name="Laptop")
+        self.emp1 = Employee.objects.create(
+            employee_id="EMP-A1",
+            first_name="Nabil",
+            last_name="Hasan",
+            email="nabil@example.com",
+            department="IT",
+        )
+        self.emp2 = Employee.objects.create(
+            employee_id="EMP-A2",
+            first_name="Rafi",
+            last_name="Islam",
+            email="rafi@example.com",
+            department="HR",
+        )
+        self.asset1 = Asset.objects.create(
+            asset_tag="LAP-A1", name="Latitude", category=cat, status="assigned"
+        )
+        self.asset2 = Asset.objects.create(
+            asset_tag="LAP-A2", name="ThinkPad", category=cat, status="available"
+        )
+
+        Assignment.objects.create(
+            employee=self.emp1,
+            asset=self.asset1,
+            assigned_date=date(2026, 12, 1),
+            return_date=None,
+            notes="Active unit",
+        )
+        Assignment.objects.create(
+            employee=self.emp2,
+            asset=self.asset2,
+            assigned_date=date(2026, 11, 10),
+            return_date=date(2026, 11, 20),
+            notes="Returned unit",
+        )
+
+    def test_assignment_report_requires_reports_and_assignment_view_permissions(self):
+        self.client.force_login(self.reports_only)
+        self.assertEqual(
+            self.client.get(reverse("reports:assignment_report")).status_code, 403
+        )
+
+        self.client.force_login(self.assign_user)
+        self.assertEqual(
+            self.client.get(reverse("reports:assignment_report")).status_code, 200
+        )
+
+    def test_assignment_report_filters_date_ranges_and_validation(self):
+        self.client.force_login(self.assign_user)
+
+        active_resp = self.client.get(
+            reverse("reports:assignment_report"), {"report_type": "active"}
+        )
+        self.assertEqual(active_resp.context["summary"]["total"], 1)
+
+        returned_resp = self.client.get(
+            reverse("reports:assignment_report"), {"report_type": "returned"}
+        )
+        self.assertEqual(returned_resp.context["summary"]["total"], 1)
+
+        emp_resp = self.client.get(
+            reverse("reports:assignment_report"),
+            {"report_type": "employee", "employee": self.emp1.pk},
+        )
+        self.assertEqual(emp_resp.context["summary"]["total"], 1)
+
+        asset_resp = self.client.get(
+            reverse("reports:assignment_report"),
+            {"report_type": "asset", "asset": self.asset2.pk},
+        )
+        self.assertEqual(asset_resp.context["summary"]["total"], 1)
+
+        date_resp = self.client.get(
+            reverse("reports:assignment_report"),
+            {"assigned_from": "2026-12-01", "assigned_to": "2026-12-11"},
+        )
+        self.assertEqual(date_resp.context["summary"]["total"], 1)
+
+        # Reversed range triggers validation error and returns empty queryset
+        bad_range_resp = self.client.get(
+            reverse("reports:assignment_report"),
+            {"assigned_from": "2026-12-10", "assigned_to": "2026-12-01"},
+        )
+        self.assertEqual(bad_range_resp.status_code, 200)
+        self.assertTrue(bad_range_resp.context["validation_errors"])
+        self.assertEqual(bad_range_resp.context["summary"]["total"], 0)

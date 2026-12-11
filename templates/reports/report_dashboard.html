@@ -228,6 +228,16 @@
                         <li><i class="bi bi-check2 text-warning-emphasis me-1"></i>Active &amp; Returned History</li>
                         <li><i class="bi bi-check2 text-warning-emphasis me-1"></i>Employee &amp; Asset Filters</li>
                     </ul>
+                    <div class="mt-auto d-grid gap-2">
+                        <a href="{% url 'reports:assignment_report' %}" class="btn btn-warning btn-sm">
+                            Open Assignment Reports
+                        </a>
+                        <div class="d-flex flex-wrap gap-1">
+                            <a href="{% url 'reports:assignment_report' %}?report_type=active" class="btn btn-outline-warning btn-sm flex-fill">Active</a>
+                            <a href="{% url 'reports:assignment_report' %}?report_type=returned" class="btn btn-outline-success btn-sm flex-fill">Returned</a>
+                            <a href="{% url 'reports:assignment_report' %}?report_type=employee" class="btn btn-outline-primary btn-sm flex-fill">By Employee</a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
