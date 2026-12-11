@@ -280,6 +280,60 @@
             font-size: 25px;
         }
     }
+
+    .assignment-stat-card {
+        background: #fff;
+        border: 1px solid #e8edf2;
+        border-radius: 10px;
+        padding: 18px;
+        height: 100%;
+    }
+    
+    .assignment-stat-card .stat-number {
+        font-size: 26px;
+        margin-bottom: 0;
+    }
+    
+    .assignment-stat-card .stat-label {
+        margin-bottom: 5px;
+    }
+    
+    .assignment-stat-card .stat-icon {
+        width: 38px;
+        height: 38px;
+        font-size: 17px;
+    }
+
+    .status-progress {
+        height: 6px;
+        background: #edf0f3;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    
+    .status-progress-bar {
+        height: 100%;
+        border-radius: 10px;
+    }
+    
+    .progress-available {
+        background: #269b78;
+    }
+    
+    .progress-assigned {
+        background: #d69a32;
+    }
+    
+    .progress-maintenance {
+        background: #d65b65;
+    }
+    
+    .progress-retired {
+        background: #8993a1;
+    }
+
+
+
 </style>
 {% endblock %}
 
@@ -386,37 +440,76 @@
                     <h5>Asset Status Overview</h5>
                     <p>Current distribution of registered IT assets.</p>
                 </div>
+                <div class="p-3">
 
-                <div class="status-row">
-                    <span class="status-name">
-                        <span class="status-dot dot-available"></span>
-                        Available
-                    </span>
-                    <span class="status-count">{{ available_assets }}</span>
-                </div>
-
-                <div class="status-row">
-                    <span class="status-name">
-                        <span class="status-dot dot-assigned"></span>
-                        Assigned
-                    </span>
-                    <span class="status-count">{{ assigned_assets }}</span>
-                </div>
-
-                <div class="status-row">
-                    <span class="status-name">
-                        <span class="status-dot dot-maintenance"></span>
-                        Under Maintenance
-                    </span>
-                    <span class="status-count">{{ maintenance_assets }}</span>
-                </div>
-
-                <div class="status-row">
-                    <span class="status-name">
-                        <span class="status-dot dot-retired"></span>
-                        Retired
-                    </span>
-                    <span class="status-count">{{ retired_assets }}</span>
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="status-name">
+                                <span class="status-dot dot-available"></span>
+                                Available
+                            </span>
+                            <span class="status-count">
+                                {{ available_assets }} ({{ available_percentage }}%)
+                            </span>
+                        </div>
+                        <div class="status-progress">
+                            <div class="status-progress-bar progress-available"
+                                 style="width: {{ available_percentage }}%;">
+                            </div>
+                        </div>
+                    </div>
+                
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="status-name">
+                                <span class="status-dot dot-assigned"></span>
+                                Assigned
+                            </span>
+                            <span class="status-count">
+                                {{ assigned_assets }} ({{ assigned_percentage }}%)
+                            </span>
+                        </div>
+                        <div class="status-progress">
+                            <div class="status-progress-bar progress-assigned"
+                                 style="width: {{ assigned_percentage }}%;">
+                            </div>
+                        </div>
+                    </div>
+                
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="status-name">
+                                <span class="status-dot dot-maintenance"></span>
+                                Under Maintenance
+                            </span>
+                            <span class="status-count">
+                                {{ maintenance_assets }} ({{ maintenance_percentage }}%)
+                            </span>
+                        </div>
+                        <div class="status-progress">
+                            <div class="status-progress-bar progress-maintenance"
+                                 style="width: {{ maintenance_percentage }}%;">
+                            </div>
+                        </div>
+                    </div>
+                
+                    <div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="status-name">
+                                <span class="status-dot dot-retired"></span>
+                                Retired
+                            </span>
+                            <span class="status-count">
+                                {{ retired_assets }} ({{ retired_percentage }}%)
+                            </span>
+                        </div>
+                        <div class="status-progress">
+                            <div class="status-progress-bar progress-retired"
+                                 style="width: {{ retired_percentage }}%;">
+                            </div>
+                        </div>
+                    </div>
+                
                 </div>
             </div>
         </div>
@@ -478,6 +571,79 @@
         </div>
 
     </div>
+
+    <!-- Assignment Overview -->
+<div class="section-card mb-4">
+
+    <div class="section-heading">
+        <h5>Assignment Overview</h5>
+        <p>Summary of employee asset allocation records.</p>
+    </div>
+
+    <div class="p-3">
+        <div class="row g-3">
+
+            <div class="col-12 col-sm-4">
+                <div class="assignment-stat-card">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <div class="stat-label">
+                                Total Assignments
+                            </div>
+                            <div class="stat-number">
+                                {{ total_assignments }}
+                            </div>
+                        </div>
+
+                        <div class="stat-icon icon-navy">
+                            <i class="bi bi-clipboard-data"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-4">
+                <div class="assignment-stat-card">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <div class="stat-label">
+                                Active Assignments
+                            </div>
+                            <div class="stat-number">
+                                {{ active_assignments }}
+                            </div>
+                        </div>
+
+                        <div class="stat-icon icon-amber">
+                            <i class="bi bi-arrow-left-right"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-4">
+                <div class="assignment-stat-card">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <div class="stat-label">
+                                Returned Assignments
+                            </div>
+                            <div class="stat-number">
+                                {{ returned_assignments }}
+                            </div>
+                        </div>
+
+                        <div class="stat-icon icon-teal">
+                            <i class="bi bi-check-circle"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</div>
 
 
     <!-- Recent Assignments -->
