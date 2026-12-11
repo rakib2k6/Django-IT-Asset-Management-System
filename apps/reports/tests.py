@@ -414,3 +414,62 @@ class AssignmentReportsPhaseTests(TestCase):
         self.assertEqual(bad_range_resp.status_code, 200)
         self.assertTrue(bad_range_resp.context["validation_errors"])
         self.assertEqual(bad_range_resp.context["summary"]["total"], 0)
+
+
+class SummaryReportsChartsPhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="super_sum",
+            email="super_sum@example.com",
+            first_name="Super",
+            last_name="Sum",
+            password="Pass123!",
+        )
+        self.asset_only_rep = User.objects.create_user(
+            username="asset_only_rep",
+            email="asset_only_rep@example.com",
+            first_name="Asset",
+            last_name="Rep",
+            password="Pass123!",
+        )
+        view_reports = Permission.objects.get(
+            content_type__app_label="reports", codename="view_reports"
+        )
+        view_asset = Permission.objects.get(
+            content_type__app_label="assets", codename="view_asset"
+        )
+        self.asset_only_rep.user_permissions.set([view_reports, view_asset])
+
+        cat = AssetCategory.objects.create(name="Monitor")
+        emp = Employee.objects.create(
+            employee_id="EMP-S1",
+            first_name="Secret",
+            last_name="Emp",
+            email="secret_emp@example.com",
+            department="SecretDept",
+            status="active",
+        )
+        asset = Asset.objects.create(
+            asset_tag="MON-S1", name="Dell 27", category=cat, status="assigned"
+        )
+        Assignment.objects.create(employee=emp, asset=asset, assigned_date=date.today())
+
+    def test_superadmin_summary_includes_all_dynamic_chart_data(self):
+        self.client.force_login(self.superadmin)
+        resp = self.client.get(reverse("reports:summary"))
+        self.assertEqual(resp.status_code, 200)
+        chart_data = resp.context["chart_data"]
+        self.assertEqual(chart_data["employees"]["values"], [1, 0])
+        self.assertEqual(chart_data["assets"]["values"], [0, 1, 0, 0])
+        self.assertEqual(chart_data["assignments"]["values"], [1, 0])
+
+    def test_summary_omits_unauthorized_module_chart_and_table_data(self):
+        self.client.force_login(self.asset_only_rep)
+        resp = self.client.get(reverse("reports:summary"))
+        self.assertEqual(resp.status_code, 200)
+        chart_data = resp.context["chart_data"]
+        self.assertIn("assets", chart_data)
+        self.assertNotIn("employees", chart_data)
+        self.assertNotIn("assignments", chart_data)
+        self.assertNotContains(resp, "SecretDept")
+        self.assertNotContains(resp, "Assignment Summary")

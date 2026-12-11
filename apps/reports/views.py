@@ -19,6 +19,13 @@ def report_dashboard(request):
 
 
 @login_required
+@permission_required("reports.view_reports", raise_exception=True)
+def summary_report(request):
+    context = get_permitted_summary_data(request.user)
+    return render(request, "reports/summary_report.html", context)
+
+
+@login_required
 @permission_required(["reports.view_reports", "employees.view_employee"], raise_exception=True)
 def employee_report(request):
     report_data = get_employee_report_data(request.GET)

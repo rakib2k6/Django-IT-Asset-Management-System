@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+
+{% block title %}Summary Reports & Charts | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Analytics &amp; Charts
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-pie-chart me-2"></i>Summary Reports &amp; Charts
+            </h2>
+            <p class="text-muted mb-0">
+                Real-time operational metrics and charts generated from permitted ITAMS records.
+            </p>
+        </div>
+
+        <a href="{% url 'reports:dashboard' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>
+            Reports Center
+        </a>
+    </div>
+
+    {% if not has_any_module_access %}
+        <div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
+            <i class="bi bi-shield-exclamation mt-1"></i>
+            <div>
+                <strong>No Module Data Available</strong>
+                <div class="small">
+                    You do not currently have View permission for Employees, Assets, or Assignments, so summary metrics and charts are omitted.
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    {% if can_view_employees and employee_stats %}
+    <!-- Employee Summary Section -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-people text-primary me-2"></i>Employee Summary
+            </h5>
+            <a href="{% url 'reports:employee_report' %}" class="btn btn-sm btn-outline-primary">
+                View Employee Report
+            </a>
+        </div>
+        <div class="card-body p-4">
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-sm-4">
+                    <div class="bg-light rounded-3 p-3">
+                        <div class="text-muted small">Total Employees</div>
+                        <h3 class="fw-bold mb-0">{{ employee_stats.total }}</h3>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <div class="bg-success bg-opacity-10 rounded-3 p-3">
+                        <div class="text-success small">Active Employees</div>
+                        <h3 class="fw-bold text-success mb-0">{{ employee_stats.active }}</h3>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <div class="bg-danger bg-opacity-10 rounded-3 p-3">
+                        <div class="text-danger small">Inactive Employees</div>
+                        <h3 class="fw-bold text-danger mb-0">{{ employee_stats.inactive }}</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 align-items-center">
+                <div class="col-12 col-lg-5">
+                    <h6 class="fw-semibold text-muted mb-3">Employee Status Distribution</h6>
+                    <div style="height: 250px;">
+                        <canvas id="employeeStatusChart"></canvas>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-7">
+                    <h6 class="fw-semibold text-muted mb-3">Department-wise Employee Breakdown</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Department</th>
+                                    <th class="text-center">Total</th>
+                                    <th class="text-center">Active</th>
+                                    <th class="text-center">Inactive</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in department_breakdown %}
+                                <tr>
+                                    <td class="fw-semibold">{{ row.department }}</td>
+                                    <td class="text-center fw-bold">{{ row.total }}</td>
+                                    <td class="text-center text-success">{{ row.active }}</td>
+                                    <td class="text-center text-danger">{{ row.inactive }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-3">No employee data available.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_view_assets and asset_stats %}
+    <!-- Asset Summary Section -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-laptop text-success me-2"></i>Asset Summary
+            </h5>
+            <a href="{% url 'reports:asset_report' %}" class="btn btn-sm btn-outline-success">
+                View Asset Report
+            </a>
+        </div>
+        <div class="card-body p-4">
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-lg">
+                    <div class="bg-light rounded-3 p-3">
+                        <div class="text-muted small">Total Assets</div>
+                        <h4 class="fw-bold mb-0">{{ asset_stats.total }}</h4>
+                    </div>
+                </div>
+                <div class="col-6 col-lg">
+                    <div class="bg-success bg-opacity-10 rounded-3 p-3">
+                        <div class="text-success small">Available</div>
+                        <h4 class="fw-bold text-success mb-0">{{ asset_stats.available }}</h4>
+                    </div>
+                </div>
+                <div class="col-6 col-lg">
+                    <div class="bg-primary bg-opacity-10 rounded-3 p-3">
+                        <div class="text-primary small">Assigned</div>
+                        <h4 class="fw-bold text-primary mb-0">{{ asset_stats.assigned }}</h4>
+                    </div>
+                </div>
+                <div class="col-6 col-lg">
+                    <div class="bg-warning bg-opacity-10 rounded-3 p-3">
+                        <div class="text-warning-emphasis small">Maintenance</div>
+                        <h4 class="fw-bold text-warning-emphasis mb-0">{{ asset_stats.maintenance }}</h4>
+                    </div>
+                </div>
+                <div class="col-12 col-lg">
+                    <div class="bg-danger bg-opacity-10 rounded-3 p-3">
+                        <div class="text-danger small">Retired</div>
+                        <h4 class="fw-bold text-danger mb-0">{{ asset_stats.retired }}</h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 align-items-center">
+                <div class="col-12 col-lg-5">
+                    <h6 class="fw-semibold text-muted mb-3">Asset Status Distribution</h6>
+                    <div style="height: 260px;">
+                        <canvas id="assetStatusChart"></canvas>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-7">
+                    <h6 class="fw-semibold text-muted mb-3">Category-wise Asset Breakdown</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Category</th>
+                                    <th class="text-center">Total</th>
+                                    <th class="text-center">Available</th>
+                                    <th class="text-center">Assigned</th>
+                                    <th class="text-center">Maintenance</th>
+                                    <th class="text-center">Retired</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for cat in category_breakdown %}
+                                <tr>
+                                    <td class="fw-semibold">{{ cat.name }}</td>
+                                    <td class="text-center fw-bold">{{ cat.total }}</td>
+                                    <td class="text-center text-success">{{ cat.available }}</td>
+                                    <td class="text-center text-primary">{{ cat.assigned }}</td>
+                                    <td class="text-center text-warning-emphasis">{{ cat.maintenance }}</td>
+                                    <td class="text-center text-danger">{{ cat.retired }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-3">No asset categories available.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_view_assignments and assignment_stats %}
+    <!-- Assignment Summary Section -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-arrow-left-right text-warning-emphasis me-2"></i>Assignment Summary
+            </h5>
+            <a href="{% url 'reports:assignment_report' %}" class="btn btn-sm btn-outline-warning">
+                View Assignment Report
+            </a>
+        </div>
+        <div class="card-body p-4">
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-sm-4">
+                    <div class="bg-light rounded-3 p-3">
+                        <div class="text-muted small">Total Assignments</div>
+                        <h3 class="fw-bold mb-0">{{ assignment_stats.total }}</h3>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <div class="bg-warning bg-opacity-10 rounded-3 p-3">
+                        <div class="text-warning-emphasis small">Active Assignments</div>
+                        <h3 class="fw-bold text-warning-emphasis mb-0">{{ assignment_stats.active }}</h3>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <div class="bg-success bg-opacity-10 rounded-3 p-3">
+                        <div class="text-success small">Returned Assignments</div>
+                        <h3 class="fw-bold text-success mb-0">{{ assignment_stats.returned }}</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-12 col-lg-6">
+                    <h6 class="fw-semibold text-muted mb-3">Assignment Status Distribution</h6>
+                    <div style="height: 250px;">
+                        <canvas id="assignmentStatusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+{{ chart_data|json_script:"summaryChartData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    if (typeof Chart === "undefined") {
+        return;
+    }
+
+    const dataEl = document.getElementById("summaryChartData");
+    if (!dataEl) {
+        return;
+    }
+    const chartData = JSON.parse(dataEl.textContent || "{}");
+
+    if (chartData.employees) {
+        const empCtx = document.getElementById("employeeStatusChart");
+        if (empCtx) {
+            new Chart(empCtx, {
+                type: "doughnut",
+                data: {
+                    labels: chartData.employees.labels,
+                    datasets: [{
+                        data: chartData.employees.values,
+                        backgroundColor: ["#198754", "#dc3545"],
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: "bottom" } }
+                }
+            });
+        }
+    }
+
+    if (chartData.assets) {
+        const assetCtx = document.getElementById("assetStatusChart");
+        if (assetCtx) {
+            new Chart(assetCtx, {
+                type: "bar",
+                data: {
+                    labels: chartData.assets.labels,
+                    datasets: [{
+                        label: "Assets",
+                        data: chartData.assets.values,
+                        backgroundColor: ["#198754", "#0d6efd", "#ffc107", "#dc3545"],
+                        borderRadius: 6,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+        }
+    }
+
+    if (chartData.assignments) {
+        const assignCtx = document.getElementById("assignmentStatusChart");
+        if (assignCtx) {
+            new Chart(assignCtx, {
+                type: "doughnut",
+                data: {
+                    labels: chartData.assignments.labels,
+                    datasets: [{
+                        data: chartData.assignments.values,
+                        backgroundColor: ["#ffc107", "#198754"],
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: "bottom" } }
+                }
+            });
+        }
+    }
+});
+</script>
+{% endblock %}
