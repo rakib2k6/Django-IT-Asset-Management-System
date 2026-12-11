@@ -69,7 +69,21 @@ class AuthenticationPhaseTests(TestCase):
             reverse("accounts:login"),
             {"username": "normaluser", "password": "StrongPass123!"},
         )
-        self.assertRedirects(response, reverse("dashboard"))
+        self.assertRedirects(response, reverse("accounts:no_access"))
+
+        from django.contrib.auth.models import Permission
+
+        dash_perm = Permission.objects.get(
+            content_type__app_label="accounts", codename="view_dashboard"
+        )
+        self.normal_user.user_permissions.add(dash_perm)
+        self.client.post(reverse("accounts:logout"))
+
+        dash_response = self.client.post(
+            reverse("accounts:login"),
+            {"username": "normaluser", "password": "StrongPass123!"},
+        )
+        self.assertRedirects(dash_response, reverse("dashboard"))
 
     def test_inactive_user_login_denied(self):
         response = self.client.post(
@@ -114,6 +128,7 @@ class AuthenticationPhaseTests(TestCase):
             reverse("assignment_create"),
             reverse("assignment_update", args=[self.assignment.pk]),
             reverse("assignment_return", args=[self.assignment.pk]),
+            reverse("assignment_delete", args=[self.assignment.pk]),
         ]
         login_url = reverse("accounts:login")
         for url in protected_urls:
@@ -392,3 +407,304 @@ class IndividualPermissionManagementPhaseTests(TestCase):
             reverse("accounts:user_permissions", args=[self.rahim.pk])
         )
         self.assertEqual(response.status_code, 403)
+
+
+class BackendAccessControlPhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="superadmin",
+            email="superadmin@example.com",
+            first_name="Super",
+            last_name="Admin",
+            password="StrongPass123!",
+        )
+        self.normal_user = User.objects.create_user(
+            username="normal_test",
+            email="normal_test@example.com",
+            first_name="Normal",
+            last_name="Tester",
+            password="StrongPass123!",
+        )
+        self.category = AssetCategory.objects.create(name="Desktop")
+        self.employee = Employee.objects.create(
+            employee_id="EMP-101",
+            first_name="Karim",
+            last_name="Hasan",
+            email="karim.emp@example.com",
+            department="Finance",
+        )
+        self.asset = Asset.objects.create(
+            asset_tag="DESK-101",
+            name="OptiPlex",
+            category=self.category,
+            status="available",
+        )
+        self.asset_for_assignment = Asset.objects.create(
+            asset_tag="DESK-102",
+            name="ProDesk",
+            category=self.category,
+            status="assigned",
+        )
+        self.assignment = Assignment.objects.create(
+            employee=self.employee,
+            asset=self.asset_for_assignment,
+            assigned_date=date.today(),
+        )
+
+    def _grant(self, user, *perm_strings):
+        from django.contrib.auth.models import Permission
+
+        perms = []
+        for perm_str in perm_strings:
+            app_label, codename = perm_str.split(".")
+            perms.append(
+                Permission.objects.get(
+                    content_type__app_label=app_label, codename=codename
+                )
+            )
+        user.user_permissions.set(perms)
+
+    def test_dashboard_access_control(self):
+        self.client.force_login(self.normal_user)
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 403)
+
+        self._grant(self.normal_user, "accounts.view_dashboard")
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
+
+    def test_employee_module_access_control(self):
+        self.client.force_login(self.normal_user)
+        self.assertEqual(self.client.get(reverse("employee_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("employee_create")).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("employee_update", args=[self.employee.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse("employee_delete", args=[self.employee.pk])).status_code,
+            403,
+        )
+
+        # Grant View only
+        self._grant(self.normal_user, "employees.view_employee")
+        self.assertEqual(self.client.get(reverse("employee_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("employee_create")).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("employee_update", args=[self.employee.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse("employee_delete", args=[self.employee.pk])).status_code,
+            403,
+        )
+
+        # Grant Add + Edit + Delete
+        self._grant(
+            self.normal_user,
+            "employees.view_employee",
+            "employees.add_employee",
+            "employees.change_employee",
+            "employees.delete_employee",
+        )
+        create_resp = self.client.post(
+            reverse("employee_create"),
+            {
+                "employee_id": "EMP-102",
+                "first_name": "Hasan",
+                "last_name": "Ali",
+                "email": "hasan.emp@example.com",
+                "department": "HR",
+                "status": "active",
+            },
+        )
+        self.assertRedirects(create_resp, reverse("employee_list"))
+        new_emp = Employee.objects.get(employee_id="EMP-102")
+
+        edit_resp = self.client.post(
+            reverse("employee_update", args=[new_emp.pk]),
+            {
+                "employee_id": "EMP-102",
+                "first_name": "Hasan",
+                "last_name": "Updated",
+                "email": "hasan.emp@example.com",
+                "department": "IT",
+                "status": "active",
+            },
+        )
+        self.assertRedirects(edit_resp, reverse("employee_list"))
+        new_emp.refresh_from_db()
+        self.assertEqual(new_emp.last_name, "Updated")
+
+        del_resp = self.client.post(reverse("employee_delete", args=[new_emp.pk]))
+        self.assertRedirects(del_resp, reverse("employee_list"))
+        self.assertFalse(Employee.objects.filter(pk=new_emp.pk).exists())
+
+    def test_asset_module_access_control(self):
+        self.client.force_login(self.normal_user)
+        self.assertEqual(self.client.get(reverse("asset_list")).status_code, 403)
+
+        self._grant(self.normal_user, "assets.view_asset")
+        self.assertEqual(self.client.get(reverse("asset_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("asset_create")).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("asset_update", args=[self.asset.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse("asset_delete", args=[self.asset.pk])).status_code,
+            403,
+        )
+
+        self._grant(
+            self.normal_user,
+            "assets.view_asset",
+            "assets.add_asset",
+            "assets.change_asset",
+            "assets.delete_asset",
+        )
+        create_resp = self.client.post(
+            reverse("asset_create"),
+            {
+                "asset_tag": "DESK-999",
+                "name": "Temp Asset",
+                "category": self.category.pk,
+                "status": "available",
+            },
+        )
+        self.assertRedirects(create_resp, reverse("asset_list"))
+        new_asset = Asset.objects.get(asset_tag="DESK-999")
+
+        edit_resp = self.client.post(
+            reverse("asset_update", args=[new_asset.pk]),
+            {
+                "asset_tag": "DESK-999",
+                "name": "Temp Asset Updated",
+                "category": self.category.pk,
+                "status": "maintenance",
+            },
+        )
+        self.assertRedirects(edit_resp, reverse("asset_list"))
+        new_asset.refresh_from_db()
+        self.assertEqual(new_asset.status, "maintenance")
+
+        del_resp = self.client.post(reverse("asset_delete", args=[new_asset.pk]))
+        self.assertRedirects(del_resp, reverse("asset_list"))
+        self.assertFalse(Asset.objects.filter(pk=new_asset.pk).exists())
+
+    def test_assignment_module_access_control_including_return_and_delete(self):
+        self.client.force_login(self.normal_user)
+        self.assertEqual(self.client.get(reverse("assignment_list")).status_code, 403)
+
+        # View only -> Add, Edit, Return, Delete all blocked with 403
+        self._grant(self.normal_user, "assignments.view_assignment")
+        self.assertEqual(self.client.get(reverse("assignment_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("assignment_create")).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("assignment_update", args=[self.assignment.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse("assignment_return", args=[self.assignment.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse("assignment_delete", args=[self.assignment.pk])).status_code,
+            403,
+        )
+
+        # Grant Add + Change -> Create, Edit, Return work; Delete still 403
+        self._grant(
+            self.normal_user,
+            "assignments.view_assignment",
+            "assignments.add_assignment",
+            "assignments.change_assignment",
+        )
+        create_resp = self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.employee.pk,
+                "asset": self.asset.pk,
+                "assigned_date": date.today().isoformat(),
+                "notes": "Issued to Karim",
+            },
+        )
+        self.assertRedirects(create_resp, reverse("assignment_list"))
+        created_assign = Assignment.objects.get(asset=self.asset)
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.status, "assigned")
+
+        # Update allowed
+        update_resp = self.client.post(
+            reverse("assignment_update", args=[created_assign.pk]),
+            {
+                "employee": self.employee.pk,
+                "asset": self.asset.pk,
+                "assigned_date": date.today().isoformat(),
+                "notes": "Updated note",
+            },
+        )
+        self.assertRedirects(update_resp, reverse("assignment_list"))
+
+        # Return allowed (checks change_assignment)
+        return_resp = self.client.post(
+            reverse("assignment_return", args=[created_assign.pk])
+        )
+        self.assertRedirects(return_resp, reverse("assignment_list"))
+        created_assign.refresh_from_db()
+        self.asset.refresh_from_db()
+        self.assertIsNotNone(created_assign.return_date)
+        self.assertEqual(self.asset.status, "available")
+
+        # Delete still 403 without delete_assignment
+        self.assertEqual(
+            self.client.post(reverse("assignment_delete", args=[created_assign.pk])).status_code,
+            403,
+        )
+
+        # Grant Delete and delete active assignment -> restores asset to available
+        self._grant(
+            self.normal_user,
+            "assignments.view_assignment",
+            "assignments.delete_assignment",
+        )
+        del_resp = self.client.post(
+            reverse("assignment_delete", args=[self.assignment.pk])
+        )
+        self.assertRedirects(del_resp, reverse("assignment_list"))
+        self.assertFalse(Assignment.objects.filter(pk=self.assignment.pk).exists())
+        self.asset_for_assignment.refresh_from_db()
+        self.assertEqual(self.asset_for_assignment.status, "available")
+
+    def test_normal_user_cannot_access_django_admin(self):
+        self.client.force_login(self.normal_user)
+        response = self.client.get(reverse("admin:index"))
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Access Denied", status_code=403)
+
+        # Even attempting admin login as normal user fails
+        self.client.post(reverse("accounts:logout"))
+        admin_login_resp = self.client.post(
+            reverse("admin:login"),
+            {"username": "normal_test", "password": "StrongPass123!"},
+        )
+        self.assertEqual(admin_login_resp.status_code, 200)
+        self.assertFalse(admin_login_resp.wsgi_request.user.is_authenticated)
+
+    def test_superadmin_can_access_django_admin(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.get(reverse("admin:index"))
+        self.assertEqual(response.status_code, 200)
+
+    def test_permission_updated_by_admin_takes_effect_immediately(self):
+        self.client.force_login(self.normal_user)
+        self.assertEqual(self.client.get(reverse("asset_list")).status_code, 403)
+
+        # Admin updates permissions in another client session
+        admin_client = self.client_class()
+        admin_client.force_login(self.superadmin)
+        admin_client.post(
+            reverse("accounts:user_permissions", args=[self.normal_user.pk]),
+            {"permissions": ["assets.view_asset"]},
+        )
+
+        # Normal user's next request immediately succeeds
+        self.assertEqual(self.client.get(reverse("asset_list")).status_code, 200)

@@ -8,10 +8,7 @@ app_name = "accounts"
 urlpatterns = [
     path(
         "login/",
-        auth_views.LoginView.as_view(
-            template_name="accounts/login.html",
-            redirect_authenticated_user=True,
-        ),
+        views.ITAMSLoginView.as_view(),
         name="login",
     ),
     path(
@@ -19,6 +16,8 @@ urlpatterns = [
         auth_views.LogoutView.as_view(),
         name="logout",
     ),
+    path("home/", views.home_redirect, name="home"),
+    path("no-access/", views.no_access, name="no_access"),
     path("users/", views.user_list, name="user_list"),
     path("users/create/", views.user_create, name="user_create"),
     path("users/<int:pk>/edit/", views.user_update, name="user_update"),

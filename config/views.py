@@ -5,9 +5,10 @@ from django.db.models import Count, Q
 from apps.employees.models import Employee
 from apps.assets.models import Asset
 from apps.assignments.models import Assignment
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 
 @login_required
+@permission_required("accounts.view_dashboard", raise_exception=True)
 def dashboard(request):
 
 

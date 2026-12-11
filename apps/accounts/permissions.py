@@ -1,5 +1,6 @@
 from django.contrib.auth.models import Permission
 from django.db.models import Q
+from django.urls import reverse
 
 ACTION_COLUMNS = [
     ("view", "View"),
@@ -129,3 +130,19 @@ def build_permission_matrix(selected_keys):
             "cells": cells,
         })
     return rows
+
+
+def get_user_landing_url(user):
+    """Return the first permitted module URL for a logged-in user."""
+    if not user.is_authenticated:
+        return reverse("accounts:login")
+
+    if user.is_superuser or user.has_perm("accounts.view_dashboard"):
+        return reverse("dashboard")
+    if user.has_perm("employees.view_employee"):
+        return reverse("employee_list")
+    if user.has_perm("assets.view_asset"):
+        return reverse("asset_list")
+    if user.has_perm("assignments.view_assignment"):
+        return reverse("assignment_list")
+    return reverse("accounts:no_access")

@@ -12,8 +12,13 @@ urlpatterns = [
     ),
 
     path(
-    "<int:assignment_id>/return/",
-    views.assignment_return,
-    name="assignment_return",
+        "<int:assignment_id>/return/",
+        views.assignment_return,
+        name="assignment_return",
+    ),
+    path(
+        "<int:assignment_id>/delete/",
+        views.assignment_delete,
+        name="assignment_delete",
     ),
 ]

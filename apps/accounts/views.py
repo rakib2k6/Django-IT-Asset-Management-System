@@ -1,6 +1,8 @@
 from django.contrib import messages
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 
 from .decorators import superadmin_required
 from .forms import (
@@ -13,8 +15,32 @@ from .models import User
 from .permissions import (
     ACTION_COLUMNS,
     build_permission_matrix,
+    get_user_landing_url,
     get_user_selected_permission_keys,
 )
+
+
+class ITAMSLoginView(auth_views.LoginView):
+    """Login view that redirects users to their first permitted module."""
+
+    template_name = "accounts/login.html"
+    redirect_authenticated_user = True
+
+    def get_default_redirect_url(self):
+        return resolve_url(get_user_landing_url(self.request.user))
+
+
+@login_required
+def home_redirect(request):
+    return redirect(get_user_landing_url(request.user))
+
+
+@login_required
+def no_access(request):
+    landing_url = get_user_landing_url(request.user)
+    if landing_url != request.path:
+        return redirect(landing_url)
+    return render(request, "accounts/no_access.html")
 
 
 @superadmin_required

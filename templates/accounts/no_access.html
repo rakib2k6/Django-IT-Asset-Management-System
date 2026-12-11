@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}No Module Access | ITAMS{% endblock %}
+
+{% block content %}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card border-0 shadow-sm text-center">
+                <div class="card-body p-5">
+                    <div class="text-warning mb-3">
+                        <i class="bi bi-person-lock" style="font-size: 3.5rem;"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mb-2">No Module Permissions Assigned</h2>
+                    <p class="text-muted mb-4">
+                        You are signed in as <strong>{{ request.user.username }}</strong>, but no ITAMS module permissions have been assigned to your account yet.
+                        Please ask the Super Administrator to grant module permissions.
+                    </p>
+                    <form method="post" action="{% url 'accounts:logout' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger px-4">
+                            <i class="bi bi-box-arrow-right me-1"></i>
+                            Sign Out
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

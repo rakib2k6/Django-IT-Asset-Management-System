@@ -77,3 +77,14 @@ class CustomUserAdmin(UserAdmin):
     )
 
     filter_horizontal = ("groups", "user_permissions")
+
+
+def _superuser_only_admin_has_permission(request):
+    return (
+        request.user.is_active
+        and request.user.is_staff
+        and request.user.is_superuser
+    )
+
+
+admin.site.has_permission = _superuser_only_admin_has_permission

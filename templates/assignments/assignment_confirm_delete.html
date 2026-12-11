@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Delete Assignment | ITAMS{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid py-3">
+
+    <div class="row justify-content-center">
+        <div class="col-md-7 col-lg-6">
+
+            <div class="card border-0 shadow-sm mt-3">
+
+                <div class="card-header bg-white text-center py-4">
+                    <div class="text-danger mb-3">
+                        <i class="bi bi-exclamation-triangle-fill" style="font-size: 3rem;"></i>
+                    </div>
+                    <h3 class="fw-bold text-danger mb-1">Delete Assignment?</h3>
+                    <p class="text-muted mb-0">
+                        Please confirm before deleting this assignment record.
+                    </p>
+                </div>
+
+                <div class="card-body p-4">
+                    <div class="alert alert-warning">
+                        <i class="bi bi-info-circle-fill me-2"></i>
+                        This action cannot be undone.
+                        {% if not assignment.return_date %}
+                            Deleting an active assignment will also return the asset status to Available if no other active assignment exists.
+                        {% endif %}
+                    </div>
+
+                    <div class="bg-light rounded-3 p-3 mb-4">
+                        <div class="row mb-2">
+                            <div class="col-5 text-muted">Employee</div>
+                            <div class="col-7 fw-semibold">
+                                {{ assignment.employee.employee_id }} - {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}
+                            </div>
+                        </div>
+                        <hr class="my-2">
+                        <div class="row mb-2">
+                            <div class="col-5 text-muted">Asset</div>
+                            <div class="col-7 fw-semibold">
+                                {{ assignment.asset.asset_tag }} - {{ assignment.asset.name }}
+                            </div>
+                        </div>
+                        <hr class="my-2">
+                        <div class="row">
+                            <div class="col-5 text-muted">Assigned Date</div>
+                            <div class="col-7">{{ assignment.assigned_date|date:"d M Y" }}</div>
+                        </div>
+                    </div>
+
+                    <form method="POST">
+                        {% csrf_token %}
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <button type="submit" class="btn btn-danger px-4">
+                                <i class="bi bi-trash me-1"></i>
+                                Yes, Delete Assignment
+                            </button>
+                            <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary px-4">
+                                <i class="bi bi-x-circle me-1"></i>
+                                Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

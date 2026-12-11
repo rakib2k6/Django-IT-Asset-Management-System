@@ -1,5 +1,5 @@
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.db import transaction
 
@@ -11,6 +11,7 @@ from django.db.models import Q
 
 
 @login_required
+@permission_required("assignments.view_assignment", raise_exception=True)
 def assignment_list(request):
     assignments = Assignment.objects.select_related(
         "employee", "asset"
@@ -61,6 +62,7 @@ def assignment_list(request):
 
 
 @login_required
+@permission_required("assignments.add_assignment", raise_exception=True)
 def assignment_create(request):
     if request.method == "POST":
         form = AssignmentForm(request.POST)
@@ -122,6 +124,7 @@ def assignment_create(request):
 
 
 @login_required
+@permission_required("assignments.change_assignment", raise_exception=True)
 def assignment_update(request, assignment_id):
     assignment = get_object_or_404(
         Assignment.objects.select_related("employee", "asset"),
@@ -221,6 +224,7 @@ def assignment_update(request, assignment_id):
     )
 
 @login_required
+@permission_required("assignments.change_assignment", raise_exception=True)
 def assignment_return(request, assignment_id):
     assignment = get_object_or_404(
         Assignment.objects.select_related("employee", "asset"),
@@ -264,4 +268,40 @@ def assignment_return(request, assignment_id):
         request,
         "assignments/assignment_confirm_return.html",
         context
+    )
+
+
+@login_required
+@permission_required("assignments.delete_assignment", raise_exception=True)
+def assignment_delete(request, assignment_id):
+    assignment = get_object_or_404(
+        Assignment.objects.select_related("employee", "asset"),
+        pk=assignment_id,
+    )
+
+    if request.method == "POST":
+        with transaction.atomic():
+            asset = Asset.objects.select_for_update().get(pk=assignment.asset_id)
+            current = Assignment.objects.select_for_update().get(pk=assignment.pk)
+            was_active = current.return_date is None
+            current.delete()
+
+            if was_active:
+                other_active = Assignment.objects.filter(
+                    asset=asset,
+                    return_date__isnull=True,
+                ).exists()
+                if not other_active and asset.status == "assigned":
+                    asset.status = "available"
+                    asset.save(update_fields=["status", "updated_at"])
+
+        return redirect("assignment_list")
+
+    context = {
+        "assignment": assignment,
+    }
+    return render(
+        request,
+        "assignments/assignment_confirm_delete.html",
+        context,
     )
