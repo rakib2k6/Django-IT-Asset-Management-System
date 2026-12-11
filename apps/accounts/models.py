@@ -39,5 +39,10 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     REQUIRED_FIELDS = ["email", "first_name", "last_name"]
 
+    class Meta:
+        permissions = [
+            ("view_dashboard", "Can view dashboard"),
+        ]
+
     def __str__(self):
         return self.username or self.email

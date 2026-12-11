@@ -202,6 +202,12 @@
 
                             <td class="text-center pe-4">
                                 <div class="d-flex justify-content-center gap-2">
+                                    <a href="{% url 'accounts:user_permissions' account.pk %}"
+                                       class="btn btn-sm btn-outline-info"
+                                       title="Manage Permissions">
+                                        <i class="bi bi-shield-check"></i>
+                                    </a>
+
                                     <a href="{% url 'accounts:user_update' account.pk %}"
                                        class="btn btn-sm btn-outline-primary"
                                        title="Edit User">

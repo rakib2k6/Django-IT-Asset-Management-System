@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Permissions | ITAMS{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid py-3">
+
+    <div class="row justify-content-center">
+        <div class="col-12 col-xl-10">
+
+            <!-- Page Header -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                <div>
+                    <span class="text-primary fw-semibold small text-uppercase">
+                        Individual Permission Management
+                    </span>
+                    <h2 class="fw-bold text-dark mb-1 mt-1">
+                        <i class="bi bi-shield-check text-primary me-2"></i>
+                        Manage Permissions
+                    </h2>
+                    <p class="text-muted mb-0">
+                        Configure module access and allowed actions for <strong>{{ target_user.username }}</strong>.
+                    </p>
+                </div>
+
+                <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-arrow-left me-1"></i>
+                    Back to Users
+                </a>
+            </div>
+
+            <!-- User Summary Card -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body p-4">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-4">
+                            <div class="text-muted small">Username</div>
+                            <div class="fw-bold text-primary fs-5">{{ target_user.username }}</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="text-muted small">Full Name &amp; Email</div>
+                            <div class="fw-semibold text-dark">{{ target_user.first_name }} {{ target_user.last_name }}</div>
+                            <small class="text-muted">{{ target_user.email }}</small>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <div class="text-muted small mb-1">Account Status</div>
+                            {% if target_user.is_active %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-2">
+                                    <i class="bi bi-check-circle me-1"></i>Active
+                                </span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 py-2">
+                                    <i class="bi bi-x-circle me-1"></i>Inactive
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Permission Matrix Form -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white border-bottom py-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h5 class="fw-bold mb-1">
+                                <i class="bi bi-grid-3x3-gap text-primary me-2"></i>
+                                Module Permission Matrix
+                            </h5>
+                            <small class="text-muted">
+                                View access is automatically included when Add, Edit, or Delete is selected for a module.
+                            </small>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btnViewOnlyAll">
+                                <i class="bi bi-eye me-1"></i>View Only
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-success" id="btnSelectAll">
+                                <i class="bi bi-check2-all me-1"></i>Select All
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearAll">
+                                <i class="bi bi-x-lg me-1"></i>Clear All
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-body p-4">
+                    <form method="POST" id="permissionsForm">
+                        {% csrf_token %}
+
+                        {% if form.errors %}
+                            <div class="alert alert-danger d-flex align-items-start gap-2 mb-4" role="alert">
+                                <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+                                <div>
+                                    {% for error in form.non_field_errors %}
+                                        <div>{{ error }}</div>
+                                    {% endfor %}
+                                    {% for error in form.permissions.errors %}
+                                        <div>{{ error }}</div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endif %}
+
+                        <div class="alert alert-info small d-flex align-items-center gap-2 mb-4">
+                            <i class="bi bi-info-circle-fill"></i>
+                            <span>
+                                Normal Users only gain access to modules and actions checked below. User Management and Django Admin remain restricted to the Super Administrator.
+                            </span>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-3" style="min-width: 240px;">Module</th>
+                                        {% for action_key, action_label in action_columns %}
+                                            <th class="text-center" style="width: 120px;">{{ action_label }}</th>
+                                        {% endfor %}
+                                        <th class="text-center" style="width: 120px;">Module All</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for module in permission_matrix %}
+                                        <tr data-module-row="{{ module.key }}">
+                                            <td class="ps-3">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <div class="rounded-2 bg-primary bg-opacity-10 text-primary p-2">
+                                                        <i class="bi {{ module.icon }}"></i>
+                                                    </div>
+                                                    <div>
+                                                        <div class="fw-bold text-dark">{{ module.label }}</div>
+                                                        <small class="text-muted">{{ module.description }}</small>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            {% for cell in module.cells %}
+                                                <td class="text-center">
+                                                    {% if cell.available %}
+                                                        <div class="form-check d-inline-flex justify-content-center m-0">
+                                                            <input
+                                                                class="form-check-input perm-checkbox"
+                                                                type="checkbox"
+                                                                name="permissions"
+                                                                value="{{ cell.perm_key }}"
+                                                                id="perm_{{ module.key }}_{{ cell.action_key }}"
+                                                                data-module="{{ module.key }}"
+                                                                data-action="{{ cell.action_key }}"
+                                                                aria-label="{{ module.label }} {{ cell.action_label }}"
+                                                                {% if cell.checked %}checked{% endif %}
+                                                            >
+                                                        </div>
+                                                    {% else %}
+                                                        <span class="text-muted small">&mdash;</span>
+                                                    {% endif %}
+                                                </td>
+                                            {% endfor %}
+
+                                            <td class="text-center">
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-sm btn-outline-primary toggle-module-btn"
+                                                    data-module="{{ module.key }}"
+                                                >
+                                                    Toggle
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="border-top mt-4 pt-4 d-flex flex-wrap gap-2">
+                            <button type="submit" class="btn btn-primary px-4">
+                                <i class="bi bi-save me-1"></i>
+                                Save Permissions
+                            </button>
+
+                            <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary px-4">
+                                <i class="bi bi-x-circle me-1"></i>
+                                Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const checkboxes = document.querySelectorAll(".perm-checkbox");
+
+    function getModuleCheckboxes(moduleKey) {
+        return Array.from(
+            document.querySelectorAll(`.perm-checkbox[data-module="${moduleKey}"]`)
+        );
+    }
+
+    function getModuleViewCheckbox(moduleKey) {
+        return document.querySelector(
+            `.perm-checkbox[data-module="${moduleKey}"][data-action="view"]`
+        );
+    }
+
+    checkboxes.forEach(function (checkbox) {
+        checkbox.addEventListener("change", function () {
+            const moduleKey = checkbox.dataset.module;
+            const actionKey = checkbox.dataset.action;
+            const viewCheckbox = getModuleViewCheckbox(moduleKey);
+
+            if (actionKey !== "view" && checkbox.checked && viewCheckbox) {
+                viewCheckbox.checked = true;
+            }
+
+            if (actionKey === "view" && !checkbox.checked) {
+                getModuleCheckboxes(moduleKey).forEach(function (cb) {
+                    if (cb.dataset.action !== "view") {
+                        cb.checked = false;
+                    }
+                });
+            }
+        });
+    });
+
+    document.querySelectorAll(".toggle-module-btn").forEach(function (button) {
+        button.addEventListener("click", function () {
+            const moduleBoxes = getModuleCheckboxes(button.dataset.module);
+            const allChecked = moduleBoxes.every(function (cb) {
+                return cb.checked;
+            });
+            moduleBoxes.forEach(function (cb) {
+                cb.checked = !allChecked;
+            });
+        });
+    });
+
+    document.getElementById("btnSelectAll").addEventListener("click", function () {
+        checkboxes.forEach(function (cb) {
+            cb.checked = true;
+        });
+    });
+
+    document.getElementById("btnClearAll").addEventListener("click", function () {
+        checkboxes.forEach(function (cb) {
+            cb.checked = false;
+        });
+    });
+
+    document.getElementById("btnViewOnlyAll").addEventListener("click", function () {
+        checkboxes.forEach(function (cb) {
+            cb.checked = cb.dataset.action === "view";
+        });
+    });
+});
+</script>
+{% endblock %}

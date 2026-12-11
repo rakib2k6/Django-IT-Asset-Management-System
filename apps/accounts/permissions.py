@@ -1,0 +1,131 @@
+from django.contrib.auth.models import Permission
+from django.db.models import Q
+
+ACTION_COLUMNS = [
+    ("view", "View"),
+    ("add", "Add"),
+    ("edit", "Edit"),
+    ("delete", "Delete"),
+]
+
+MODULE_PERMISSION_CONFIG = [
+    {
+        "key": "dashboard",
+        "label": "Dashboard",
+        "description": "View ITAMS dashboard overview and asset statistics.",
+        "icon": "bi-speedometer2",
+        "app_label": "accounts",
+        "actions": {
+            "view": "view_dashboard",
+        },
+    },
+    {
+        "key": "employees",
+        "label": "Employees",
+        "description": "View and manage employee directory records.",
+        "icon": "bi-people",
+        "app_label": "employees",
+        "actions": {
+            "view": "view_employee",
+            "add": "add_employee",
+            "edit": "change_employee",
+            "delete": "delete_employee",
+        },
+    },
+    {
+        "key": "assets",
+        "label": "Assets",
+        "description": "View and manage IT asset inventory records.",
+        "icon": "bi-laptop",
+        "app_label": "assets",
+        "actions": {
+            "view": "view_asset",
+            "add": "add_asset",
+            "edit": "change_asset",
+            "delete": "delete_asset",
+        },
+    },
+    {
+        "key": "assignments",
+        "label": "Assignments",
+        "description": "View, create, update, return, and delete asset assignments.",
+        "icon": "bi-arrow-left-right",
+        "app_label": "assignments",
+        "actions": {
+            "view": "view_assignment",
+            "add": "add_assignment",
+            "edit": "change_assignment",
+            "delete": "delete_assignment",
+        },
+    },
+]
+
+
+def get_allowed_permission_keys():
+    """Return the ordered list of allowed 'app_label.codename' keys for Normal Users."""
+    keys = []
+    for module in MODULE_PERMISSION_CONFIG:
+        for action_key, _ in ACTION_COLUMNS:
+            codename = module["actions"].get(action_key)
+            if codename:
+                keys.append(f"{module['app_label']}.{codename}")
+    return keys
+
+
+def get_allowed_permissions_map():
+    """Query and map allowed 'app_label.codename' keys to Permission objects."""
+    query = Q()
+    for module in MODULE_PERMISSION_CONFIG:
+        codenames = list(module["actions"].values())
+        query |= Q(content_type__app_label=module["app_label"], codename__in=codenames)
+
+    permissions = Permission.objects.select_related("content_type").filter(query)
+    return {
+        f"{perm.content_type.app_label}.{perm.codename}": perm
+        for perm in permissions
+    }
+
+
+def get_user_selected_permission_keys(user):
+    """Return the set of allowed 'app_label.codename' keys currently assigned to user."""
+    allowed = set(get_allowed_permission_keys())
+    assigned = {
+        f"{perm.content_type.app_label}.{perm.codename}"
+        for perm in user.user_permissions.select_related("content_type").all()
+    }
+    return assigned & allowed
+
+
+def build_permission_matrix(selected_keys):
+    """Build template-ready module rows with action checkbox metadata."""
+    selected_set = set(selected_keys)
+    rows = []
+    for module in MODULE_PERMISSION_CONFIG:
+        cells = []
+        for action_key, action_label in ACTION_COLUMNS:
+            codename = module["actions"].get(action_key)
+            if codename:
+                perm_key = f"{module['app_label']}.{codename}"
+                cells.append({
+                    "action_key": action_key,
+                    "action_label": action_label,
+                    "perm_key": perm_key,
+                    "checked": perm_key in selected_set,
+                    "available": True,
+                })
+            else:
+                cells.append({
+                    "action_key": action_key,
+                    "action_label": action_label,
+                    "perm_key": None,
+                    "checked": False,
+                    "available": False,
+                })
+        rows.append({
+            "key": module["key"],
+            "label": module["label"],
+            "description": module["description"],
+            "icon": module["icon"],
+            "cells": cells,
+        })
+    return rows

@@ -3,6 +3,13 @@ from django.contrib.auth import password_validation
 from django.contrib.auth.forms import SetPasswordForm, UserChangeForm, UserCreationForm
 
 from .models import User
+from .permissions import (
+    ACTION_COLUMNS,
+    MODULE_PERMISSION_CONFIG,
+    get_allowed_permission_keys,
+    get_allowed_permissions_map,
+    get_user_selected_permission_keys,
+)
 
 
 def _parse_active_status(value):
@@ -194,3 +201,70 @@ class NormalUserSetPasswordForm(SetPasswordForm):
             "placeholder": "Confirm new password",
             "autocomplete": "new-password",
         })
+
+
+class UserPermissionsForm(forms.Form):
+    """Validate and assign module-level permissions for an individual Normal User."""
+
+    permissions = forms.MultipleChoiceField(
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={
+            "invalid_choice": "One or more selected permissions are not allowed for Normal Users.",
+        },
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.target_user = user
+        super().__init__(*args, **kwargs)
+
+        allowed_keys = get_allowed_permission_keys()
+        self.fields["permissions"].choices = [(key, key) for key in allowed_keys]
+
+        if user is not None and not self.is_bound:
+            self.initial["permissions"] = sorted(get_user_selected_permission_keys(user))
+
+    def clean_permissions(self):
+        selected = self.cleaned_data.get("permissions", [])
+        selected_set = set(selected)
+        allowed_map = get_allowed_permissions_map()
+
+        missing_from_db = [key for key in selected if key not in allowed_map]
+        if missing_from_db:
+            raise forms.ValidationError(
+                "One or more selected permissions could not be found in the database."
+            )
+
+        action_labels = dict(ACTION_COLUMNS)
+        for module in MODULE_PERMISSION_CONFIG:
+            view_codename = module["actions"].get("view")
+            view_key = f"{module['app_label']}.{view_codename}" if view_codename else None
+
+            dependent_actions = [
+                action_labels[action_key]
+                for action_key in ("add", "edit", "delete")
+                if action_key in module["actions"]
+                and f"{module['app_label']}.{module['actions'][action_key]}" in selected_set
+            ]
+
+            if dependent_actions and view_key not in selected_set:
+                raise forms.ValidationError(
+                    f"{module['label']}: View permission is required when granting "
+                    f"{', '.join(dependent_actions)} access."
+                )
+
+        return selected
+
+    def save(self, user=None):
+        target = user or self.target_user
+        if target is None:
+            raise ValueError("A target user is required to save permissions.")
+        if target.is_superuser:
+            raise ValueError("Superuser permissions cannot be edited here.")
+
+        allowed_map = get_allowed_permissions_map()
+        selected_objects = [
+            allowed_map[key] for key in self.cleaned_data.get("permissions", [])
+        ]
+        target.user_permissions.set(selected_objects)
+        return target

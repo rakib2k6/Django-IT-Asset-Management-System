@@ -178,7 +178,10 @@ class UserManagementPhaseTests(TestCase):
                 "is_staff": "True",
             },
         )
-        self.assertRedirects(response, reverse("accounts:user_list"))
+        self.assertRedirects(
+            response,
+            reverse("accounts:user_permissions", args=[User.objects.get(username="karim").pk]),
+        )
 
         created = User.objects.get(username="karim")
         self.assertFalse(created.is_superuser)
@@ -275,3 +278,117 @@ class UserManagementPhaseTests(TestCase):
             reverse("accounts:user_update", args=[self.superadmin.pk])
         )
         self.assertEqual(response.status_code, 404)
+
+
+class IndividualPermissionManagementPhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="superadmin",
+            email="superadmin@example.com",
+            first_name="Super",
+            last_name="Admin",
+            password="StrongPass123!",
+        )
+        self.rahim = User.objects.create_user(
+            username="rahim",
+            email="rahim@example.com",
+            first_name="Rahim",
+            last_name="Uddin",
+            password="StrongPass123!",
+        )
+
+    def test_required_permissions_exist_in_database(self):
+        from django.contrib.auth.models import Permission
+
+        expected = {
+            ("accounts", "view_dashboard"),
+            ("employees", "view_employee"),
+            ("employees", "add_employee"),
+            ("employees", "change_employee"),
+            ("employees", "delete_employee"),
+            ("assets", "view_asset"),
+            ("assets", "add_asset"),
+            ("assets", "change_asset"),
+            ("assets", "delete_asset"),
+            ("assignments", "view_assignment"),
+            ("assignments", "add_assignment"),
+            ("assignments", "change_assignment"),
+            ("assignments", "delete_assignment"),
+        }
+        actual = set(
+            Permission.objects.filter(
+                content_type__app_label__in=["accounts", "employees", "assets", "assignments"]
+            ).values_list("content_type__app_label", "codename")
+        )
+        self.assertTrue(expected.issubset(actual))
+
+    def test_superadmin_can_assign_and_update_individual_permissions(self):
+        self.client.force_login(self.superadmin)
+
+        # Rahim example: Dashboard View, Employees View, Assets View+Add+Edit, Assignments View
+        selected = [
+            "accounts.view_dashboard",
+            "employees.view_employee",
+            "assets.view_asset",
+            "assets.add_asset",
+            "assets.change_asset",
+            "assignments.view_assignment",
+        ]
+        response = self.client.post(
+            reverse("accounts:user_permissions", args=[self.rahim.pk]),
+            {"permissions": selected},
+        )
+        self.assertRedirects(response, reverse("accounts:user_list"))
+
+        self.rahim = User.objects.get(pk=self.rahim.pk)
+        for perm in selected:
+            self.assertTrue(self.rahim.has_perm(perm), f"Missing {perm}")
+        self.assertFalse(self.rahim.has_perm("assets.delete_asset"))
+        self.assertFalse(self.rahim.has_perm("employees.add_employee"))
+
+        # Update permissions later (clear to only Assets View)
+        update_response = self.client.post(
+            reverse("accounts:user_permissions", args=[self.rahim.pk]),
+            {"permissions": ["assets.view_asset"]},
+        )
+        self.assertRedirects(update_response, reverse("accounts:user_list"))
+
+        self.rahim = User.objects.get(pk=self.rahim.pk)
+        self.assertTrue(self.rahim.has_perm("assets.view_asset"))
+        self.assertFalse(self.rahim.has_perm("accounts.view_dashboard"))
+        self.assertFalse(self.rahim.has_perm("assets.add_asset"))
+
+    def test_permission_form_rejects_add_edit_delete_without_view(self):
+        self.client.force_login(self.superadmin)
+        for bad_perm in [
+            "employees.add_employee",
+            "assets.change_asset",
+            "assignments.delete_assignment",
+        ]:
+            response = self.client.post(
+                reverse("accounts:user_permissions", args=[self.rahim.pk]),
+                {"permissions": [bad_perm]},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.context["form"].errors)
+            self.rahim = User.objects.get(pk=self.rahim.pk)
+            self.assertFalse(self.rahim.has_perm(bad_perm))
+
+    def test_permission_form_rejects_user_management_permissions(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.post(
+            reverse("accounts:user_permissions", args=[self.rahim.pk]),
+            {"permissions": ["accounts.view_user", "accounts.change_user"]},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        self.rahim = User.objects.get(pk=self.rahim.pk)
+        self.assertFalse(self.rahim.has_perm("accounts.view_user"))
+        self.assertFalse(self.rahim.has_perm("accounts.change_user"))
+
+    def test_normal_user_cannot_access_user_permissions_view(self):
+        self.client.force_login(self.rahim)
+        response = self.client.get(
+            reverse("accounts:user_permissions", args=[self.rahim.pk])
+        )
+        self.assertEqual(response.status_code, 403)

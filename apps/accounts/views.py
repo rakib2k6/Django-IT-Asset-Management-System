@@ -7,8 +7,14 @@ from .forms import (
     NormalUserCreateForm,
     NormalUserSetPasswordForm,
     NormalUserUpdateForm,
+    UserPermissionsForm,
 )
 from .models import User
+from .permissions import (
+    ACTION_COLUMNS,
+    build_permission_matrix,
+    get_user_selected_permission_keys,
+)
 
 
 @superadmin_required
@@ -56,16 +62,16 @@ def user_create(request):
             new_user = form.save()
             messages.success(
                 request,
-                f"User '{new_user.username}' created successfully.",
+                f"User '{new_user.username}' created successfully. Assign module permissions below.",
             )
-            return redirect("accounts:user_list")
+            return redirect("accounts:user_permissions", pk=new_user.pk)
     else:
         form = NormalUserCreateForm()
 
     context = {
         "form": form,
         "title": "Create Normal User",
-        "submit_label": "Create User",
+        "submit_label": "Create User & Set Permissions",
         "is_create": True,
     }
     return render(request, "accounts/user_form.html", context)
@@ -153,3 +159,30 @@ def user_password_reset(request, pk):
         "target_user": target_user,
     }
     return render(request, "accounts/user_password_reset.html", context)
+
+
+@superadmin_required
+def user_permissions(request, pk):
+    target_user = get_object_or_404(User, pk=pk, is_superuser=False)
+
+    if request.method == "POST":
+        form = UserPermissionsForm(request.POST, user=target_user)
+        selected_keys = request.POST.getlist("permissions")
+        if form.is_valid():
+            form.save(target_user)
+            messages.success(
+                request,
+                f"Permissions updated for '{target_user.username}'.",
+            )
+            return redirect("accounts:user_list")
+    else:
+        form = UserPermissionsForm(user=target_user)
+        selected_keys = get_user_selected_permission_keys(target_user)
+
+    context = {
+        "form": form,
+        "target_user": target_user,
+        "action_columns": ACTION_COLUMNS,
+        "permission_matrix": build_permission_matrix(selected_keys),
+    }
+    return render(request, "accounts/user_permissions.html", context)

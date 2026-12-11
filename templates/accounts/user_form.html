@@ -94,11 +94,18 @@
                         </a>
 
                         {% if not is_create and target_user %}
-                            <a href="{% url 'accounts:user_password_reset' target_user.pk %}"
-                               class="btn btn-outline-warning ms-md-auto">
-                                <i class="bi bi-key me-1"></i>
-                                Set / Reset Password
-                            </a>
+                            <div class="d-flex flex-wrap gap-2 ms-md-auto">
+                                <a href="{% url 'accounts:user_permissions' target_user.pk %}"
+                                   class="btn btn-outline-info">
+                                    <i class="bi bi-shield-check me-1"></i>
+                                    Manage Permissions
+                                </a>
+                                <a href="{% url 'accounts:user_password_reset' target_user.pk %}"
+                                   class="btn btn-outline-warning">
+                                    <i class="bi bi-key me-1"></i>
+                                    Set / Reset Password
+                                </a>
+                            </div>
                         {% endif %}
                     </div>
                 </form>
