@@ -782,7 +782,7 @@ class UserInterfacePhaseTests(TestCase):
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "superadmin")
-        self.assertContains(response, reverse("accounts:logout"))
+        self.assertContains(response, reverse("accounts:logout"), count=1)
         self.assertContains(response, reverse("accounts:user_list"))
         self.assertContains(response, reverse("admin:index"))
         self.assertContains(response, reverse("employee_list"))
