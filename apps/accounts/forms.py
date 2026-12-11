@@ -1,5 +1,4 @@
 from django import forms
-from django.contrib.auth import password_validation
 from django.contrib.auth.forms import SetPasswordForm, UserChangeForm, UserCreationForm
 
 from .models import User
@@ -118,7 +117,6 @@ class NormalUserCreateForm(NormalUserFormMixin):
             "placeholder": "Enter initial password",
             "autocomplete": "new-password",
         }),
-        help_text=password_validation.password_validators_help_text_html(),
     )
     password2 = forms.CharField(
         label="Confirm Password",
@@ -146,15 +144,6 @@ class NormalUserCreateForm(NormalUserFormMixin):
         password2 = self.cleaned_data.get("password2")
         if password1 and password2 and password1 != password2:
             raise forms.ValidationError("The two password fields didn't match.")
-        if password2:
-            # Build a temporary non-privileged user instance for similarity validation.
-            temp_user = User(
-                username=self.cleaned_data.get("username", ""),
-                email=self.cleaned_data.get("email", ""),
-                first_name=self.cleaned_data.get("first_name", ""),
-                last_name=self.cleaned_data.get("last_name", ""),
-            )
-            password_validation.validate_password(password2, temp_user)
         return password2
 
     def save(self, commit=True):

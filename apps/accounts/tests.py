@@ -205,6 +205,31 @@ class UserManagementPhaseTests(TestCase):
         self.assertNotEqual(created.password, "ComplexPass987!")
         self.assertTrue(created.check_password("ComplexPass987!"))
 
+    def test_create_user_accepts_any_password_without_complexity_restrictions(self):
+        self.client.force_login(self.superadmin)
+        for idx, simple_pass in enumerate(["1", "1234", "password", "simpleuser"]):
+            username = f"simpleuser_{idx}" if simple_pass != "simpleuser" else "simpleuser"
+            response = self.client.post(
+                reverse("accounts:user_create"),
+                {
+                    "username": username,
+                    "email": f"{username}@example.com",
+                    "first_name": "Simple",
+                    "last_name": "User",
+                    "password1": simple_pass,
+                    "password2": simple_pass,
+                    "is_active": "True",
+                },
+            )
+            created = User.objects.get(username=username)
+            self.assertRedirects(
+                response,
+                reverse("accounts:user_permissions", args=[created.pk]),
+            )
+            self.assertTrue(created.check_password(simple_pass))
+            self.assertFalse(created.is_superuser)
+            self.assertFalse(created.is_staff)
+
     def test_create_user_validates_unique_username_and_email(self):
         self.client.force_login(self.superadmin)
         response = self.client.post(
