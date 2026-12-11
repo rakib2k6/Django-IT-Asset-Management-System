@@ -351,9 +351,11 @@
             </p>
         </div>
 
-        <a href="{% url 'admin:index' %}" class="btn btn-outline-secondary btn-sm px-3">
-            <i class="bi bi-gear me-1"></i> Administration
-        </a>
+        {% if request.user.is_superuser %}
+            <a href="{% url 'admin:index' %}" class="btn btn-outline-secondary btn-sm px-3">
+                <i class="bi bi-gear me-1"></i> Administration
+            </a>
+        {% endif %}
     </div>
 
 
@@ -366,9 +368,11 @@
                     <div>
                         <div class="stat-label">Total Employees</div>
                         <div class="stat-number">{{ total_employees }}</div>
-                        <a href="{% url 'employee_list' %}" class="stat-link">
-                            Manage employees <i class="bi bi-arrow-right ms-1"></i>
-                        </a>
+                        {% if perms.employees.view_employee %}
+                            <a href="{% url 'employee_list' %}" class="stat-link">
+                                Manage employees <i class="bi bi-arrow-right ms-1"></i>
+                            </a>
+                        {% endif %}
                     </div>
                     <div class="stat-icon icon-navy">
                         <i class="bi bi-people"></i>
@@ -383,9 +387,11 @@
                     <div>
                         <div class="stat-label">Total Assets</div>
                         <div class="stat-number">{{ total_assets }}</div>
-                        <a href="{% url 'asset_list' %}" class="stat-link">
-                            Manage assets <i class="bi bi-arrow-right ms-1"></i>
-                        </a>
+                        {% if perms.assets.view_asset %}
+                            <a href="{% url 'asset_list' %}" class="stat-link">
+                                Manage assets <i class="bi bi-arrow-right ms-1"></i>
+                            </a>
+                        {% endif %}
                     </div>
                     <div class="stat-icon icon-blue">
                         <i class="bi bi-laptop"></i>
@@ -400,9 +406,11 @@
                     <div>
                         <div class="stat-label">Available Assets</div>
                         <div class="stat-number">{{ available_assets }}</div>
-                        <a href="{% url 'asset_list' %}?status=available" class="stat-link">
-                            View available <i class="bi bi-arrow-right ms-1"></i>
-                        </a>
+                        {% if perms.assets.view_asset %}
+                            <a href="{% url 'asset_list' %}?status=available" class="stat-link">
+                                View available <i class="bi bi-arrow-right ms-1"></i>
+                            </a>
+                        {% endif %}
                     </div>
                     <div class="stat-icon icon-teal">
                         <i class="bi bi-check-circle"></i>
@@ -417,9 +425,11 @@
                     <div>
                         <div class="stat-label">Assigned Assets</div>
                         <div class="stat-number">{{ assigned_assets }}</div>
-                        <a href="{% url 'asset_list' %}?status=assigned" class="stat-link">
-                            View assigned <i class="bi bi-arrow-right ms-1"></i>
-                        </a>
+                        {% if perms.assets.view_asset %}
+                            <a href="{% url 'asset_list' %}?status=assigned" class="stat-link">
+                                View assigned <i class="bi bi-arrow-right ms-1"></i>
+                            </a>
+                        {% endif %}
                     </div>
                     <div class="stat-icon icon-amber">
                         <i class="bi bi-person-check"></i>
@@ -525,6 +535,7 @@
                 <div class="p-3">
                     <div class="row g-2">
 
+                        {% if perms.employees.add_employee %}
                         <div class="col-12 col-sm-6">
                             <a href="{% url 'employee_create' %}" class="quick-action">
                                 <i class="bi bi-person-plus"></i>
@@ -534,7 +545,9 @@
                                 </span>
                             </a>
                         </div>
+                        {% endif %}
 
+                        {% if perms.assets.add_asset %}
                         <div class="col-12 col-sm-6">
                             <a href="{% url 'asset_create' %}" class="quick-action">
                                 <i class="bi bi-plus-square"></i>
@@ -544,7 +557,9 @@
                                 </span>
                             </a>
                         </div>
+                        {% endif %}
 
+                        {% if perms.assignments.add_assignment %}
                         <div class="col-12 col-sm-6">
                             <a href="{% url 'assignment_create' %}" class="quick-action">
                                 <i class="bi bi-arrow-left-right"></i>
@@ -554,7 +569,9 @@
                                 </span>
                             </a>
                         </div>
+                        {% endif %}
 
+                        {% if perms.assignments.view_assignment %}
                         <div class="col-12 col-sm-6">
                             <a href="{% url 'assignment_list' %}" class="quick-action">
                                 <i class="bi bi-clipboard-data"></i>
@@ -564,6 +581,16 @@
                                 </span>
                             </a>
                         </div>
+                        {% endif %}
+
+                        {% if not perms.employees.add_employee and not perms.assets.add_asset and not perms.assignments.add_assignment and not perms.assignments.view_assignment %}
+                        <div class="col-12">
+                            <div class="text-muted small py-3 text-center">
+                                <i class="bi bi-info-circle me-1"></i>
+                                No quick actions are available for your current module permissions.
+                            </div>
+                        </div>
+                        {% endif %}
 
                     </div>
                 </div>
@@ -655,9 +682,11 @@
                 <p>Latest employee and asset allocation records.</p>
             </div>
 
+            {% if perms.assignments.view_assignment %}
             <a href="{% url 'assignment_list' %}" class="view-all-link">
                 View all assignments <i class="bi bi-arrow-right ms-1"></i>
             </a>
+            {% endif %}
         </div>
 
         <div class="table-responsive">

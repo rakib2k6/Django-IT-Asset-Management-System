@@ -21,10 +21,12 @@
             </p>
         </div>
 
+        {% if perms.employees.add_employee %}
         <a href="{% url 'employee_create' %}" class="btn btn-primary px-3 py-2">
             <i class="bi bi-person-plus me-1"></i>
             Add New Employee
         </a>
+        {% endif %}
     </div>
 
     <!-- Statistics -->
@@ -77,7 +79,9 @@
                             <th>Email Address</th>
                             <th>Department</th>
                             <th>Status</th>
-                            <th class="text-center pe-4">Actions</th>
+                            {% if perms.employees.change_employee or perms.employees.delete_employee %}
+                                <th class="text-center pe-4">Actions</th>
+                            {% endif %}
                         </tr>
                     </thead>
 
@@ -130,29 +134,35 @@
                                 {% endif %}
                             </td>
 
+                            {% if perms.employees.change_employee or perms.employees.delete_employee %}
                             <td class="text-center pe-4">
                                 <div class="d-flex justify-content-center gap-2">
 
+                                    {% if perms.employees.change_employee %}
                                     <a href="{% url 'employee_update' employee.pk %}"
                                        class="btn btn-sm btn-outline-primary"
                                        title="Edit Employee">
                                         <i class="bi bi-pencil-square"></i>
                                     </a>
+                                    {% endif %}
 
+                                    {% if perms.employees.delete_employee %}
                                     <a href="{% url 'employee_delete' employee.pk %}"
                                        class="btn btn-sm btn-outline-danger"
                                        title="Delete Employee">
                                         <i class="bi bi-trash"></i>
                                     </a>
+                                    {% endif %}
 
                                 </div>
                             </td>
+                            {% endif %}
 
                         </tr>
 
                         {% empty %}
                         <tr>
-                            <td colspan="6" class="text-center py-5">
+                            <td colspan="{% if perms.employees.change_employee or perms.employees.delete_employee %}6{% else %}5{% endif %}" class="text-center py-5">
 
                                 <div class="mb-3">
                                     <i class="bi bi-people text-secondary"
@@ -167,11 +177,13 @@
                                     There are currently no employees registered.
                                 </p>
 
+                                {% if perms.employees.add_employee %}
                                 <a href="{% url 'employee_create' %}"
                                    class="btn btn-primary btn-sm">
                                     <i class="bi bi-person-plus me-1"></i>
                                     Add Your First Employee
                                 </a>
+                                {% endif %}
 
                             </td>
                         </tr>

@@ -708,3 +708,134 @@ class BackendAccessControlPhaseTests(TestCase):
 
         # Normal user's next request immediately succeeds
         self.assertEqual(self.client.get(reverse("asset_list")).status_code, 200)
+
+
+class UserInterfacePhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="superadmin",
+            email="superadmin@example.com",
+            first_name="Super",
+            last_name="Admin",
+            password="StrongPass123!",
+        )
+        self.rahim = User.objects.create_user(
+            username="rahim",
+            email="rahim@example.com",
+            first_name="Rahim",
+            last_name="Uddin",
+            password="StrongPass123!",
+        )
+        self.asset_viewer = User.objects.create_user(
+            username="viewer",
+            email="viewer@example.com",
+            first_name="Asset",
+            last_name="Viewer",
+            password="StrongPass123!",
+        )
+
+        self.category = AssetCategory.objects.create(name="Laptop")
+        self.employee = Employee.objects.create(
+            employee_id="EMP-501",
+            first_name="Sadia",
+            last_name="Khan",
+            email="sadia@example.com",
+            department="HR",
+        )
+        self.asset = Asset.objects.create(
+            asset_tag="LAP-501",
+            name="EliteBook",
+            category=self.category,
+            status="assigned",
+        )
+        self.assignment = Assignment.objects.create(
+            employee=self.employee,
+            asset=self.asset,
+            assigned_date=date.today(),
+        )
+
+        from django.contrib.auth.models import Permission
+
+        def grant(user, *perm_strings):
+            perms = [
+                Permission.objects.get(
+                    content_type__app_label=p.split(".")[0],
+                    codename=p.split(".")[1],
+                )
+                for p in perm_strings
+            ]
+            user.user_permissions.set(perms)
+
+        grant(
+            self.rahim,
+            "accounts.view_dashboard",
+            "employees.view_employee",
+            "assets.view_asset",
+            "assets.add_asset",
+            "assets.change_asset",
+            "assignments.view_assignment",
+        )
+        grant(self.asset_viewer, "assets.view_asset")
+
+    def test_superadmin_sees_all_navigation_username_and_logout(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "superadmin")
+        self.assertContains(response, reverse("accounts:logout"))
+        self.assertContains(response, reverse("accounts:user_list"))
+        self.assertContains(response, reverse("admin:index"))
+        self.assertContains(response, reverse("employee_list"))
+        self.assertContains(response, reverse("asset_list"))
+        self.assertContains(response, reverse("assignment_list"))
+
+    def test_rahim_sees_only_permitted_links_and_action_buttons(self):
+        self.client.force_login(self.rahim)
+
+        # Dashboard: shows username & logout, hides User Management & Django Admin
+        dash_resp = self.client.get(reverse("dashboard"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, "rahim")
+        self.assertContains(dash_resp, reverse("accounts:logout"))
+        self.assertNotContains(dash_resp, reverse("accounts:user_list"))
+        self.assertNotContains(dash_resp, reverse("admin:index"))
+        self.assertNotContains(dash_resp, reverse("employee_create"))
+        self.assertContains(dash_resp, reverse("asset_create"))
+        self.assertNotContains(dash_resp, reverse("assignment_create"))
+
+        # Employees: view only -> no Add/Edit/Delete buttons
+        emp_resp = self.client.get(reverse("employee_list"))
+        self.assertEqual(emp_resp.status_code, 200)
+        self.assertNotContains(emp_resp, reverse("employee_create"))
+        self.assertNotContains(emp_resp, reverse("employee_update", args=[self.employee.pk]))
+        self.assertNotContains(emp_resp, reverse("employee_delete", args=[self.employee.pk]))
+
+        # Assets: view + add + edit -> Add & Edit shown, Delete hidden
+        asset_resp = self.client.get(reverse("asset_list"))
+        self.assertEqual(asset_resp.status_code, 200)
+        self.assertContains(asset_resp, reverse("asset_create"))
+        self.assertContains(asset_resp, reverse("asset_update", args=[self.asset.pk]))
+        self.assertNotContains(asset_resp, reverse("asset_delete", args=[self.asset.pk]))
+
+        # Assignments: view only -> Add, Edit, Return, Delete all hidden
+        assign_resp = self.client.get(reverse("assignment_list"))
+        self.assertEqual(assign_resp.status_code, 200)
+        self.assertNotContains(assign_resp, reverse("assignment_create"))
+        self.assertNotContains(assign_resp, reverse("assignment_update", args=[self.assignment.pk]))
+        self.assertNotContains(assign_resp, reverse("assignment_return", args=[self.assignment.pk]))
+        self.assertNotContains(assign_resp, reverse("assignment_delete", args=[self.assignment.pk]))
+
+    def test_asset_only_user_login_lands_on_asset_list_with_minimal_sidebar(self):
+        login_resp = self.client.post(
+            reverse("accounts:login"),
+            {"username": "viewer", "password": "StrongPass123!"},
+        )
+        self.assertRedirects(login_resp, reverse("asset_list"))
+
+        asset_resp = self.client.get(reverse("asset_list"))
+        self.assertEqual(asset_resp.status_code, 200)
+        self.assertContains(asset_resp, reverse("asset_list"))
+        self.assertNotContains(asset_resp, reverse("employee_list"))
+        self.assertNotContains(asset_resp, reverse("assignment_list"))
+        self.assertNotContains(asset_resp, reverse("accounts:user_list"))
+        self.assertNotContains(asset_resp, reverse("admin:index"))

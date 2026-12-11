@@ -22,10 +22,12 @@
             </p>
         </div>
 
+        {% if perms.assignments.add_assignment %}
         <a href="{% url 'assignment_create' %}" class="btn btn-primary px-3 py-2">
             <i class="bi bi-plus-circle me-1"></i>
             New Assignment
         </a>
+        {% endif %}
     </div>
 
 
@@ -191,7 +193,9 @@
                             <th>Assigned Date</th>
                             <th>Return Date</th>
                             <th>Status</th>
-                            <th class="text-center pe-4">Actions</th>
+                            {% if perms.assignments.change_assignment or perms.assignments.delete_assignment %}
+                                <th class="text-center pe-4">Actions</th>
+                            {% endif %}
                         </tr>
                     </thead>
 
@@ -279,10 +283,12 @@
 
 
                             <!-- Actions -->
+                            {% if perms.assignments.change_assignment or perms.assignments.delete_assignment %}
                             <td class="text-center pe-4">
 
                                 <div class="d-flex justify-content-center gap-2">
 
+                                    {% if perms.assignments.change_assignment %}
                                     <a
                                         href="{% url 'assignment_update' assignment.id %}"
                                         class="btn btn-sm btn-outline-primary"
@@ -312,10 +318,22 @@
                                         </span>
 
                                     {% endif %}
+                                    {% endif %}
+
+                                    {% if perms.assignments.delete_assignment %}
+                                    <a
+                                        href="{% url 'assignment_delete' assignment.id %}"
+                                        class="btn btn-sm btn-outline-danger"
+                                        title="Delete Assignment"
+                                    >
+                                        <i class="bi bi-trash"></i>
+                                    </a>
+                                    {% endif %}
 
                                 </div>
 
                             </td>
+                            {% endif %}
 
                         </tr>
 
@@ -324,7 +342,7 @@
 
                         <!-- Empty State -->
                         <tr>
-                            <td colspan="9" class="text-center py-5">
+                            <td colspan="{% if perms.assignments.change_assignment or perms.assignments.delete_assignment %}9{% else %}8{% endif %}" class="text-center py-5">
 
                                 <div class="mb-3">
                                     <i
@@ -341,6 +359,7 @@
                                     No assignment records match your search or filter.
                                 </p>
 
+                                {% if perms.assignments.add_assignment %}
                                 <a
                                     href="{% url 'assignment_create' %}"
                                     class="btn btn-primary btn-sm"
@@ -348,6 +367,7 @@
                                     <i class="bi bi-plus-circle me-1"></i>
                                     Create Assignment
                                 </a>
+                                {% endif %}
 
                             </td>
                         </tr>

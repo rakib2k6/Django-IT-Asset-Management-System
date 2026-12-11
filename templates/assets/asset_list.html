@@ -21,10 +21,12 @@
             </p>
         </div>
 
+        {% if perms.assets.add_asset %}
         <a href="{% url 'asset_create' %}" class="btn btn-primary px-3 py-2">
             <i class="bi bi-plus-circle me-1"></i>
             Add New Asset
         </a>
+        {% endif %}
     </div>
 
     <!-- Statistics -->
@@ -162,7 +164,9 @@
                             <th>Serial Number</th>
                             <th>Purchase Price</th>
                             <th>Status</th>
-                            <th class="text-center pe-4">Actions</th>
+                            {% if perms.assets.change_asset or perms.assets.delete_asset %}
+                                <th class="text-center pe-4">Actions</th>
+                            {% endif %}
                         </tr>
                     </thead>
 
@@ -241,29 +245,35 @@
                                 {% endif %}
                             </td>
 
+                            {% if perms.assets.change_asset or perms.assets.delete_asset %}
                             <td class="text-center pe-4">
                                 <div class="d-flex justify-content-center gap-2">
 
+                                    {% if perms.assets.change_asset %}
                                     <a href="{% url 'asset_update' asset.pk %}"
                                        class="btn btn-sm btn-outline-primary"
                                        title="Edit Asset">
                                         <i class="bi bi-pencil-square"></i>
                                     </a>
+                                    {% endif %}
 
+                                    {% if perms.assets.delete_asset %}
                                     <a href="{% url 'asset_delete' asset.pk %}"
                                        class="btn btn-sm btn-outline-danger"
                                        title="Delete Asset">
                                         <i class="bi bi-trash"></i>
                                     </a>
+                                    {% endif %}
 
                                 </div>
                             </td>
+                            {% endif %}
 
                         </tr>
 
                         {% empty %}
                         <tr>
-                            <td colspan="8" class="text-center py-5">
+                            <td colspan="{% if perms.assets.change_asset or perms.assets.delete_asset %}8{% else %}7{% endif %}" class="text-center py-5">
 
                                 <div class="mb-3">
                                     <i class="bi bi-laptop text-secondary"
@@ -278,11 +288,13 @@
                                     No assets match your search or filter.
                                 </p>
 
+                                {% if perms.assets.add_asset %}
                                 <a href="{% url 'asset_create' %}"
                                    class="btn btn-primary btn-sm">
                                     <i class="bi bi-plus-circle me-1"></i>
                                     Add New Asset
                                 </a>
+                                {% endif %}
 
                             </td>
                         </tr>

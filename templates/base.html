@@ -246,7 +246,7 @@
            id="appSidebar"
            aria-label="Main navigation">
 
-        <a href="{% url 'dashboard' %}" class="sidebar-brand">
+        <a href="{% if perms.accounts.view_dashboard %}{% url 'dashboard' %}{% elif request.user.is_authenticated %}{% url 'accounts:home' %}{% else %}{% url 'accounts:login' %}{% endif %}" class="sidebar-brand">
             <i class="bi bi-pc-display-horizontal"></i>
             ITAMS
         </a>
@@ -255,6 +255,7 @@
 
         <ul class="sidebar-menu">
 
+            {% if perms.accounts.view_dashboard %}
             <li>
                 <a href="{% url 'dashboard' %}"
                    class="sidebar-link {% if request.path == '/' %}active{% endif %}">
@@ -262,7 +263,9 @@
                     Dashboard
                 </a>
             </li>
+            {% endif %}
 
+            {% if perms.employees.view_employee %}
             <li>
                 <a href="{% url 'employee_list' %}"
                    class="sidebar-link {% if '/employees/' in request.path %}active{% endif %}">
@@ -270,7 +273,9 @@
                     Employees
                 </a>
             </li>
+            {% endif %}
 
+            {% if perms.assets.view_asset %}
             <li>
                 <a href="{% url 'asset_list' %}"
                    class="sidebar-link {% if '/assets/' in request.path %}active{% endif %}">
@@ -278,7 +283,9 @@
                     Assets
                 </a>
             </li>
+            {% endif %}
 
+            {% if perms.assignments.view_assignment %}
             <li>
                 <a href="{% url 'assignment_list' %}"
                    class="sidebar-link {% if '/assignments/' in request.path %}active{% endif %}">
@@ -286,19 +293,33 @@
                     Assignments
                 </a>
             </li>
+            {% endif %}
 
         </ul>
 
         <div class="sidebar-bottom">
 
-            <div class="sidebar-label" style="padding: 5px 12px 12px;">
-                SYSTEM
-            </div>
+            {% if request.user.is_superuser %}
+                <div class="sidebar-label" style="padding: 5px 12px 12px;">
+                    SYSTEM
+                </div>
 
-            <a href="{% url 'admin:index' %}" class="sidebar-link">
-                <i class="bi bi-gear"></i>
-                Administration
-            </a>
+                <ul class="sidebar-menu mb-2" style="padding: 0;">
+                    <li>
+                        <a href="{% url 'accounts:user_list' %}"
+                           class="sidebar-link {% if '/accounts/users/' in request.path %}active{% endif %}">
+                            <i class="bi bi-people-fill"></i>
+                            User Management
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{% url 'admin:index' %}" class="sidebar-link">
+                            <i class="bi bi-gear"></i>
+                            Administration
+                        </a>
+                    </li>
+                </ul>
+            {% endif %}
 
             <div class="sidebar-footer-text">
                 IT Asset Management System<br>
@@ -337,9 +358,33 @@
 
             </div>
 
-            <div class="d-none d-sm-flex align-items-center gap-2 text-muted small">
-                <i class="bi bi-calendar3"></i>
-                <span>{% now "d M Y" %}</span>
+            <div class="d-flex align-items-center gap-3">
+                <div class="d-none d-md-flex align-items-center gap-2 text-muted small">
+                    <i class="bi bi-calendar3"></i>
+                    <span>{% now "d M Y" %}</span>
+                </div>
+
+                {% if request.user.is_authenticated %}
+                    <div class="d-flex align-items-center gap-2 border-start ps-md-3">
+                        <div class="d-flex align-items-center gap-2 bg-light border rounded-pill px-3 py-1">
+                            <i class="bi bi-person-circle text-primary"></i>
+                            <span class="fw-semibold small text-dark">{{ request.user.username }}</span>
+                            {% if request.user.is_superuser %}
+                                <span class="badge bg-primary bg-opacity-10 text-primary d-none d-sm-inline">
+                                    Super Admin
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        <form method="post" action="{% url 'accounts:logout' %}" class="m-0">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                <i class="bi bi-box-arrow-right me-1"></i>
+                                <span class="d-none d-sm-inline">Logout</span>
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
             </div>
 
         </header>
