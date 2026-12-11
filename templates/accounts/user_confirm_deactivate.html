@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if action == "activate" %}Activate User{% else %}Deactivate User{% endif %} | ITAMS
+{% endblock %}
+
+{% block content %}
+
+<div class="row justify-content-center">
+
+    <div class="col-md-7 col-lg-6">
+
+        <div class="card border-0 shadow-sm mt-4">
+
+            <div class="card-header bg-white text-center py-4">
+                {% if action == "activate" %}
+                    <div class="text-success mb-3">
+                        <i class="bi bi-person-check-fill" style="font-size: 3rem;"></i>
+                    </div>
+                    <h3 class="fw-bold text-success mb-1">Activate User Account?</h3>
+                    <p class="text-muted mb-0">
+                        This user will regain permission to sign in to ITAMS.
+                    </p>
+                {% else %}
+                    <div class="text-danger mb-3">
+                        <i class="bi bi-person-slash-fill" style="font-size: 3rem;"></i>
+                    </div>
+                    <h3 class="fw-bold text-danger mb-1">Deactivate User Account?</h3>
+                    <p class="text-muted mb-0">
+                        Please confirm before deactivating this user account.
+                    </p>
+                {% endif %}
+            </div>
+
+            <div class="card-body p-4">
+
+                {% if action == "activate" %}
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle-fill me-2"></i>
+                        Activating this account allows <strong>{{ target_user.username }}</strong> to log in using their assigned permissions.
+                    </div>
+                {% else %}
+                    <div class="alert alert-warning">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                        Inactive users cannot log in to ITAMS. Existing profile details and permission selections will remain preserved.
+                    </div>
+                {% endif %}
+
+                <div class="bg-light rounded-3 p-3 mb-4">
+                    <h6 class="fw-bold mb-3">
+                        <i class="bi bi-person-vcard me-2 text-primary"></i>
+                        User Account Summary
+                    </h6>
+
+                    <div class="row mb-2">
+                        <div class="col-5 text-muted">Username</div>
+                        <div class="col-7 fw-semibold">{{ target_user.username }}</div>
+                    </div>
+
+                    <hr class="my-2">
+
+                    <div class="row mb-2">
+                        <div class="col-5 text-muted">Full Name</div>
+                        <div class="col-7 fw-semibold">{{ target_user.first_name }} {{ target_user.last_name }}</div>
+                    </div>
+
+                    <hr class="my-2">
+
+                    <div class="row mb-2">
+                        <div class="col-5 text-muted">Email</div>
+                        <div class="col-7 text-break">{{ target_user.email }}</div>
+                    </div>
+
+                    <hr class="my-2">
+
+                    <div class="row">
+                        <div class="col-5 text-muted">Current Status</div>
+                        <div class="col-7">
+                            {% if target_user.is_active %}
+                                <span class="badge bg-success bg-opacity-10 text-success">Active</span>
+                            {% else %}
+                                <span class="badge bg-danger bg-opacity-10 text-danger">Inactive</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <form method="POST">
+                    {% csrf_token %}
+                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                        {% if action == "activate" %}
+                            <button type="submit" class="btn btn-success px-4">
+                                <i class="bi bi-person-check me-1"></i>
+                                Yes, Activate User
+                            </button>
+                        {% else %}
+                            <button type="submit" class="btn btn-danger px-4">
+                                <i class="bi bi-person-slash me-1"></i>
+                                Yes, Deactivate User
+                            </button>
+                        {% endif %}
+
+                        <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary px-4">
+                            <i class="bi bi-x-circle me-1"></i>
+                            Cancel
+                        </a>
+                    </div>
+                </form>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

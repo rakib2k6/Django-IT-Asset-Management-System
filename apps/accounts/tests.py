@@ -119,3 +119,159 @@ class AuthenticationPhaseTests(TestCase):
         for url in protected_urls:
             response = self.client.get(url)
             self.assertRedirects(response, f"{login_url}?next={url}")
+
+
+class UserManagementPhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="superadmin",
+            email="superadmin@example.com",
+            first_name="Super",
+            last_name="Admin",
+            password="StrongPass123!",
+        )
+        self.normal_user = User.objects.create_user(
+            username="rahim",
+            email="rahim@example.com",
+            first_name="Rahim",
+            last_name="Uddin",
+            password="StrongPass123!",
+        )
+
+    def test_superadmin_can_view_user_list_and_search(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.get(reverse("accounts:user_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "rahim")
+        self.assertNotContains(response, "superadmin@example.com")
+
+        search_response = self.client.get(reverse("accounts:user_list"), {"q": "rahim"})
+        self.assertContains(search_response, "rahim@example.com")
+
+    def test_normal_user_cannot_access_user_management(self):
+        self.client.force_login(self.normal_user)
+        urls = [
+            reverse("accounts:user_list"),
+            reverse("accounts:user_create"),
+            reverse("accounts:user_update", args=[self.normal_user.pk]),
+            reverse("accounts:user_deactivate", args=[self.normal_user.pk]),
+            reverse("accounts:user_activate", args=[self.normal_user.pk]),
+            reverse("accounts:user_password_reset", args=[self.normal_user.pk]),
+        ]
+        for url in urls:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 403, f"Expected 403 for {url}")
+
+    def test_create_normal_user_forces_non_privileged_flags_and_hashes_password(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.post(
+            reverse("accounts:user_create"),
+            {
+                "username": "karim",
+                "email": "karim@example.com",
+                "first_name": "Karim",
+                "last_name": "Ahmed",
+                "password1": "ComplexPass987!",
+                "password2": "ComplexPass987!",
+                "is_active": "True",
+                "is_superuser": "True",
+                "is_staff": "True",
+            },
+        )
+        self.assertRedirects(response, reverse("accounts:user_list"))
+
+        created = User.objects.get(username="karim")
+        self.assertFalse(created.is_superuser)
+        self.assertFalse(created.is_staff)
+        self.assertTrue(created.is_active)
+        self.assertNotEqual(created.password, "ComplexPass987!")
+        self.assertTrue(created.check_password("ComplexPass987!"))
+
+    def test_create_user_validates_unique_username_and_email(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.post(
+            reverse("accounts:user_create"),
+            {
+                "username": "RAHIM",
+                "email": "RAHIM@example.com",
+                "first_name": "Duplicate",
+                "last_name": "User",
+                "password1": "ComplexPass987!",
+                "password2": "ComplexPass987!",
+                "is_active": "True",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        form = response.context["form"]
+        self.assertIn("username", form.errors)
+        self.assertIn("email", form.errors)
+
+    def test_edit_normal_user_updates_profile_and_status(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.post(
+            reverse("accounts:user_update", args=[self.normal_user.pk]),
+            {
+                "username": "rahim_updated",
+                "email": "rahim.new@example.com",
+                "first_name": "Md Rahim",
+                "last_name": "Khan",
+                "is_active": "False",
+                "is_superuser": "True",
+                "is_staff": "True",
+            },
+        )
+        self.assertRedirects(response, reverse("accounts:user_list"))
+        self.normal_user.refresh_from_db()
+        self.assertEqual(self.normal_user.username, "rahim_updated")
+        self.assertEqual(self.normal_user.email, "rahim.new@example.com")
+        self.assertFalse(self.normal_user.is_active)
+        self.assertFalse(self.normal_user.is_superuser)
+        self.assertFalse(self.normal_user.is_staff)
+
+    def test_deactivate_and_activate_normal_user(self):
+        self.client.force_login(self.superadmin)
+        get_deactivate = self.client.get(
+            reverse("accounts:user_deactivate", args=[self.normal_user.pk])
+        )
+        self.assertEqual(get_deactivate.status_code, 200)
+
+        post_deactivate = self.client.post(
+            reverse("accounts:user_deactivate", args=[self.normal_user.pk])
+        )
+        self.assertRedirects(post_deactivate, reverse("accounts:user_list"))
+        self.normal_user.refresh_from_db()
+        self.assertFalse(self.normal_user.is_active)
+
+        post_activate = self.client.post(
+            reverse("accounts:user_activate", args=[self.normal_user.pk])
+        )
+        self.assertRedirects(post_activate, reverse("accounts:user_list"))
+        self.normal_user.refresh_from_db()
+        self.assertTrue(self.normal_user.is_active)
+
+    def test_superadmin_can_reset_normal_user_password(self):
+        self.client.force_login(self.superadmin)
+        get_response = self.client.get(
+            reverse("accounts:user_password_reset", args=[self.normal_user.pk])
+        )
+        self.assertEqual(get_response.status_code, 200)
+        self.assertNotContains(get_response, self.normal_user.password)
+
+        post_response = self.client.post(
+            reverse("accounts:user_password_reset", args=[self.normal_user.pk]),
+            {
+                "new_password1": "NewSecretPass456!",
+                "new_password2": "NewSecretPass456!",
+            },
+        )
+        self.assertRedirects(post_response, reverse("accounts:user_list"))
+        self.normal_user.refresh_from_db()
+        self.assertTrue(self.normal_user.check_password("NewSecretPass456!"))
+        self.assertFalse(self.normal_user.check_password("StrongPass123!"))
+
+    def test_superuser_cannot_be_targeted_by_normal_user_views(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.get(
+            reverse("accounts:user_update", args=[self.superadmin.pk])
+        )
+        self.assertEqual(response.status_code, 404)
