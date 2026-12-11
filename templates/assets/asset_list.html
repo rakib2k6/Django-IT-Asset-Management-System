@@ -5,311 +5,302 @@
 
 {% block content %}
 
-<!-- Page Header -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+<div class="container-fluid py-3">
 
-    <div>
-        <h2 class="fw-bold mb-1">
-            <i class="bi bi-laptop text-primary me-2"></i>
-            Asset Management
-        </h2>
-        <p class="text-muted mb-0">
-            Manage and track your organization's IT assets.
-        </p>
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                IT Inventory Management
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-laptop me-2"></i>Asset Management
+            </h2>
+            <p class="text-muted mb-0">
+                Manage, monitor and track your organization's IT assets.
+            </p>
+        </div>
+
+        <a href="{% url 'asset_create' %}" class="btn btn-primary px-3 py-2">
+            <i class="bi bi-plus-circle me-1"></i>
+            Add New Asset
+        </a>
     </div>
 
-    <a href="{% url 'asset_create' %}" class="btn btn-primary">
-        <i class="bi bi-plus-circle me-1"></i>
-        Add New Asset
-    </a>
-
-</div>
-
-<!-- Total Assets Summary -->
-<div class="row mb-4">
-
-    <div class="col-md-6 col-lg-4">
-
-        <div class="card shadow-sm">
-            <div class="card-body d-flex align-items-center">
-
-                <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-3 me-3">
-                    <i class="bi bi-pc-display fs-3"></i>
+    <!-- Statistics -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-lg-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3 me-3">
+                        <i class="bi bi-pc-display fs-3"></i>
+                    </div>
+                    <div>
+                        <p class="text-muted small mb-1">Total Assets</p>
+                        <h3 class="fw-bold mb-0">{{ total_assets }}</h3>
+                    </div>
                 </div>
+            </div>
+        </div>
+    </div>
 
+    <!-- Search and Filter -->
+    <div class="card border-0 shadow-sm mb-4">
+
+        <div class="card-header bg-white border-bottom py-3">
+            <h5 class="fw-bold mb-1">
+                <i class="bi bi-funnel text-primary me-2"></i>
+                Search & Filter Assets
+            </h5>
+            <small class="text-muted">
+                Find assets using keywords, status or category.
+            </small>
+        </div>
+
+        <div class="card-body p-4">
+
+            <form method="GET">
+                <div class="row g-3">
+
+                    <!-- Search -->
+                    <div class="col-12 col-md-6 col-lg-4">
+                        <label class="form-label fw-semibold">
+                            Search Asset
+                        </label>
+                        <input
+                            type="text"
+                            name="q"
+                            class="form-control"
+                            placeholder="Asset name, tag, brand..."
+                            value="{{ search_query }}"
+                        >
+                    </div>
+
+                    <!-- Status -->
+                    <div class="col-12 col-md-6 col-lg-3">
+                        <label class="form-label fw-semibold">
+                            Asset Status
+                        </label>
+                        <select name="status" class="form-select">
+                            <option value="">All Status</option>
+                            {% for value, label in status_choices %}
+                                <option value="{{ value }}"
+                                    {% if selected_status == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Category -->
+                    <div class="col-12 col-md-6 col-lg-3">
+                        <label class="form-label fw-semibold">
+                            Asset Category
+                        </label>
+                        <select name="category" class="form-select">
+                            <option value="">All Categories</option>
+                            {% for category in categories %}
+                                <option value="{{ category.id }}"
+                                    {% if selected_category == category.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ category.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Buttons -->
+                    <div class="col-12 col-md-6 col-lg-2 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="bi bi-search me-1"></i>Search
+                        </button>
+
+                        <a href="{% url 'asset_list' %}"
+                           class="btn btn-outline-secondary"
+                           title="Reset Filters">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </a>
+                    </div>
+
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <!-- Asset Table -->
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-header bg-white border-bottom py-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
-                    <p class="text-muted mb-1">Total Assets</p>
-                    <h3 class="fw-bold mb-0">{{ total_assets }}</h3>
+                    <h5 class="fw-bold mb-1">
+                        <i class="bi bi-table text-primary me-2"></i>
+                        Asset Directory
+                    </h5>
+                    <small class="text-muted">
+                        Registered IT asset information
+                    </small>
                 </div>
 
+                <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2">
+                    {{ total_assets }} Assets
+                </span>
             </div>
         </div>
 
-    </div>
+        <div class="card-body p-0">
 
-</div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
 
-<!-- Search and Filter -->
-<div class="card shadow-sm mb-4">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Asset Tag</th>
+                            <th>Asset Name</th>
+                            <th>Category</th>
+                            <th>Brand / Model</th>
+                            <th>Serial Number</th>
+                            <th>Purchase Price</th>
+                            <th>Status</th>
+                            <th class="text-center pe-4">Actions</th>
+                        </tr>
+                    </thead>
 
-    <div class="card-header bg-white py-3">
-        <h5 class="mb-0 fw-semibold">
-            <i class="bi bi-funnel text-primary me-2"></i>
-            Search & Filter Assets
-        </h5>
-    </div>
+                    <tbody>
 
-    <div class="card-body">
+                        {% for asset in assets %}
+                        <tr>
 
-        <form method="GET">
+                            <td class="ps-4">
+                                <span class="fw-bold text-primary">
+                                    {{ asset.asset_tag }}
+                                </span>
+                            </td>
 
-            <div class="row g-3">
+                            <td>
+                                <div class="fw-semibold text-dark">
+                                    {{ asset.name }}
+                                </div>
+                            </td>
 
-                <!-- Search -->
-                <div class="col-md-6 col-lg-4">
+                            <td>
+                                <span class="text-muted">
+                                    <i class="bi bi-folder2 me-1"></i>
+                                    {{ asset.category.name }}
+                                </span>
+                            </td>
 
-                    <label class="form-label fw-semibold">
-                        Search Asset
-                    </label>
+                            <td>
+                                <div class="fw-semibold text-dark">
+                                    {{ asset.brand|default:"-" }}
+                                </div>
+                                <small class="text-muted">
+                                    {{ asset.model_number|default:"-" }}
+                                </small>
+                            </td>
 
-                    <input
-                        type="text"
-                        name="q"
-                        class="form-control"
-                        placeholder="Asset name, tag, brand..."
-                        value="{{ search_query }}"
-                    >
+                            <td>
+                                <span class="text-muted">
+                                    {{ asset.serial_number|default:"-" }}
+                                </span>
+                            </td>
 
-                </div>
-
-                <!-- Status -->
-                <div class="col-md-6 col-lg-3">
-
-                    <label class="form-label fw-semibold">
-                        Asset Status
-                    </label>
-
-                    <select name="status" class="form-select">
-
-                        <option value="">All Status</option>
-
-                        {% for value, label in status_choices %}
-                            <option
-                                value="{{ value }}"
-                                {% if selected_status == value %}selected{% endif %}
-                            >
-                                {{ label }}
-                            </option>
-                        {% endfor %}
-
-                    </select>
-
-                </div>
-
-                <!-- Category -->
-                <div class="col-md-6 col-lg-3">
-
-                    <label class="form-label fw-semibold">
-                        Asset Category
-                    </label>
-
-                    <select name="category" class="form-select">
-
-                        <option value="">All Categories</option>
-
-                        {% for category in categories %}
-                            <option
-                                value="{{ category.id }}"
-                                {% if selected_category == category.id|stringformat:"s" %}
-                                    selected
+                            <td class="fw-semibold text-dark">
+                                {% if asset.purchase_price %}
+                                    {{ asset.purchase_price|floatformat:2 }}
+                                {% else %}
+                                    -
                                 {% endif %}
-                            >
-                                {{ category.name }}
-                            </option>
+                            </td>
+
+                            <td>
+                                {% if asset.status == "available" %}
+                                    <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-2">
+                                        <i class="bi bi-check-circle me-1"></i>Available
+                                    </span>
+
+                                {% elif asset.status == "assigned" %}
+                                    <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary px-3 py-2">
+                                        <i class="bi bi-person-check me-1"></i>Assigned
+                                    </span>
+
+                                {% elif asset.status == "maintenance" %}
+                                    <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis px-3 py-2">
+                                        <i class="bi bi-tools me-1"></i>Maintenance
+                                    </span>
+
+                                {% elif asset.status == "retired" %}
+                                    <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 py-2">
+                                        <i class="bi bi-x-circle me-1"></i>Retired
+                                    </span>
+
+                                {% else %}
+                                    <span class="badge bg-secondary">
+                                        {{ asset.get_status_display }}
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td class="text-center pe-4">
+                                <div class="d-flex justify-content-center gap-2">
+
+                                    <a href="{% url 'asset_update' asset.pk %}"
+                                       class="btn btn-sm btn-outline-primary"
+                                       title="Edit Asset">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </a>
+
+                                    <a href="{% url 'asset_delete' asset.pk %}"
+                                       class="btn btn-sm btn-outline-danger"
+                                       title="Delete Asset">
+                                        <i class="bi bi-trash"></i>
+                                    </a>
+
+                                </div>
+                            </td>
+
+                        </tr>
+
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center py-5">
+
+                                <div class="mb-3">
+                                    <i class="bi bi-laptop text-secondary"
+                                       style="font-size: 3rem;"></i>
+                                </div>
+
+                                <h5 class="fw-bold text-dark">
+                                    No Assets Found
+                                </h5>
+
+                                <p class="text-muted mb-3">
+                                    No assets match your search or filter.
+                                </p>
+
+                                <a href="{% url 'asset_create' %}"
+                                   class="btn btn-primary btn-sm">
+                                    <i class="bi bi-plus-circle me-1"></i>
+                                    Add New Asset
+                                </a>
+
+                            </td>
+                        </tr>
                         {% endfor %}
 
-                    </select>
-
-                </div>
-
-                <!-- Buttons -->
-                <div class="col-md-6 col-lg-2 d-flex align-items-end gap-2">
-
-                    <button type="submit" class="btn btn-primary flex-grow-1">
-                        <i class="bi bi-search me-1"></i>
-                        Search
-                    </button>
-
-                    <a href="{% url 'asset_list' %}"
-                       class="btn btn-outline-secondary"
-                       title="Reset Filters">
-                        <i class="bi bi-arrow-counterclockwise"></i>
-                    </a>
-
-                </div>
-
+                    </tbody>
+                </table>
             </div>
-
-        </form>
-
-    </div>
-
-</div>
-
-<!-- Asset Table -->
-<div class="card shadow-sm">
-
-    <div class="card-header bg-white py-3">
-
-        <h5 class="mb-0 fw-semibold">
-            <i class="bi bi-table text-primary me-2"></i>
-            Asset List
-        </h5>
-
-    </div>
-
-    <div class="card-body">
-
-        <div class="table-responsive">
-
-            <table class="table table-hover align-middle mb-0">
-
-                <thead class="table-light">
-                    <tr>
-                        <th>Asset Tag</th>
-                        <th>Name</th>
-                        <th>Category</th>
-                        <th>Brand</th>
-                        <th>Model</th>
-                        <th>Serial Number</th>
-                        <th>Purchase Price</th>
-                        <th>Status</th>
-                        <th class="text-center">Actions</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-
-                    {% for asset in assets %}
-
-                    <tr>
-
-                        <td>
-                            <span class="fw-semibold text-primary">
-                                {{ asset.asset_tag }}
-                            </span>
-                        </td>
-
-                        <td class="fw-semibold">
-                            {{ asset.name }}
-                        </td>
-
-                        <td>{{ asset.category.name }}</td>
-
-                        <td>{{ asset.brand|default:"-" }}</td>
-
-                        <td>{{ asset.model_number|default:"-" }}</td>
-
-                        <td>{{ asset.serial_number|default:"-" }}</td>
-
-                        <td>
-                            {% if asset.purchase_price %}
-                                {{ asset.purchase_price|floatformat:2 }}
-                            {% else %}
-                                -
-                            {% endif %}
-                        </td>
-
-                        <td>
-
-                            {% if asset.status == "available" %}
-                                <span class="badge bg-success bg-opacity-10 text-success px-3 py-2">
-                                    Available
-                                </span>
-
-                            {% elif asset.status == "assigned" %}
-                                <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2">
-                                    Assigned
-                                </span>
-
-                            {% elif asset.status == "maintenance" %}
-                                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis px-3 py-2">
-                                    Maintenance
-                                </span>
-
-                            {% elif asset.status == "retired" %}
-                                <span class="badge bg-danger bg-opacity-10 text-danger px-3 py-2">
-                                    Retired
-                                </span>
-
-                            {% else %}
-                                <span class="badge bg-secondary">
-                                    {{ asset.get_status_display }}
-                                </span>
-                            {% endif %}
-
-                        </td>
-
-                        <td>
-
-                            <div class="d-flex justify-content-center gap-2">
-
-                                <a href="{% url 'asset_update' asset.pk %}"
-                                   class="btn btn-sm btn-outline-primary"
-                                   title="Edit Asset">
-                                    <i class="bi bi-pencil-square"></i>
-                                    Edit
-                                </a>
-
-                                <a href="{% url 'asset_delete' asset.pk %}"
-                                   class="btn btn-sm btn-outline-danger"
-                                   title="Delete Asset">
-                                    <i class="bi bi-trash"></i>
-                                    Delete
-                                </a>
-
-                            </div>
-
-                        </td>
-
-                    </tr>
-
-                    {% empty %}
-
-                    <tr>
-                        <td colspan="9" class="text-center py-5">
-
-                            <i class="bi bi-laptop text-muted fs-1"></i>
-
-                            <h5 class="mt-3">No Assets Found</h5>
-
-                            <p class="text-muted">
-                                No assets match your search or filter.
-                            </p>
-
-                            <a href="{% url 'asset_create' %}"
-                               class="btn btn-primary btn-sm">
-                                <i class="bi bi-plus-circle me-1"></i>
-                                Add New Asset
-                            </a>
-
-                        </td>
-                    </tr>
-
-                    {% endfor %}
-
-                </tbody>
-
-            </table>
 
         </div>
 
-    </div>
+        <div class="card-footer bg-white border-top py-3">
+            <small class="text-muted">
+                <i class="bi bi-info-circle me-1"></i>
+                Showing {{ total_assets }} asset(s)
+            </small>
+        </div>
 
-    <div class="card-footer bg-white text-muted">
-        <small>
-            Showing {{ total_assets }} asset(s)
-        </small>
     </div>
 
 </div>
