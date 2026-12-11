@@ -5,9 +5,11 @@ from django.db.models import Count, Q
 from apps.employees.models import Employee
 from apps.assets.models import Asset
 from apps.assignments.models import Assignment
+from django.contrib.auth.decorators import login_required
 
-
+@login_required
 def dashboard(request):
+
 
     # Employee Statistics
     total_employees = Employee.objects.count()

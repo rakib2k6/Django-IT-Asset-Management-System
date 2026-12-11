@@ -45,11 +45,12 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    
     "apps.accounts.apps.AccountsConfig",
     "apps.employees.apps.EmployeesConfig",
     "apps.assets.apps.AssetsConfig",
     "apps.assignments.apps.AssignmentsConfig",
+
+    
 ]
 
 MIDDLEWARE = [
@@ -204,3 +205,7 @@ JAZZMIN_SETTINGS = {
     "hide_apps": [],
     "hide_models": [],
 }
+
+LOGIN_URL = 'accounts:login'
+LOGIN_REDIRECT_URL = 'dashboard'
+LOGOUT_REDIRECT_URL = 'accounts:login'

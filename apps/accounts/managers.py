@@ -1,16 +1,22 @@
+
 from django.contrib.auth.base_user import BaseUserManager
 
 
 class CustomUserManager(BaseUserManager):
 
-    def create_user(self, email, password=None, **extra_fields):
+    def create_user(self, username, email, password=None, **extra_fields):
+
+        if not username:
+            raise ValueError("Username is required")
 
         if not email:
             raise ValueError("Email address is required")
 
+        username = username.strip()
         email = self.normalize_email(email)
 
         user = self.model(
+            username=username,
             email=email,
             **extra_fields
         )
@@ -20,7 +26,7 @@ class CustomUserManager(BaseUserManager):
 
         return user
 
-    def create_superuser(self, email, password=None, **extra_fields):
+    def create_superuser(self, username, email, password=None, **extra_fields):
 
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
@@ -33,7 +39,8 @@ class CustomUserManager(BaseUserManager):
             raise ValueError("Superuser must have is_superuser=True")
 
         return self.create_user(
-            email,
-            password,
+            username=username,
+            email=email,
+            password=password,
             **extra_fields
         )
