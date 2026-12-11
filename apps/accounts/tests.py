@@ -205,31 +205,6 @@ class UserManagementPhaseTests(TestCase):
         self.assertNotEqual(created.password, "ComplexPass987!")
         self.assertTrue(created.check_password("ComplexPass987!"))
 
-    def test_create_user_accepts_any_password_without_complexity_restrictions(self):
-        self.client.force_login(self.superadmin)
-        for idx, simple_pass in enumerate(["1", "1234", "password", "simpleuser"]):
-            username = f"simpleuser_{idx}" if simple_pass != "simpleuser" else "simpleuser"
-            response = self.client.post(
-                reverse("accounts:user_create"),
-                {
-                    "username": username,
-                    "email": f"{username}@example.com",
-                    "first_name": "Simple",
-                    "last_name": "User",
-                    "password1": simple_pass,
-                    "password2": simple_pass,
-                    "is_active": "True",
-                },
-            )
-            created = User.objects.get(username=username)
-            self.assertRedirects(
-                response,
-                reverse("accounts:user_permissions", args=[created.pk]),
-            )
-            self.assertTrue(created.check_password(simple_pass))
-            self.assertFalse(created.is_superuser)
-            self.assertFalse(created.is_staff)
-
     def test_create_user_validates_unique_username_and_email(self):
         self.client.force_login(self.superadmin)
         response = self.client.post(
@@ -1072,3 +1047,63 @@ class FinalIntegrationPhaseTests(TestCase):
         self.client.force_login(staff_non_super)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 403)
         self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, 403)
+
+    def test_any_password_allowed_without_complexity_restrictions(self):
+        self.client.force_login(self.superadmin)
+        cases = [
+            ("user0", "1234"),       # short & entirely numeric
+            ("user1", "password"),   # commonly used password
+            ("user2", "user2"),      # identical to username / personal info
+            ("user3", "a"),          # single character
+        ]
+        for username, simple_password in cases:
+            resp = self.client.post(
+                reverse("accounts:user_create"),
+                {
+                    "username": username,
+                    "email": f"{username}@example.com",
+                    "first_name": "Test",
+                    "last_name": "User",
+                    "password1": simple_password,
+                    "password2": simple_password,
+                    "is_active": "True",
+                },
+            )
+            created = User.objects.get(username=username)
+            self.assertRedirects(
+                resp, reverse("accounts:user_permissions", args=[created.pk])
+            )
+            self.assertTrue(created.check_password(simple_password))
+
+        # Verify mismatched passwords are still rejected
+        mismatch_resp = self.client.post(
+            reverse("accounts:user_create"),
+            {
+                "username": "mismatch_user",
+                "email": "mismatch@example.com",
+                "first_name": "Test",
+                "last_name": "User",
+                "password1": "1234",
+                "password2": "5678",
+                "is_active": "True",
+            },
+        )
+        self.assertEqual(mismatch_resp.status_code, 200)
+        self.assertIn("password2", mismatch_resp.context["form"].errors)
+
+        # Verify password reset also allows unrestricted passwords
+        target = User.objects.get(username="user0")
+        reset_resp = self.client.post(
+            reverse("accounts:user_password_reset", args=[target.pk]),
+            {"new_password1": "99", "new_password2": "99"},
+        )
+        self.assertRedirects(reset_resp, reverse("accounts:user_list"))
+        target.refresh_from_db()
+        self.assertTrue(target.check_password("99"))
+
+        # Verify create form no longer renders default password restriction bullet points
+        form_resp = self.client.get(reverse("accounts:user_create"))
+        self.assertNotContains(form_resp, "Your password must contain at least 8 characters.")
+        self.assertNotContains(form_resp, "commonly used password")
+        self.assertNotContains(form_resp, "entirely numeric")
+        self.assertNotContains(form_resp, "personal information")
