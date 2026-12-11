@@ -88,10 +88,13 @@ textarea:focus-visible,
    Sidebar Redesign (Deep Blue + Collapsible Desktop + Drawer)
    ========================================================== */
 
-.app-sidebar {
+.app-sidebar,
+.app-sidebar.offcanvas-lg {
+    --bs-offcanvas-bg: var(--itams-sidebar-bg);
+    --bs-offcanvas-color: #FFFFFF;
     width: var(--itams-sidebar-width);
-    background-color: var(--itams-sidebar-bg);
-    color: #FFFFFF;
+    background-color: var(--itams-sidebar-bg) !important;
+    color: #FFFFFF !important;
     position: fixed;
     top: 0;
     bottom: 0;
@@ -252,9 +255,9 @@ textarea:focus-visible,
 
 .sidebar-user-card {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
     padding: 10px 12px;
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.1);
@@ -297,7 +300,8 @@ textarea:focus-visible,
 }
 
 .sidebar-logout-btn {
-    background: rgba(211, 47, 47, 0.22);
+    width: 100%;
+    background: rgba(211, 47, 47, 0.25);
     border: 1px solid rgba(255, 255, 255, 0.22);
     color: #FFFFFF;
     border-radius: 7px;
@@ -305,6 +309,7 @@ textarea:focus-visible,
     font-size: 0.8125rem;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     transition: background-color var(--itams-transition);
 }
@@ -394,6 +399,7 @@ textarea:focus-visible,
     .app-sidebar.offcanvas-lg {
         transform: none !important;
         visibility: visible !important;
+        background-color: var(--itams-sidebar-bg) !important;
     }
 
     body.sidebar-collapsed .app-sidebar {

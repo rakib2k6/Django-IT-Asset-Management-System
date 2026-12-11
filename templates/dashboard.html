@@ -6,17 +6,17 @@
 {% block extra_css %}
 <style>
     .dashboard {
-        color: var(--itams-text);
+        color: var(--itams-text, #1F2937);
     }
 
     .dashboard-header {
         padding: 10px 0 22px;
-        border-bottom: 1px solid var(--itams-border);
+        border-bottom: 1px solid var(--itams-border, #E2E8F0);
         margin-bottom: 24px;
     }
 
     .dashboard-eyebrow {
-        color: var(--itams-primary);
+        color: var(--itams-primary, #1E3A8A);
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 1.5px;
@@ -27,22 +27,22 @@
         font-size: 27px;
         font-weight: 700;
         letter-spacing: -0.6px;
-        color: var(--itams-text);
+        color: var(--itams-text, #1F2937);
         margin: 5px 0;
     }
 
     .dashboard-subtitle {
-        color: var(--itams-muted);
+        color: var(--itams-muted, #64748B);
         font-size: 14px;
         margin: 0;
     }
 
     .dashboard-card {
-        background: var(--itams-card-bg);
-        border: 1px solid var(--itams-border);
+        background: var(--itams-card-bg, #FFFFFF);
+        border: 1px solid var(--itams-border, #E2E8F0);
         border-radius: 10px;
         height: 100%;
-        transition: border-color var(--itams-transition), box-shadow var(--itams-transition);
+        transition: border-color var(--itams-transition, 180ms ease), box-shadow var(--itams-transition, 180ms ease);
     }
 
     .dashboard-card:hover {
@@ -51,13 +51,13 @@
     }
 
     .stat-label {
-        color: var(--itams-muted);
+        color: var(--itams-muted, #64748B);
         font-size: 13px;
         font-weight: 500;
     }
 
     .stat-number {
-        color: var(--itams-text);
+        color: var(--itams-text, #1F2937);
         font-size: 29px;
         font-weight: 700;
         letter-spacing: -1px;
@@ -75,28 +75,28 @@
     }
 
     .icon-navy {
-        background: var(--itams-primary-tint);
-        color: var(--itams-primary);
+        background: var(--itams-primary-tint, #EFF6FF);
+        color: var(--itams-primary, #1E3A8A);
     }
 
     .icon-teal {
-        background: var(--itams-success-bg);
-        color: var(--itams-success-text);
+        background: var(--itams-success-bg, #DCFCE7);
+        color: var(--itams-success-text, #15803D);
     }
 
     .icon-blue {
-        background: var(--itams-assigned-bg);
-        color: var(--itams-assigned-text);
+        background: var(--itams-assigned-bg, #DBEAFE);
+        color: var(--itams-assigned-text, #1D4ED8);
     }
 
     .icon-amber {
-        background: var(--itams-warning-bg);
-        color: var(--itams-warning-text);
+        background: var(--itams-warning-bg, #FEF3C7);
+        color: var(--itams-warning-text, #1F2937);
     }
 
     .stat-link {
         display: inline-block;
-        color: var(--itams-primary);
+        color: var(--itams-primary, #1E3A8A);
         font-size: 12px;
         font-weight: 600;
         text-decoration: none;
@@ -104,31 +104,31 @@
     }
 
     .stat-link:hover {
-        color: var(--itams-primary-hover);
+        color: var(--itams-primary-hover, #294A9B);
         text-decoration: underline;
     }
 
     .section-card {
-        background: var(--itams-card-bg);
-        border: 1px solid var(--itams-border);
+        background: var(--itams-card-bg, #FFFFFF);
+        border: 1px solid var(--itams-border, #E2E8F0);
         border-radius: 10px;
         height: 100%;
     }
 
     .section-heading {
         padding: 17px 20px;
-        border-bottom: 1px solid var(--itams-border);
+        border-bottom: 1px solid var(--itams-border, #E2E8F0);
     }
 
     .section-heading h5 {
-        color: var(--itams-text);
+        color: var(--itams-text, #1F2937);
         font-size: 15px;
         font-weight: 700;
         margin: 0;
     }
 
     .section-heading p {
-        color: var(--itams-muted);
+        color: var(--itams-muted, #64748B);
         font-size: 12px;
         margin: 4px 0 0;
     }
@@ -174,22 +174,22 @@
         align-items: center;
         gap: 12px;
         padding: 13px 15px;
-        border: 1px solid var(--itams-border);
+        border: 1px solid var(--itams-border, #E2E8F0);
         border-radius: 8px;
-        color: var(--itams-text);
+        color: var(--itams-text, #1F2937);
         text-decoration: none;
-        transition: background-color var(--itams-transition), border-color var(--itams-transition), color var(--itams-transition);
+        transition: background-color var(--itams-transition, 180ms ease), border-color var(--itams-transition, 180ms ease), color var(--itams-transition, 180ms ease);
     }
 
     .quick-action:hover {
-        background: var(--itams-primary-tint);
-        border-color: var(--itams-primary);
-        color: var(--itams-primary);
+        background: var(--itams-primary-tint, #EFF6FF);
+        border-color: var(--itams-primary, #1E3A8A);
+        color: var(--itams-primary, #1E3A8A);
     }
 
     .quick-action i {
         font-size: 18px;
-        color: var(--itams-primary);
+        color: var(--itams-primary, #1E3A8A);
     }
 
     .quick-action strong {
@@ -252,25 +252,25 @@
     }
 
     .badge-active {
-        background: var(--itams-warning-bg);
-        color: var(--itams-warning-text);
+        background: var(--itams-warning-bg, #FEF3C7);
+        color: var(--itams-warning-text, #1F2937);
         border: 1px solid rgba(217, 119, 6, 0.35);
     }
 
     .badge-returned {
-        background: var(--itams-success-bg);
-        color: var(--itams-success-text);
+        background: var(--itams-success-bg, #DCFCE7);
+        color: var(--itams-success-text, #15803D);
     }
 
     .view-all-link {
-        color: var(--itams-primary);
+        color: var(--itams-primary, #1E3A8A);
         font-size: 12px;
         font-weight: 600;
         text-decoration: none;
     }
 
     .view-all-link:hover {
-        color: var(--itams-primary-hover);
+        color: var(--itams-primary-hover, #294A9B);
         text-decoration: underline;
     }
 
@@ -285,8 +285,8 @@
     }
 
     .assignment-stat-card {
-        background: #fff;
-        border: 1px solid #e8edf2;
+        background: var(--itams-card-bg, #FFFFFF);
+        border: 1px solid var(--itams-border, #E2E8F0);
         border-radius: 10px;
         padding: 18px;
         height: 100%;
