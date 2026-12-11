@@ -1,9 +1,12 @@
 from datetime import date
+import csv
+import io
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
+from openpyxl import load_workbook
 
 from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
@@ -473,3 +476,218 @@ class SummaryReportsChartsPhaseTests(TestCase):
         self.assertNotIn("assignments", chart_data)
         self.assertNotContains(resp, "SecretDept")
         self.assertNotContains(resp, "Assignment Summary")
+
+
+class ReportsExportAndIntegrationPhaseTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="super_exp",
+            email="super_exp@example.com",
+            first_name="Super",
+            last_name="Exporter",
+            password="Pass123!",
+        )
+        self.reports_only = User.objects.create_user(
+            username="rep_only_exp",
+            email="rep_only_exp@example.com",
+            first_name="Rep",
+            last_name="Only",
+            password="Pass123!",
+        )
+        self.emp_viewer_no_reports = User.objects.create_user(
+            username="emp_no_rep",
+            email="emp_no_rep@example.com",
+            first_name="Emp",
+            last_name="NoRep",
+            password="Pass123!",
+        )
+        self.emp_exporter = User.objects.create_user(
+            username="emp_exp",
+            email="emp_exp@example.com",
+            first_name="Emp",
+            last_name="Exporter",
+            password="Pass123!",
+        )
+
+        view_reports = Permission.objects.get(
+            content_type__app_label="reports", codename="view_reports"
+        )
+        view_employee = Permission.objects.get(
+            content_type__app_label="employees", codename="view_employee"
+        )
+        self.reports_only.user_permissions.set([view_reports])
+        self.emp_viewer_no_reports.user_permissions.set([view_employee])
+        self.emp_exporter.user_permissions.set([view_reports, view_employee])
+
+        self.cat = AssetCategory.objects.create(name="Laptop")
+        self.emp1 = Employee.objects.create(
+            employee_id="EMP-E1",
+            first_name="=CMD()",
+            last_name="ActiveUser",
+            email="e1@example.com",
+            phone="+8801700000001",
+            department="IT",
+            status="active",
+        )
+        self.emp2 = Employee.objects.create(
+            employee_id="EMP-E2",
+            first_name="@evil",
+            last_name="InactiveUser",
+            email="e2@example.com",
+            phone="-1234",
+            department="HR",
+            status="inactive",
+        )
+        self.asset1 = Asset.objects.create(
+            asset_tag="LAP-E1",
+            name="ThinkPad X1",
+            category=self.cat,
+            brand="Lenovo",
+            purchase_price="1250.50",
+            status="assigned",
+        )
+        self.assignment1 = Assignment.objects.create(
+            employee=self.emp1,
+            asset=self.asset1,
+            assigned_date=date(2026, 12, 1),
+            notes="=1+1 & test <tag>",
+        )
+
+    def test_export_permissions_enforced_across_all_endpoints(self):
+        all_export_urls = [
+            reverse("reports:employee_export_csv"),
+            reverse("reports:employee_export_excel"),
+            reverse("reports:employee_export_pdf"),
+            reverse("reports:asset_export_csv"),
+            reverse("reports:asset_export_excel"),
+            reverse("reports:asset_export_pdf"),
+            reverse("reports:assignment_export_csv"),
+            reverse("reports:assignment_export_excel"),
+            reverse("reports:assignment_export_pdf"),
+        ]
+
+        # Unauthenticated redirected to login
+        for url in all_export_urls:
+            self.assertRedirects(
+                self.client.get(url),
+                f"{reverse('accounts:login')}?next={url}",
+            )
+
+        # Missing reports.view_reports -> 403 even with employees.view_employee
+        self.client.force_login(self.emp_viewer_no_reports)
+        for url in all_export_urls:
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+        # Has reports.view_reports only -> 403 on all module exports
+        self.client.force_login(self.reports_only)
+        for url in all_export_urls:
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+        # Has reports.view_reports + employees.view_employee -> Employee exports 200, others 403
+        self.client.force_login(self.emp_exporter)
+        for url in all_export_urls[:3]:
+            self.assertEqual(self.client.get(url).status_code, 200)
+        for url in all_export_urls[3:]:
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_csv_export_respects_filters_empty_and_formula_injection(self):
+        self.client.force_login(self.superadmin)
+        resp = self.client.get(
+            reverse("reports:employee_export_csv"), {"status": "active"}
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("text/csv", resp["Content-Type"])
+
+        decoded = resp.content.decode("utf-8-sig")
+        rows = list(csv.reader(io.StringIO(decoded)))
+        self.assertEqual(len(rows), 2)  # header + 1 active row
+        self.assertEqual(rows[0][0], "Employee ID")
+        self.assertEqual(rows[1][0], "EMP-E1")
+        self.assertEqual(rows[1][1], "'=CMD()")
+        self.assertEqual(rows[1][4], "'+8801700000001")
+
+        # Empty CSV result still returns valid header
+        empty_resp = self.client.get(
+            reverse("reports:employee_export_csv"), {"q": "nonexistent_xyz"}
+        )
+        empty_rows = list(csv.reader(io.StringIO(empty_resp.content.decode("utf-8-sig"))))
+        self.assertEqual(len(empty_rows), 1)
+
+    def test_excel_export_valid_workbook_formatting_and_filters(self):
+        self.client.force_login(self.superadmin)
+        resp = self.client.get(
+            reverse("reports:asset_export_excel"), {"status": "assigned"}
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("spreadsheetml.sheet", resp["Content-Type"])
+
+        wb = load_workbook(io.BytesIO(resp.content))
+        ws = wb.active
+        self.assertEqual(ws.title, "Asset Report")
+        self.assertEqual(ws.cell(row=4, column=1).value, "Asset Tag")
+        self.assertTrue(ws.cell(row=4, column=1).font.bold)
+        self.assertEqual(ws.cell(row=5, column=1).value, "LAP-E1")
+        self.assertEqual(ws.cell(row=5, column=7).value, 1250.5)
+        self.assertEqual(ws.max_row, 5)
+
+        # Assignment Excel formula sanitization & empty handling
+        assign_resp = self.client.get(
+            reverse("reports:assignment_export_excel"), {"status": "returned"}
+        )
+        assign_wb = load_workbook(io.BytesIO(assign_resp.content))
+        assign_ws = assign_wb.active
+        self.assertEqual(assign_ws.cell(row=5, column=1).value, "No matching records found.")
+
+    def test_pdf_export_multipage_volume_and_special_chars(self):
+        self.client.force_login(self.superadmin)
+        # Create 55 additional employees to test multi-page ReportLab pagination
+        Employee.objects.bulk_create([
+            Employee(
+                employee_id=f"BULK-{i:03d}",
+                first_name=f"Emp & <{i}>",
+                last_name="Tester",
+                email=f"bulk{i}@example.com",
+                department="Operations",
+                status="active",
+            )
+            for i in range(1, 56)
+        ])
+
+        for url in (
+            reverse("reports:employee_export_pdf"),
+            reverse("reports:asset_export_pdf"),
+            reverse("reports:assignment_export_pdf"),
+        ):
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp["Content-Type"], "application/pdf")
+            self.assertTrue(resp.content.startswith(b"%PDF-"))
+
+        # Empty PDF export
+        empty_pdf = self.client.get(
+            reverse("reports:assignment_export_pdf"), {"status": "returned"}
+        )
+        self.assertEqual(empty_pdf.status_code, 200)
+        self.assertTrue(empty_pdf.content.startswith(b"%PDF-"))
+
+    def test_filter_querystring_preserved_in_report_export_links(self):
+        from django.utils.html import escape
+
+        self.client.force_login(self.superadmin)
+        resp = self.client.get(
+            reverse("reports:employee_report"),
+            {"department": "IT", "status": "active"},
+        )
+        qs = escape(resp.context["filter_querystring"])
+        self.assertContains(
+            resp,
+            f"{reverse('reports:employee_export_csv')}?{qs}",
+        )
+        self.assertContains(
+            resp,
+            f"{reverse('reports:employee_export_excel')}?{qs}",
+        )
+        self.assertContains(
+            resp,
+            f"{reverse('reports:employee_export_pdf')}?{qs}",
+        )

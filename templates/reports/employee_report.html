@@ -226,9 +226,23 @@
                     </small>
                 </div>
 
-                <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2">
-                    {{ summary.total }} Record(s)
-                </span>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2">
+                        {{ summary.total }} Record(s)
+                    </span>
+                    <a href="{% url 'reports:employee_export_csv' %}{% if filter_querystring %}?{{ filter_querystring }}{% endif %}"
+                       class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-filetype-csv me-1"></i>CSV
+                    </a>
+                    <a href="{% url 'reports:employee_export_excel' %}{% if filter_querystring %}?{{ filter_querystring }}{% endif %}"
+                       class="btn btn-sm btn-outline-success">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Excel
+                    </a>
+                    <a href="{% url 'reports:employee_export_pdf' %}{% if filter_querystring %}?{{ filter_querystring }}{% endif %}"
+                       class="btn btn-sm btn-outline-danger">
+                        <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+                    </a>
+                </div>
             </div>
         </div>
 

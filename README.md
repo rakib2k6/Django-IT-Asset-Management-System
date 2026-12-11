@@ -64,7 +64,18 @@ Dashboard থেকে গুরুত্বপূর্ণ তথ্য এব�
   - Inactive User লগইন করতে পারবে না।
   - Sidebar Navigation এবং Action Button গুলো অনুমোদিত Permission অনুযায়ী প্রদর্শিত হয়।
 
-### 6. Demo Data
+### 6. Reports & Export System
+- **Reports Dashboard** (`/reports/`): শুধুমাত্র অনুমতিপ্রাপ্ত (Permitted) মডিউলের কার্ড এবং সংক্ষিপ্ত পরিসংখ্যান প্রদর্শন।
+- **Employee Reports**: All, Active, Inactive এবং Department-wise রিপোর্ট, Search/Status/Department ফিল্টার, Pagination এবং Empty State।
+- **Asset Reports**: Complete Inventory, Available, Assigned, Maintenance, Retired এবং Category-wise রিপোর্ট, Search/Filter ও Pagination।
+- **Assignment Reports**: Complete History, Active, Returned, Employee-wise এবং Asset-wise রিপোর্ট, Assigned-date ও Return-date রেঞ্জ ভ্যালিডেশন।
+- **Summary Reports & Charts** (`/reports/summary/`): শুধুমাত্র অনুমোদিত মডিউলগুলোর ডেটা থেকে ডাইনামিক Employee, Asset এবং Assignment Status চার্ট (Chart.js)।
+- **CSV, Excel (XLSX) এবং PDF Export**:
+  - সক্রিয় GET ফিল্টার অনুযায়ী স্ক্রিনে প্রদর্শিত ফলাফলই CSV, `openpyxl` (XLSX) এবং `ReportLab` (Landscape PDF) ফরম্যাটে ডাউনলোড হয়।
+  - CSV/Excel এক্সপোর্টে Formula-Injection সুরক্ষা এবং PDF-এ প্রতিটি পেজে রিপিটিং হেডার ও ফিল্টার সামারি রয়েছে।
+  - প্রতিটি রিপোর্ট ও এক্সপোর্ট URL-এ `reports.view_reports` এবং সংশ্লিষ্ট মডিউলের View Permission যাচাই বাধ্যতামূলক।
+
+### 7. Demo Data
 - একটি Custom Django Management Command দিয়ে Demo Data তৈরি করা।
 - Employee, Asset Category, Asset এবং Assignment-এর Sample Data Insert করা।
 
@@ -81,6 +92,9 @@ Dashboard থেকে গুরুত্বপূর্ণ তথ্য এব�
 | CSS3 | Styling |
 | Bootstrap 5 | Responsive UI |
 | Bootstrap Icons | Icons |
+| Chart.js | Summary Report Charts |
+| OpenPyXL | Excel (XLSX) Export |
+| ReportLab | PDF Export |
 | JavaScript | Frontend Interaction |
 | Git & GitHub | Version Control |
 
@@ -109,7 +123,15 @@ django_itams/
 │   │       └── commands/
 │   │           └── seed_demo_data.py
 │   ├── assets/
-│   └── assignments/
+│   ├── assignments/
+│   └── reports/
+│       ├── migrations/
+│       ├── apps.py
+│       ├── exports.py
+│       ├── services.py
+│       ├── tests.py
+│       ├── urls.py
+│       └── views.py
 │
 ├── config/
 │
@@ -120,7 +142,8 @@ django_itams/
 │   ├── accounts/
 │   ├── employees/
 │   ├── assets/
-│   └── assignments/
+│   ├── assignments/
+│   └── reports/
 │
 ├── static/
 ├── media/
@@ -271,6 +294,11 @@ python manage.py seed_demo_data
 | Employee Management | `/employees/` |
 | Asset Management | `/assets/` |
 | Assignment Management | `/assignments/` |
+| Reports Dashboard | `/reports/` |
+| Summary Reports & Charts | `/reports/summary/` |
+| Employee Reports & Exports | `/reports/employees/` (`/export/csv\|excel\|pdf/`) |
+| Asset Reports & Exports | `/reports/assets/` (`/export/csv\|excel\|pdf/`) |
+| Assignment Reports & Exports | `/reports/assignments/` (`/export/csv\|excel\|pdf/`) |
 | Admin Panel (Super Admin Only) | `/admin/` |
 
 ---
