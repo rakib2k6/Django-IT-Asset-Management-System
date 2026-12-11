@@ -1,5 +1,7 @@
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.db.models import ProtectedError
 from django.shortcuts import render, redirect, get_object_or_404
 from .models import Employee
 from .forms import EmployeeForm
@@ -24,7 +26,11 @@ def employee_create(request):
         form = EmployeeForm(request.POST)
 
         if form.is_valid():
-            form.save()
+            employee = form.save()
+            messages.success(
+                request,
+                f"Employee '{employee.employee_id} - {employee.first_name} {employee.last_name}' added successfully.",
+            )
             return redirect("employee_list")
 
     else:
@@ -47,7 +53,11 @@ def employee_update(request, pk):
         form = EmployeeForm(request.POST, instance=employee)
 
         if form.is_valid():
-            form.save()
+            updated = form.save()
+            messages.success(
+                request,
+                f"Employee '{updated.employee_id}' updated successfully.",
+            )
             return redirect("employee_list")
 
     else:
@@ -67,7 +77,17 @@ def employee_delete(request, pk):
     employee = get_object_or_404(Employee, pk=pk)
 
     if request.method == "POST":
-        employee.delete()
+        emp_label = f"{employee.employee_id} - {employee.first_name} {employee.last_name}"
+        try:
+            employee.delete()
+        except ProtectedError:
+            messages.error(
+                request,
+                f"Cannot delete employee '{emp_label}' because asset assignment records exist. Set status to Inactive instead.",
+            )
+            return redirect("employee_list")
+
+        messages.success(request, f"Employee '{emp_label}' deleted successfully.")
         return redirect("employee_list")
 
     context = {

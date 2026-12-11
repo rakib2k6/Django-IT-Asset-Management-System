@@ -78,6 +78,7 @@ class AssetForm(forms.ModelForm):
                 "class": "form-control",
                 "placeholder": "Enter Purchase Price",
                 "step": "0.01",
+                "min": "0",
             }),
 
             "status": forms.Select(attrs={
@@ -90,4 +91,15 @@ class AssetForm(forms.ModelForm):
                 "rows": 3,
             }),
         }
+
+    def clean_serial_number(self):
+        # Convert blank input to NULL so multiple assets without a serial number do not collide on MySQL UNIQUE.
+        serial = (self.cleaned_data.get("serial_number") or "").strip()
+        return serial or None
+
+    def clean_purchase_price(self):
+        price = self.cleaned_data.get("purchase_price")
+        if price is not None and price < 0:
+            raise forms.ValidationError("Purchase price cannot be negative.")
+        return price
 

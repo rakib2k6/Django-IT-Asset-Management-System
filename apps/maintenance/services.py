@@ -233,9 +233,15 @@ def update_maintenance_record_atomic(record_pk, form):
 
         updated = form.save(commit=False)
         if new_status == "in_progress" and not updated.start_date:
-            updated.start_date = timezone.localdate()
+            today = timezone.localdate()
+            updated.start_date = max(today, updated.reported_date)
         if new_status == "completed" and not updated.completion_date:
-            updated.completion_date = timezone.localdate()
+            today = timezone.localdate()
+            floor_date = max(
+                d for d in (updated.reported_date, updated.start_date) if d is not None
+            )
+            updated.completion_date = max(today, floor_date)
+        updated.full_clean()
         updated.save()
 
         _apply_status_to_asset(asset, current, new_status)

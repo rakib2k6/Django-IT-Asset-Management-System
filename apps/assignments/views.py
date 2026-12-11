@@ -1,14 +1,18 @@
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
-from django.shortcuts import render, redirect, get_object_or_404
 from django.db import transaction
-
-from .models import Assignment
-from .forms import AssignmentForm
-from apps.assets.models import Asset
-from apps.maintenance.models import MaintenanceRecord
-from django.utils import timezone
 from django.db.models import Q
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+
+from apps.assets.models import Asset
+from apps.employees.models import Employee
+from apps.maintenance.models import MaintenanceRecord
+
+from .forms import AssignmentForm
+from .models import Assignment
 
 
 @login_required
@@ -40,12 +44,15 @@ def assignment_list(request):
         assignments = assignments.filter(return_date__isnull=False)
 
     # Assigned date filter
-    assigned_date_filter = request.GET.get("assigned_date", "")
+    assigned_date_filter = request.GET.get("assigned_date", "").strip()
 
     if assigned_date_filter:
-        assignments = assignments.filter(
-            assigned_date=assigned_date_filter
-        )
+        parsed_assigned_date = parse_date(assigned_date_filter)
+        if parsed_assigned_date is not None:
+            assignments = assignments.filter(assigned_date=parsed_assigned_date)
+        else:
+            messages.warning(request, "Invalid Assigned Date filter ignored. Use YYYY-MM-DD format.")
+            assigned_date_filter = ""
 
     context = {
         "assignments": assignments,
@@ -77,6 +84,10 @@ def assignment_create(request):
                 )
             else:
                 with transaction.atomic():
+                    employee = get_object_or_404(
+                        Employee.objects.select_for_update(),
+                        pk=form.cleaned_data["employee"].pk,
+                    )
                     asset = get_object_or_404(
                         Asset.objects.select_for_update(),
                         pk=form.cleaned_data["asset"].pk
@@ -87,7 +98,12 @@ def assignment_create(request):
                         return_date__isnull=True
                     ).exists()
 
-                    if active_assignment:
+                    if employee.status != "active":
+                        form.add_error(
+                            "employee",
+                            "Assets cannot be assigned to an inactive employee.",
+                        )
+                    elif active_assignment:
                         form.add_error(
                             "asset",
                             "This asset is already assigned."
@@ -115,6 +131,10 @@ def assignment_create(request):
                             update_fields=["status", "updated_at"]
                         )
 
+                        messages.success(
+                            request,
+                            f"Asset '{asset.asset_tag}' assigned to '{employee.employee_id}'.",
+                        )
                         return redirect("assignment_list")
 
     else:
@@ -162,9 +182,15 @@ def assignment_update(request, assignment_id):
                 old_asset = locked_assets[old_asset_id]
                 new_asset = locked_assets[new_asset_id]
 
-                new_return_date = form.cleaned_data.get("return_date")
+                is_returned = current.return_date is not None
 
-                if new_return_date is None:
+                if is_returned:
+                    if new_asset_id != old_asset_id:
+                        form.add_error(
+                            "asset",
+                            "Cannot change the asset on an already-returned assignment record.",
+                        )
+                else:
                     active_assignment = Assignment.objects.filter(
                         asset=new_asset,
                         return_date__isnull=True
@@ -176,45 +202,40 @@ def assignment_update(request, assignment_id):
                             "This asset is already assigned to another employee."
                         )
 
-                    elif (
-                        new_asset_id != old_asset_id
-                        or current.return_date is not None
-                    ) and new_asset.status != "available":
+                    elif new_asset_id != old_asset_id and new_asset.status != "available":
                         form.add_error(
                             "asset",
                             "Only available assets can be assigned."
                         )
+                    elif new_asset_id != old_asset_id and MaintenanceRecord.objects.filter(
+                        asset=new_asset,
+                        status__in=MaintenanceRecord.OPEN_STATUSES,
+                    ).exists():
+                        form.add_error(
+                            "asset",
+                            "This asset has an open maintenance record and cannot be assigned."
+                        )
 
-                if form.is_valid():
+                if not form.errors:
                     form.save()
 
-                    # Update old asset status if the asset was changed.
-                    if old_asset_id != new_asset_id:
-                        if not Assignment.objects.filter(
-                            asset=old_asset,
-                            return_date__isnull=True
-                        ).exists():
-                            if old_asset.status == "assigned":
+                    if not is_returned:
+                        # Update old asset status if the asset was changed on an active assignment.
+                        if old_asset_id != new_asset_id:
+                            if not Assignment.objects.filter(
+                                asset=old_asset,
+                                return_date__isnull=True
+                            ).exists() and old_asset.status == "assigned":
                                 old_asset.status = "available"
-                                old_asset.save(
-                                    update_fields=["status", "updated_at"]
-                                )
+                                old_asset.save(update_fields=["status", "updated_at"])
 
-                    # Update new asset status.
-                    if new_return_date is None:
                         new_asset.status = "assigned"
+                        new_asset.save(update_fields=["status", "updated_at"])
 
-                    elif not Assignment.objects.filter(
-                        asset=new_asset,
-                        return_date__isnull=True
-                    ).exists():
-                        if new_asset.status == "assigned":
-                            new_asset.status = "available"
-
-                    new_asset.save(
-                        update_fields=["status", "updated_at"]
+                    messages.success(
+                        request,
+                        f"Assignment for '{new_asset.asset_tag}' updated successfully.",
                     )
-
                     return redirect("assignment_list")
 
     else:
@@ -262,10 +283,17 @@ def assignment_return(request, assignment_id):
 
                 if other_active:
                     asset.status = "assigned"
-                else:
+                    asset.save(update_fields=["status", "updated_at"])
+                elif asset.status == "assigned":
                     asset.status = "available"
+                    asset.save(update_fields=["status", "updated_at"])
 
-                asset.save(update_fields=["status", "updated_at"])
+                messages.success(
+                    request,
+                    f"Asset '{asset.asset_tag}' marked as returned.",
+                )
+            else:
+                messages.info(request, "This assignment has already been returned.")
 
         return redirect("assignment_list")
 
@@ -303,6 +331,11 @@ def assignment_delete(request, assignment_id):
                 if not other_active and asset.status == "assigned":
                     asset.status = "available"
                     asset.save(update_fields=["status", "updated_at"])
+
+            messages.success(
+                request,
+                f"Assignment record for '{asset.asset_tag}' deleted.",
+            )
 
         return redirect("assignment_list")
 
