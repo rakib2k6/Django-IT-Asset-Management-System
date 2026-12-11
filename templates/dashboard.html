@@ -6,17 +6,17 @@
 {% block extra_css %}
 <style>
     .dashboard {
-        color: #253247;
+        color: var(--itams-text);
     }
 
     .dashboard-header {
-        padding: 10px 0 24px;
-        border-bottom: 1px solid #e8edf2;
-        margin-bottom: 25px;
+        padding: 10px 0 22px;
+        border-bottom: 1px solid var(--itams-border);
+        margin-bottom: 24px;
     }
 
     .dashboard-eyebrow {
-        color: #168b83;
+        color: var(--itams-primary);
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 1.5px;
@@ -26,38 +26,38 @@
     .dashboard-title {
         font-size: 27px;
         font-weight: 700;
-        letter-spacing: -0.8px;
-        color: #17283f;
+        letter-spacing: -0.6px;
+        color: var(--itams-text);
         margin: 5px 0;
     }
 
     .dashboard-subtitle {
-        color: #7b8797;
+        color: var(--itams-muted);
         font-size: 14px;
         margin: 0;
     }
 
     .dashboard-card {
-        background: #fff;
-        border: 1px solid #e8edf2;
+        background: var(--itams-card-bg);
+        border: 1px solid var(--itams-border);
         border-radius: 10px;
         height: 100%;
-        transition: box-shadow .2s ease, transform .2s ease;
+        transition: border-color var(--itams-transition), box-shadow var(--itams-transition);
     }
 
     .dashboard-card:hover {
-        box-shadow: 0 8px 22px rgba(28, 45, 68, .07);
-        transform: translateY(-2px);
+        border-color: #CBD5E1;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, .05);
     }
 
     .stat-label {
-        color: #788596;
+        color: var(--itams-muted);
         font-size: 13px;
         font-weight: 500;
     }
 
     .stat-number {
-        color: #17283f;
+        color: var(--itams-text);
         font-size: 29px;
         font-weight: 700;
         letter-spacing: -1px;
@@ -65,8 +65,8 @@
     }
 
     .stat-icon {
-        width: 43px;
-        height: 43px;
+        width: 44px;
+        height: 44px;
         border-radius: 9px;
         display: flex;
         align-items: center;
@@ -75,28 +75,28 @@
     }
 
     .icon-navy {
-        background: #edf2f8;
-        color: #304d70;
+        background: var(--itams-primary-tint);
+        color: var(--itams-primary);
     }
 
     .icon-teal {
-        background: #e8f5f3;
-        color: #168b83;
+        background: var(--itams-success-bg);
+        color: var(--itams-success-text);
     }
 
     .icon-blue {
-        background: #edf3fc;
-        color: #3975bd;
+        background: var(--itams-assigned-bg);
+        color: var(--itams-assigned-text);
     }
 
     .icon-amber {
-        background: #fff5e5;
-        color: #bd8121;
+        background: var(--itams-warning-bg);
+        color: var(--itams-warning-text);
     }
 
     .stat-link {
         display: inline-block;
-        color: #168b83;
+        color: var(--itams-primary);
         font-size: 12px;
         font-weight: 600;
         text-decoration: none;
@@ -104,30 +104,31 @@
     }
 
     .stat-link:hover {
-        color: #106d67;
+        color: var(--itams-primary-hover);
+        text-decoration: underline;
     }
 
     .section-card {
-        background: #fff;
-        border: 1px solid #e8edf2;
+        background: var(--itams-card-bg);
+        border: 1px solid var(--itams-border);
         border-radius: 10px;
         height: 100%;
     }
 
     .section-heading {
         padding: 17px 20px;
-        border-bottom: 1px solid #edf0f3;
+        border-bottom: 1px solid var(--itams-border);
     }
 
     .section-heading h5 {
-        color: #24364d;
+        color: var(--itams-text);
         font-size: 15px;
         font-weight: 700;
         margin: 0;
     }
 
     .section-heading p {
-        color: #8792a0;
+        color: var(--itams-muted);
         font-size: 12px;
         margin: 4px 0 0;
     }
@@ -163,32 +164,32 @@
         margin-right: 9px;
     }
 
-    .dot-available { background: #269b78; }
-    .dot-assigned { background: #d69a32; }
-    .dot-maintenance { background: #d65b65; }
-    .dot-retired { background: #8993a1; }
+    .dot-available { background: #22C55E; }
+    .dot-assigned { background: #2563EB; }
+    .dot-maintenance { background: #F8BE14; }
+    .dot-retired { background: #64748B; }
 
     .quick-action {
         display: flex;
         align-items: center;
         gap: 12px;
         padding: 13px 15px;
-        border: 1px solid #e9edf2;
+        border: 1px solid var(--itams-border);
         border-radius: 8px;
-        color: #33445a;
+        color: var(--itams-text);
         text-decoration: none;
-        transition: background .2s, border-color .2s;
+        transition: background-color var(--itams-transition), border-color var(--itams-transition), color var(--itams-transition);
     }
 
     .quick-action:hover {
-        background: #f5faf9;
-        border-color: #b9ded9;
-        color: #168b83;
+        background: var(--itams-primary-tint);
+        border-color: var(--itams-primary);
+        color: var(--itams-primary);
     }
 
     .quick-action i {
         font-size: 18px;
-        color: #168b83;
+        color: var(--itams-primary);
     }
 
     .quick-action strong {
@@ -251,24 +252,26 @@
     }
 
     .badge-active {
-        background: #fff4df;
-        color: #a87317;
+        background: var(--itams-warning-bg);
+        color: var(--itams-warning-text);
+        border: 1px solid rgba(217, 119, 6, 0.35);
     }
 
     .badge-returned {
-        background: #e7f5ef;
-        color: #21815e;
+        background: var(--itams-success-bg);
+        color: var(--itams-success-text);
     }
 
     .view-all-link {
-        color: #168b83;
+        color: var(--itams-primary);
         font-size: 12px;
         font-weight: 600;
         text-decoration: none;
     }
 
     .view-all-link:hover {
-        color: #106d67;
+        color: var(--itams-primary-hover);
+        text-decoration: underline;
     }
 
     @media (max-width: 576px) {
@@ -317,19 +320,19 @@
     }
     
     .progress-available {
-        background: #269b78;
+        background: #22C55E;
     }
     
     .progress-assigned {
-        background: #d69a32;
+        background: #2563EB;
     }
     
     .progress-maintenance {
-        background: #d65b65;
+        background: #F8BE14;
     }
     
     .progress-retired {
-        background: #8993a1;
+        background: #64748B;
     }
 
 

@@ -14,29 +14,31 @@
     <style>
         body {
             min-height: 100vh;
-            background: linear-gradient(135deg, #101d35, #243b63);
+            background: #1E3A8A;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: Arial, sans-serif;
+            font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+            color: #1F2937;
             padding: 20px;
         }
 
         .login-card {
             width: 100%;
             max-width: 420px;
-            background: #fff;
-            border-radius: 16px;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
             padding: 38px;
-            box-shadow: 0 15px 45px rgba(0, 0, 0, 0.2);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
         }
 
         .brand-icon {
-            width: 65px;
-            height: 65px;
-            background: #e8efff;
-            color: #244b91;
-            border-radius: 16px;
+            width: 64px;
+            height: 64px;
+            background: #EFF6FF;
+            color: #1E3A8A;
+            border-radius: 14px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -47,20 +49,27 @@
         .form-control {
             padding: 12px;
             border-radius: 8px;
+            border-color: #E2E8F0;
+        }
+
+        .form-control:focus {
+            border-color: #1E3A8A;
+            box-shadow: 0 0 0 0.2rem rgba(30, 58, 138, 0.16);
         }
 
         .btn-login {
             padding: 12px;
             border-radius: 8px;
-            background: #244b91;
+            background: #1E3A8A;
             border: none;
-            color: white;
+            color: #FFFFFF;
             font-weight: 600;
+            transition: background-color 180ms ease;
         }
 
         .btn-login:hover {
-            background: #19396f;
-            color: white;
+            background: #294A9B;
+            color: #FFFFFF;
         }
     </style>
 </head>

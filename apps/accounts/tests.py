@@ -840,6 +840,51 @@ class UserInterfacePhaseTests(TestCase):
         self.assertNotContains(asset_resp, reverse("accounts:user_list"))
         self.assertNotContains(asset_resp, reverse("admin:index"))
 
+    def test_enterprise_sidebar_active_links_and_shared_css(self):
+        import re
+
+        self.client.force_login(self.superadmin)
+        cases = [
+            (reverse("dashboard"), reverse("dashboard")),
+            (reverse("employee_list"), reverse("employee_list")),
+            (reverse("employee_create"), reverse("employee_list")),
+            (reverse("asset_list"), reverse("asset_list")),
+            (reverse("asset_create"), reverse("asset_list")),
+            (reverse("assignment_list"), reverse("assignment_list")),
+            (reverse("assignment_create"), reverse("assignment_list")),
+            (reverse("maintenance:maintenance_list"), reverse("maintenance:maintenance_list")),
+            (reverse("reports:dashboard"), reverse("reports:dashboard")),
+            (reverse("reports:summary"), reverse("reports:dashboard")),
+            (reverse("reports:employee_report"), reverse("reports:dashboard")),
+            (reverse("reports:asset_report"), reverse("reports:dashboard")),
+            (reverse("reports:assignment_report"), reverse("reports:dashboard")),
+            (reverse("accounts:user_list"), reverse("accounts:user_list")),
+        ]
+        active_pattern = re.compile(
+            r'<a\s+href="([^"]+)"[^>]*class="[^"]*sidebar-link[^"]*\bactive\b[^"]*"',
+            re.DOTALL,
+        )
+
+        for url, expected_active_href in cases:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, f"Failed GET {url}")
+            html = resp.content.decode("utf-8")
+            self.assertIn("css/style.css", html)
+            self.assertIn('id="sidebarCollapseBtn"', html)
+            self.assertIn('aria-label="Close navigation"', html)
+            self.assertIn("Super Administrator", html)
+            active_hrefs = active_pattern.findall(html)
+            self.assertEqual(
+                active_hrefs,
+                [expected_active_href],
+                f"Unexpected active sidebar link(s) on {url}: {active_hrefs}",
+            )
+
+        # Normal user shows Normal User role in sidebar bottom summary
+        self.client.force_login(self.rahim)
+        rahim_resp = self.client.get(reverse("dashboard"))
+        self.assertContains(rahim_resp, "Normal User")
+
 
 class FinalIntegrationPhaseTests(TestCase):
     def setUp(self):

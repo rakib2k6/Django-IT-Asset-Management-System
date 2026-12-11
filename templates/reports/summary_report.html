@@ -149,9 +149,9 @@
                     </div>
                 </div>
                 <div class="col-12 col-lg">
-                    <div class="bg-danger bg-opacity-10 rounded-3 p-3">
-                        <div class="text-danger small">Retired</div>
-                        <h4 class="fw-bold text-danger mb-0">{{ asset_stats.retired }}</h4>
+                    <div class="bg-secondary bg-opacity-10 rounded-3 p-3">
+                        <div class="text-secondary small">Retired</div>
+                        <h4 class="fw-bold text-secondary mb-0">{{ asset_stats.retired }}</h4>
                     </div>
                 </div>
             </div>
@@ -185,7 +185,7 @@
                                     <td class="text-center text-success">{{ cat.available }}</td>
                                     <td class="text-center text-primary">{{ cat.assigned }}</td>
                                     <td class="text-center text-warning-emphasis">{{ cat.maintenance }}</td>
-                                    <td class="text-center text-danger">{{ cat.retired }}</td>
+                                    <td class="text-center text-secondary">{{ cat.retired }}</td>
                                 </tr>
                                 {% empty %}
                                 <tr>
@@ -274,7 +274,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     labels: chartData.employees.labels,
                     datasets: [{
                         data: chartData.employees.values,
-                        backgroundColor: ["#198754", "#dc3545"],
+                        backgroundColor: ["#22C55E", "#64748B"],
                     }]
                 },
                 options: {
@@ -296,7 +296,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     datasets: [{
                         label: "Assets",
                         data: chartData.assets.values,
-                        backgroundColor: ["#198754", "#0d6efd", "#ffc107", "#dc3545"],
+                        backgroundColor: ["#22C55E", "#2563EB", "#F8BE14", "#64748B"],
                         borderRadius: 6,
                     }]
                 },
@@ -319,7 +319,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     labels: chartData.assignments.labels,
                     datasets: [{
                         data: chartData.assignments.values,
-                        backgroundColor: ["#ffc107", "#198754"],
+                        backgroundColor: ["#F8BE14", "#22C55E"],
                     }]
                 },
                 options: {
