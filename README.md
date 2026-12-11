@@ -75,7 +75,15 @@ Dashboard থেকে গুরুত্বপূর্ণ তথ্য এব�
   - CSV/Excel এক্সপোর্টে Formula-Injection সুরক্ষা এবং PDF-এ প্রতিটি পেজে রিপিটিং হেডার ও ফিল্টার সামারি রয়েছে।
   - প্রতিটি রিপোর্ট ও এক্সপোর্ট URL-এ `reports.view_reports` এবং সংশ্লিষ্ট মডিউলের View Permission যাচাই বাধ্যতামূলক।
 
-### 7. Demo Data
+### 7. Maintenance Management Module
+- **Maintenance List & Summary** (`/maintenance/`): Total, Reported, In Progress, Completed, Cancelled সংখ্যা ও মোট খরচ প্রদর্শন এবং Search/Status/Type/Priority/Provider/Date Range ফিল্টার ও Pagination।
+- **Atomic Asset Status Integration**:
+  - শুধুমাত্র `Available` এবং Active Assignment বা খোলা Maintenance Ticket বিহীন Asset-এর জন্য Maintenance Record তৈরি করা যায়।
+  - Maintenance `In Progress` হলে স্বয়ংক্রিয়ভাবে Asset `Maintenance` স্ট্যাটাসে যায়, `Completed` বা `Cancelled` হলে আগের স্ট্যাটাসে (`Available`) ফিরে আসে (`Retired` Asset কখনো পরিবর্তন হয় না)।
+  - খোলা Maintenance Record থাকা Asset অ্যাসাইন করা যায় না এবং প্রতিটি Asset-এর সম্পূর্ণ Maintenance History (`/maintenance/asset/<asset_id>/`) সংরক্ষিত থাকে।
+- **Role-Based Permissions**: `maintenance.view_maintenancerecord`, `add_maintenancerecord`, `change_maintenancerecord` এবং `delete_maintenancerecord` backend view-তে যাচাই করা হয়।
+
+### 8. Demo Data
 - একটি Custom Django Management Command দিয়ে Demo Data তৈরি করা।
 - Employee, Asset Category, Asset এবং Assignment-এর Sample Data Insert করা।
 
@@ -124,6 +132,16 @@ django_itams/
 │   │           └── seed_demo_data.py
 │   ├── assets/
 │   ├── assignments/
+│   ├── maintenance/
+│   │   ├── migrations/
+│   │   ├── admin.py
+│   │   ├── apps.py
+│   │   ├── forms.py
+│   │   ├── models.py
+│   │   ├── services.py
+│   │   ├── tests.py
+│   │   ├── urls.py
+│   │   └── views.py
 │   └── reports/
 │       ├── migrations/
 │       ├── apps.py
@@ -143,6 +161,7 @@ django_itams/
 │   ├── employees/
 │   ├── assets/
 │   ├── assignments/
+│   ├── maintenance/
 │   └── reports/
 │
 ├── static/
@@ -294,6 +313,8 @@ python manage.py seed_demo_data
 | Employee Management | `/employees/` |
 | Asset Management | `/assets/` |
 | Assignment Management | `/assignments/` |
+| Maintenance Management | `/maintenance/` |
+| Asset Maintenance History | `/maintenance/asset/<asset_id>/` |
 | Reports Dashboard | `/reports/` |
 | Summary Reports & Charts | `/reports/summary/` |
 | Employee Reports & Exports | `/reports/employees/` (`/export/csv\|excel\|pdf/`) |

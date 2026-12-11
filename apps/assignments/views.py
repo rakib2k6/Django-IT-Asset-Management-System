@@ -6,6 +6,7 @@ from django.db import transaction
 from .models import Assignment
 from .forms import AssignmentForm
 from apps.assets.models import Asset
+from apps.maintenance.models import MaintenanceRecord
 from django.utils import timezone
 from django.db.models import Q
 
@@ -95,6 +96,14 @@ def assignment_create(request):
                         form.add_error(
                             "asset",
                             "Only available assets can be assigned."
+                        )
+                    elif MaintenanceRecord.objects.filter(
+                        asset=asset,
+                        status__in=MaintenanceRecord.OPEN_STATUSES,
+                    ).exists():
+                        form.add_error(
+                            "asset",
+                            "This asset has an open maintenance record and cannot be assigned."
                         )
                     else:
                         assignment = form.save(commit=False)

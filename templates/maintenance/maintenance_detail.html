@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+
+{% block title %}Maintenance #{{ record.pk }} | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Maintenance Ticket #{{ record.pk }}
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-tools me-2"></i>
+                {{ record.issue_title }}
+            </h2>
+            <p class="text-muted mb-0">
+                Asset: <strong>{{ record.asset.asset_tag }}</strong> ({{ record.asset.name }})
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'maintenance:maintenance_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>
+                All Records
+            </a>
+            <a href="{% url 'maintenance:asset_history' record.asset.pk %}" class="btn btn-outline-primary">
+                <i class="bi bi-clock-history me-1"></i>
+                Asset History
+            </a>
+            {% if perms.maintenance.change_maintenancerecord and record.is_open %}
+            <a href="{% url 'maintenance:maintenance_update' record.pk %}" class="btn btn-warning">
+                <i class="bi bi-pencil me-1"></i>
+                Edit
+            </a>
+            {% endif %}
+            {% if perms.maintenance.delete_maintenancerecord %}
+            <a href="{% url 'maintenance:maintenance_delete' record.pk %}" class="btn btn-outline-danger">
+                <i class="bi bi-trash me-1"></i>
+                Delete
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Main Details -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-card-text text-primary me-2"></i>
+                        Ticket Details
+                    </h5>
+                    <div>
+                        {% if record.status == 'reported' %}
+                        <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning fs-6">Reported</span>
+                        {% elif record.status == 'in_progress' %}
+                        <span class="badge rounded-pill bg-info bg-opacity-10 text-info fs-6">In Progress</span>
+                        {% elif record.status == 'completed' %}
+                        <span class="badge rounded-pill bg-success bg-opacity-10 text-success fs-6">Completed</span>
+                        {% else %}
+                        <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary fs-6">Cancelled</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="card-body p-4">
+                    {% if record.is_closed %}
+                    <div class="alert alert-secondary border-0 small mb-4">
+                        <i class="bi bi-lock-fill me-1"></i>
+                        This maintenance record is <strong>{{ record.get_status_display }}</strong> and preserved as immutable history.
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Maintenance Type</div>
+                            <div class="fw-semibold">{{ record.get_maintenance_type_display }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Priority</div>
+                            <div class="fw-semibold">{{ record.get_priority_display }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Service Provider</div>
+                            <div class="fw-semibold">{{ record.service_provider|default:"—" }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Reported Date</div>
+                            <div class="fw-semibold">{{ record.reported_date|date:"Y-m-d" }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Start Date</div>
+                            <div class="fw-semibold">{{ record.start_date|date:"Y-m-d"|default:"—" }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Completion Date</div>
+                            <div class="fw-semibold">{{ record.completion_date|date:"Y-m-d"|default:"—" }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Repair / Service Cost</div>
+                            <div class="fw-semibold">
+                                {% if record.cost is not None %}{{ record.cost|floatformat:2 }}{% else %}—{% endif %}
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Created By</div>
+                            <div class="fw-semibold">{{ record.created_by.username }}</div>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Created At</div>
+                            <div class="fw-semibold small">{{ record.created_at|date:"Y-m-d H:i" }}</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-dark">Issue Description</h6>
+                        <div class="p-3 bg-light rounded border">
+                            {{ record.description|linebreaksbr }}
+                        </div>
+                    </div>
+
+                    <div>
+                        <h6 class="fw-bold text-dark">Resolution Notes</h6>
+                        <div class="p-3 bg-light rounded border">
+                            {% if record.resolution_notes %}
+                                {{ record.resolution_notes|linebreaksbr }}
+                            {% else %}
+                                <span class="text-muted">No resolution notes recorded yet.</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sidebar: Asset & Quick Status Actions -->
+        <div class="col-lg-4">
+            {% if perms.maintenance.change_maintenancerecord and allowed_next %}
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-arrow-repeat text-primary me-2"></i>
+                        Workflow Actions
+                    </h5>
+                </div>
+                <div class="card-body p-4 d-grid gap-2">
+                    {% if "in_progress" in allowed_next %}
+                    <a href="{% url 'maintenance:maintenance_transition' record.pk 'in_progress' %}" class="btn btn-info text-white">
+                        <i class="bi bi-play-circle me-1"></i>
+                        Start Work (In Progress)
+                    </a>
+                    {% endif %}
+                    {% if "completed" in allowed_next %}
+                    <a href="{% url 'maintenance:maintenance_transition' record.pk 'completed' %}" class="btn btn-success">
+                        <i class="bi bi-check-circle me-1"></i>
+                        Complete Maintenance
+                    </a>
+                    {% endif %}
+                    {% if "cancelled" in allowed_next %}
+                    <a href="{% url 'maintenance:maintenance_transition' record.pk 'cancelled' %}" class="btn btn-outline-secondary">
+                        <i class="bi bi-x-circle me-1"></i>
+                        Cancel Maintenance
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-laptop text-primary me-2"></i>
+                        Linked Asset
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-5 text-muted small">Asset Tag</dt>
+                        <dd class="col-7 fw-semibold">{{ record.asset.asset_tag }}</dd>
+
+                        <dt class="col-5 text-muted small">Name</dt>
+                        <dd class="col-7">{{ record.asset.name }}</dd>
+
+                        <dt class="col-5 text-muted small">Category</dt>
+                        <dd class="col-7">{{ record.asset.category.name }}</dd>
+
+                        <dt class="col-5 text-muted small">Brand / Model</dt>
+                        <dd class="col-7">{{ record.asset.brand|default:"—" }} {{ record.asset.model_number|default:"" }}</dd>
+
+                        <dt class="col-5 text-muted small">Serial No.</dt>
+                        <dd class="col-7">{{ record.asset.serial_number|default:"—" }}</dd>
+
+                        <dt class="col-5 text-muted small">Current Status</dt>
+                        <dd class="col-7">
+                            <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">
+                                {{ record.asset.get_status_display }}
+                            </span>
+                        </dd>
+                    </dl>
+                    <hr>
+                    <a href="{% url 'maintenance:asset_history' record.asset.pk %}" class="btn btn-outline-primary w-100 btn-sm">
+                        <i class="bi bi-clock-history me-1"></i>
+                        View Full Asset History
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

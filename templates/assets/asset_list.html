@@ -164,7 +164,7 @@
                             <th>Serial Number</th>
                             <th>Purchase Price</th>
                             <th>Status</th>
-                            {% if perms.assets.change_asset or perms.assets.delete_asset %}
+                            {% if perms.assets.change_asset or perms.assets.delete_asset or perms.maintenance.view_maintenancerecord %}
                                 <th class="text-center pe-4">Actions</th>
                             {% endif %}
                         </tr>
@@ -245,9 +245,17 @@
                                 {% endif %}
                             </td>
 
-                            {% if perms.assets.change_asset or perms.assets.delete_asset %}
+                            {% if perms.assets.change_asset or perms.assets.delete_asset or perms.maintenance.view_maintenancerecord %}
                             <td class="text-center pe-4">
                                 <div class="d-flex justify-content-center gap-2">
+
+                                    {% if perms.maintenance.view_maintenancerecord %}
+                                    <a href="{% url 'maintenance:asset_history' asset.pk %}"
+                                       class="btn btn-sm btn-outline-secondary"
+                                       title="Maintenance History">
+                                        <i class="bi bi-clock-history"></i>
+                                    </a>
+                                    {% endif %}
 
                                     {% if perms.assets.change_asset %}
                                     <a href="{% url 'asset_update' asset.pk %}"
@@ -273,7 +281,7 @@
 
                         {% empty %}
                         <tr>
-                            <td colspan="{% if perms.assets.change_asset or perms.assets.delete_asset %}8{% else %}7{% endif %}" class="text-center py-5">
+                            <td colspan="{% if perms.assets.change_asset or perms.assets.delete_asset or perms.maintenance.view_maintenancerecord %}8{% else %}7{% endif %}" class="text-center py-5">
 
                                 <div class="mb-3">
                                     <i class="bi bi-laptop text-secondary"

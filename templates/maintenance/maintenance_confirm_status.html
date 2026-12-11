@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}Confirm Status Change | ITAMS{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-lg-7 col-xl-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h5 class="fw-bold mb-0">
+                    <i class="bi bi-arrow-repeat text-primary me-2"></i>
+                    Confirm Maintenance Status Change
+                </h5>
+            </div>
+
+            <div class="card-body p-4">
+                <p class="mb-3">
+                    Are you sure you want to update maintenance ticket
+                    <strong>#{{ record.pk }} ({{ record.issue_title }})</strong>
+                    for asset <strong>{{ record.asset.asset_tag }} — {{ record.asset.name }}</strong>?
+                </p>
+
+                <div class="p-3 bg-light rounded border mb-3">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="small text-muted">Current Status</div>
+                            <span class="fw-semibold">{{ record.get_status_display }}</span>
+                        </div>
+                        <i class="bi bi-arrow-right fs-4 text-muted"></i>
+                        <div class="text-end">
+                            <div class="small text-muted">New Status</div>
+                            <span class="fw-bold text-primary">{{ target_label }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info border-0 small mb-4">
+                    <i class="bi bi-info-circle me-1"></i>
+                    {% if target_status == 'in_progress' %}
+                    Starting maintenance will automatically set asset <strong>{{ record.asset.asset_tag }}</strong> to <strong>Maintenance</strong>.
+                    {% elif target_status == 'completed' %}
+                    Completing maintenance will close this record and return asset <strong>{{ record.asset.asset_tag }}</strong> to <strong>Available</strong>.
+                    {% else %}
+                    Cancelling maintenance will close this record and restore asset <strong>{{ record.asset.asset_tag }}</strong> to its previous valid status (<strong>{{ record.previous_asset_status|title }}</strong>).
+                    {% endif %}
+                </div>
+
+                <form method="POST">
+                    {% csrf_token %}
+
+                    <div class="mb-4">
+                        <label for="id_resolution_notes" class="form-label fw-semibold">
+                            Resolution / Status Notes (Optional)
+                        </label>
+                        <textarea
+                            id="id_resolution_notes"
+                            name="resolution_notes"
+                            rows="3"
+                            class="form-control"
+                            placeholder="Add technician findings, completion summary, or cancellation reason..."
+                        >{{ record.resolution_notes|default:"" }}</textarea>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'maintenance:maintenance_detail' record.pk %}" class="btn btn-outline-secondary">
+                            Cancel
+                        </a>
+                        <button type="submit" class="btn {% if target_status == 'completed' %}btn-success{% elif target_status == 'in_progress' %}btn-info text-white{% else %}btn-secondary{% endif %} px-4">
+                            <i class="bi bi-check-lg me-1"></i>
+                            Confirm {{ target_label }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

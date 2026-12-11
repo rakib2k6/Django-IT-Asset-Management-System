@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}Asset Maintenance History | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Per-Asset Maintenance History
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-clock-history me-2"></i>
+                {{ asset.asset_tag }} — {{ asset.name }}
+            </h2>
+            <p class="text-muted mb-0">
+                Category: {{ asset.category.name }} | Brand/Model: {{ asset.brand|default:"—" }} {{ asset.model_number|default:"" }}
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'maintenance:maintenance_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>
+                Maintenance List
+            </a>
+            {% if perms.assets.view_asset %}
+            <a href="{% url 'asset_list' %}" class="btn btn-outline-primary">
+                <i class="bi bi-laptop me-1"></i>
+                Asset Inventory
+            </a>
+            {% endif %}
+            {% if perms.maintenance.add_maintenancerecord and asset.status == 'available' and not has_open_record %}
+            <a href="{% url 'maintenance:maintenance_create' %}?asset={{ asset.pk }}" class="btn btn-primary">
+                <i class="bi bi-plus-circle me-1"></i>
+                Record Maintenance
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Asset Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-md-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex align-items-center">
+                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3 me-3">
+                        <i class="bi bi-tools fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Total Maintenance Tickets</div>
+                        <h3 class="fw-bold mb-0">{{ total_records }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex align-items-center">
+                    <div class="rounded-3 bg-success bg-opacity-10 text-success p-3 me-3">
+                        <i class="bi bi-cash-coin fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Cumulative Maintenance Cost</div>
+                        <h3 class="fw-bold mb-0">{{ total_cost|default:"0.00"|floatformat:2 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex align-items-center">
+                    <div class="rounded-3 bg-info bg-opacity-10 text-info p-3 me-3">
+                        <i class="bi bi-info-circle fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Current Asset Status</div>
+                        <h4 class="fw-bold mb-0">{{ asset.get_status_display }}</h4>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Table -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-journal-text text-primary me-2"></i>
+                Maintenance History
+            </h5>
+        </div>
+
+        <div class="card-body p-0">
+            {% if records %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Reported</th>
+                            <th>Issue & Type</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Started</th>
+                            <th>Completed</th>
+                            <th>Provider</th>
+                            <th class="text-end">Cost</th>
+                            <th>Logged By</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in records %}
+                        <tr>
+                            <td class="ps-4 small text-muted">{{ record.reported_date|date:"Y-m-d" }}</td>
+                            <td>
+                                <a href="{% url 'maintenance:maintenance_detail' record.pk %}" class="fw-semibold text-dark text-decoration-none">
+                                    {{ record.issue_title }}
+                                </a>
+                                <div class="small text-muted">{{ record.get_maintenance_type_display }}</div>
+                            </td>
+                            <td>{{ record.get_priority_display }}</td>
+                            <td>
+                                {% if record.status == 'reported' %}
+                                <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning">Reported</span>
+                                {% elif record.status == 'in_progress' %}
+                                <span class="badge rounded-pill bg-info bg-opacity-10 text-info">In Progress</span>
+                                {% elif record.status == 'completed' %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">Completed</span>
+                                {% else %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">Cancelled</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">{{ record.start_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td class="small text-muted">{{ record.completion_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td class="small">{{ record.service_provider|default:"—" }}</td>
+                            <td class="text-end fw-semibold">
+                                {% if record.cost is not None %}{{ record.cost|floatformat:2 }}{% else %}—{% endif %}
+                            </td>
+                            <td class="small text-muted">{{ record.created_by.username }}</td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'maintenance:maintenance_detail' record.pk %}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-5 px-3">
+                <p class="text-muted mb-0">No maintenance records have been logged for this asset yet.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
