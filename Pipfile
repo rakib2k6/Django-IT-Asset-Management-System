@@ -10,6 +10,8 @@ python-dotenv = "*"
 pillow = "*"
 django-filter = "*"
 django-jazzmin = "*"
+openpyxl = "*"
+reportlab = "*"
 
 [dev-packages]
 

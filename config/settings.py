@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "apps.employees.apps.EmployeesConfig",
     "apps.assets.apps.AssetsConfig",
     "apps.assignments.apps.AssignmentsConfig",
+    "apps.reports.apps.ReportsConfig",
 
     
 ]
@@ -184,6 +185,7 @@ JAZZMIN_SETTINGS = {
         "apps.assets.asset": "fas fa-desktop",
         "apps.assets.assetcategory": "fas fa-tags",
         "apps.assignments": "fas fa-exchange-alt",
+        "apps.reports": "fas fa-chart-bar",
     },
 
     # UI settings

@@ -59,6 +59,16 @@ MODULE_PERMISSION_CONFIG = [
             "delete": "delete_assignment",
         },
     },
+    {
+        "key": "reports",
+        "label": "Reports",
+        "description": "Access Reports dashboard, module summaries, charts, and exports.",
+        "icon": "bi-bar-chart-line",
+        "app_label": "reports",
+        "actions": {
+            "view": "view_reports",
+        },
+    },
 ]
 
 
@@ -145,4 +155,6 @@ def get_user_landing_url(user):
         return reverse("asset_list")
     if user.has_perm("assignments.view_assignment"):
         return reverse("assignment_list")
+    if user.has_perm("reports.view_reports"):
+        return reverse("reports:dashboard")
     return reverse("accounts:no_access")
