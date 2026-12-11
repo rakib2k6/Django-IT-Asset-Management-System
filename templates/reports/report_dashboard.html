@@ -1,21 +1,219 @@
 {% extends "base.html" %}
 
-{% block title %}Reports | ITAMS{% endblock %}
+{% block title %}Reports Dashboard | ITAMS{% endblock %}
 
 {% block content %}
 <div class="container-fluid py-3">
+
+    <!-- Page Header -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <span class="text-primary fw-semibold small text-uppercase">
                 Analytics &amp; Reporting
             </span>
             <h2 class="fw-bold text-dark mb-1 mt-1">
-                <i class="bi bi-bar-chart-line me-2"></i>ITAMS Reports
+                <i class="bi bi-bar-chart-line me-2"></i>Reports Center
             </h2>
             <p class="text-muted mb-0">
-                Review operational summaries, filtered reports, and exports across permitted modules.
+                Access permitted operational summaries, detailed module reports, charts, and data exports.
             </p>
         </div>
     </div>
+
+    {% if not has_any_module_access %}
+        <div class="alert alert-warning d-flex align-items-start gap-2 mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+            <div>
+                <strong>Limited Report Access</strong>
+                <div class="small">
+                    You have access to the Reports section, but you do not currently have View permission for Employees, Assets, or Assignments.
+                    Ask your Super Administrator to grant the required module permissions.
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- Permission-Aware KPI Summary Cards -->
+    {% if has_any_module_access %}
+    <div class="row g-3 mb-4">
+        {% if can_view_employees and employee_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="text-muted small fw-semibold">Employees Summary</div>
+                            <h3 class="fw-bold text-dark mt-2 mb-1">{{ employee_stats.total }}</h3>
+                            <div class="small text-muted">
+                                <span class="text-success fw-semibold">{{ employee_stats.active }} Active</span>
+                                &middot;
+                                <span class="text-danger fw-semibold">{{ employee_stats.inactive }} Inactive</span>
+                            </div>
+                        </div>
+                        <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3">
+                            <i class="bi bi-people fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_assets and asset_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="text-muted small fw-semibold">Assets Summary</div>
+                            <h3 class="fw-bold text-dark mt-2 mb-1">{{ asset_stats.total }}</h3>
+                            <div class="small text-muted">
+                                <span class="text-success fw-semibold">{{ asset_stats.available }} Available</span>
+                                &middot;
+                                <span class="text-primary fw-semibold">{{ asset_stats.assigned }} Assigned</span>
+                            </div>
+                        </div>
+                        <div class="rounded-3 bg-success bg-opacity-10 text-success p-3">
+                            <i class="bi bi-laptop fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_assignments and assignment_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="text-muted small fw-semibold">Assignments Summary</div>
+                            <h3 class="fw-bold text-dark mt-2 mb-1">{{ assignment_stats.total }}</h3>
+                            <div class="small text-muted">
+                                <span class="text-warning-emphasis fw-semibold">{{ assignment_stats.active }} Active</span>
+                                &middot;
+                                <span class="text-success fw-semibold">{{ assignment_stats.returned }} Returned</span>
+                            </div>
+                        </div>
+                        <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3">
+                            <i class="bi bi-arrow-left-right fs-4"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Report Categories -->
+    <div class="row g-4">
+
+        <!-- Summary Reports Card -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="rounded-3 bg-info bg-opacity-10 text-info p-3">
+                            <i class="bi bi-pie-chart fs-4"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-0">Summary Reports</h5>
+                            <small class="text-muted">Overview &amp; Charts</small>
+                        </div>
+                    </div>
+                    <p class="text-muted small mb-4">
+                        Analyze cross-module status totals and interactive charts for permitted modules.
+                    </p>
+                    <div class="mt-auto">
+                        <span class="badge bg-light text-secondary border">
+                            Available in Summary View
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if can_view_employees %}
+        <!-- Employee Reports Card -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3">
+                            <i class="bi bi-people fs-4"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-0">Employee Reports</h5>
+                            <small class="text-muted">Directory &amp; Status</small>
+                        </div>
+                    </div>
+                    <p class="text-muted small mb-3">
+                        Filter all, active, inactive, and department-wise employee records with exports.
+                    </p>
+                    <ul class="list-unstyled small text-muted mb-4">
+                        <li><i class="bi bi-check2 text-primary me-1"></i>All / Active / Inactive</li>
+                        <li><i class="bi bi-check2 text-primary me-1"></i>Department-wise Breakdown</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_assets %}
+        <!-- Asset Reports Card -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="rounded-3 bg-success bg-opacity-10 text-success p-3">
+                            <i class="bi bi-laptop fs-4"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-0">Asset Reports</h5>
+                            <small class="text-muted">Inventory &amp; Categories</small>
+                        </div>
+                    </div>
+                    <p class="text-muted small mb-3">
+                        Inspect complete inventory, asset status distributions, and category reports.
+                    </p>
+                    <ul class="list-unstyled small text-muted mb-4">
+                        <li><i class="bi bi-check2 text-success me-1"></i>Available / Assigned / Maintenance / Retired</li>
+                        <li><i class="bi bi-check2 text-success me-1"></i>Category-wise Breakdown</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_assignments %}
+        <!-- Assignment Reports Card -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3">
+                            <i class="bi bi-arrow-left-right fs-4"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-0">Assignment Reports</h5>
+                            <small class="text-muted">Allocation &amp; Returns</small>
+                        </div>
+                    </div>
+                    <p class="text-muted small mb-3">
+                        Track assignment history, active vs returned records, employee-wise &amp; asset-wise logs.
+                    </p>
+                    <ul class="list-unstyled small text-muted mb-4">
+                        <li><i class="bi bi-check2 text-warning-emphasis me-1"></i>Active &amp; Returned History</li>
+                        <li><i class="bi bi-check2 text-warning-emphasis me-1"></i>Employee &amp; Asset Filters</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+    </div>
+
 </div>
 {% endblock %}
