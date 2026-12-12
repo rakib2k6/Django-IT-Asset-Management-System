@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}{{ action_word }} Supplier | ITAMS{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h5 class="fw-bold mb-0">
+                    <i class="bi bi-power text-primary me-2"></i>
+                    {{ action_word }} Supplier
+                </h5>
+            </div>
+
+            <div class="card-body p-4">
+                <p class="mb-3">
+                    Are you sure you want to <strong>{{ action_word|lower }}</strong> supplier
+                    <strong>{{ vendor.name }}</strong>?
+                </p>
+
+                <div class="alert alert-info border-0 small mb-4">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Deactivating a supplier preserves all past purchase history and linked asset records.
+                </div>
+
+                <form method="POST" class="d-flex justify-content-end gap-2">
+                    {% csrf_token %}
+                    <a href="{% url 'vendors:vendor_detail' vendor.pk %}" class="btn btn-outline-secondary">
+                        Cancel
+                    </a>
+                    <button type="submit" class="btn btn-primary px-4">
+                        Confirm {{ action_word }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

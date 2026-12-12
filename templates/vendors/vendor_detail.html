@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}{{ vendor.name }} | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Supplier Profile
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-truck me-2"></i>
+                {{ vendor.name }}
+            </h2>
+            <p class="text-muted mb-0">
+                {% if vendor.vendor_code %}Code: <strong>{{ vendor.vendor_code }}</strong> &middot; {% endif %}
+                {% if vendor.is_active %}
+                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-check-circle me-1"></i>Active
+                </span>
+                {% else %}
+                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">
+                    <i class="bi bi-slash-circle me-1"></i>Inactive
+                </span>
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'vendors:vendor_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>
+                All Suppliers
+            </a>
+            {% if perms.vendors.change_vendor %}
+            <a href="{% url 'vendors:vendor_update' vendor.pk %}" class="btn btn-warning">
+                <i class="bi bi-pencil me-1"></i>
+                Edit
+            </a>
+            <a href="{% url 'vendors:vendor_toggle_status' vendor.pk %}" class="btn btn-outline-secondary">
+                <i class="bi {% if vendor.is_active %}bi-pause-circle{% else %}bi-play-circle{% endif %} me-1"></i>
+                {% if vendor.is_active %}Deactivate{% else %}Activate{% endif %}
+            </a>
+            {% endif %}
+            {% if perms.vendors.delete_vendor %}
+            <a href="{% url 'vendors:vendor_delete' vendor.pk %}" class="btn btn-outline-danger">
+                <i class="bi bi-trash me-1"></i>
+                Delete
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- 1. Supplier Information -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-building text-primary me-2"></i>
+                        Supplier Information
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-4 text-muted small">Company Name</dt>
+                        <dd class="col-8 fw-semibold">{{ vendor.name }}</dd>
+
+                        <dt class="col-4 text-muted small">Vendor Code</dt>
+                        <dd class="col-8">{{ vendor.vendor_code|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">City / Location</dt>
+                        <dd class="col-8">{{ vendor.city|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">Office Address</dt>
+                        <dd class="col-8">{{ vendor.address|default:"—"|linebreaksbr }}</dd>
+
+                        <dt class="col-4 text-muted small">Created</dt>
+                        <dd class="col-8 small text-muted">{{ vendor.created_at|date:"Y-m-d H:i" }}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Contact Details -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-person-lines-fill text-primary me-2"></i>
+                        Contact Details
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-4 text-muted small">Contact Person</dt>
+                        <dd class="col-8 fw-semibold">{{ vendor.contact_person|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">Email</dt>
+                        <dd class="col-8">
+                            {% if vendor.email %}
+                            <a href="mailto:{{ vendor.email }}">{{ vendor.email }}</a>
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Phone</dt>
+                        <dd class="col-8">{{ vendor.phone|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">Alternate Phone</dt>
+                        <dd class="col-8">{{ vendor.alternate_phone|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">Website</dt>
+                        <dd class="col-8">
+                            {% if vendor.website %}
+                            <a href="{{ vendor.website }}" target="_blank" rel="noopener noreferrer">{{ vendor.website }}</a>
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Notes -->
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-sticky text-primary me-2"></i>
+                        Notes
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    {% if vendor.notes %}
+                        {{ vendor.notes|linebreaksbr }}
+                    {% else %}
+                        <span class="text-muted">No supplier notes recorded.</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
