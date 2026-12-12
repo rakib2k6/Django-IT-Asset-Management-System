@@ -16,7 +16,20 @@
           href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <!-- ITAMS Shared Enterprise Styles & Design Tokens -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261212">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261212b">
+
+    <!-- Prevent expanded-sidebar flash on navigation when sidebar was collapsed -->
+    <script>
+        (function () {
+            try {
+                if (window.innerWidth >= 992 && localStorage.getItem("itams_sidebar_collapsed") === "true") {
+                    document.documentElement.classList.add("sidebar-collapsed", "sidebar-no-transition");
+                }
+            } catch (e) {
+                /* ignore storage restrictions */
+            }
+        })();
+    </script>
 
     {% block extra_css %}{% endblock %}
 </head>
@@ -369,7 +382,10 @@
                 tooltipInstances = [];
 
                 const isDesktop = window.innerWidth >= 992;
-                const isCollapsed = document.body.classList.contains("sidebar-collapsed");
+                const isCollapsed = (
+                    document.documentElement.classList.contains("sidebar-collapsed") ||
+                    document.body.classList.contains("sidebar-collapsed")
+                );
                 if (isDesktop && isCollapsed && typeof bootstrap !== "undefined") {
                     document.querySelectorAll('#appSidebar [data-bs-toggle="tooltip"]').forEach(function (el) {
                         tooltipInstances.push(new bootstrap.Tooltip(el, { trigger: "hover focus" }));
@@ -378,11 +394,8 @@
             }
 
             function applyCollapsedState(collapsed) {
-                if (collapsed) {
-                    document.body.classList.add("sidebar-collapsed");
-                } else {
-                    document.body.classList.remove("sidebar-collapsed");
-                }
+                document.documentElement.classList.toggle("sidebar-collapsed", collapsed);
+                document.body.classList.toggle("sidebar-collapsed", collapsed);
                 if (collapseBtn) {
                     collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
                 }
@@ -390,16 +403,25 @@
             }
 
             try {
-                if (window.innerWidth >= 992 && localStorage.getItem(storageKey) === "true") {
-                    applyCollapsedState(true);
-                }
+                applyCollapsedState(window.innerWidth >= 992 && localStorage.getItem(storageKey) === "true");
             } catch (e) {
                 /* ignore storage restrictions */
             }
 
+            if (document.documentElement.classList.contains("sidebar-no-transition")) {
+                requestAnimationFrame(function () {
+                    requestAnimationFrame(function () {
+                        document.documentElement.classList.remove("sidebar-no-transition");
+                    });
+                });
+            }
+
             if (collapseBtn) {
                 collapseBtn.addEventListener("click", function () {
-                    const nextState = !document.body.classList.contains("sidebar-collapsed");
+                    const nextState = !(
+                        document.documentElement.classList.contains("sidebar-collapsed") ||
+                        document.body.classList.contains("sidebar-collapsed")
+                    );
                     applyCollapsedState(nextState);
                     try {
                         localStorage.setItem(storageKey, nextState ? "true" : "false");

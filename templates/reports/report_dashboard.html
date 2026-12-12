@@ -1,28 +1,212 @@
 {% extends "base.html" %}
 
-{% block title %}Reports Dashboard | ITAMS{% endblock %}
+{% block title %}Reports Center | ITAMS{% endblock %}
+
+{% block extra_css %}
+<style>
+    .reports-hub {
+        color: var(--itams-text, #1F2937);
+    }
+
+    .reports-hub-header {
+        padding: 8px 0 20px;
+        border-bottom: 1px solid var(--itams-border, #E2E8F0);
+        margin-bottom: 24px;
+    }
+
+    .reports-eyebrow {
+        color: var(--itams-primary, #1E3A8A);
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+    }
+
+    .reports-title {
+        font-size: 1.65rem;
+        font-weight: 700;
+        letter-spacing: -0.4px;
+        color: var(--itams-text, #1F2937);
+        margin: 4px 0;
+    }
+
+    .reports-subtitle {
+        color: var(--itams-muted, #64748B);
+        font-size: 0.9rem;
+        margin: 0;
+    }
+
+    .reports-kpi-card {
+        background: var(--itams-card-bg, #FFFFFF);
+        border: 1px solid var(--itams-border, #E2E8F0);
+        border-radius: 10px;
+        padding: 18px 20px;
+        height: 100%;
+        transition: border-color var(--itams-transition, 180ms ease), box-shadow var(--itams-transition, 180ms ease);
+    }
+
+    .reports-kpi-card:hover {
+        border-color: #CBD5E1;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+
+    .reports-kpi-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 9px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+        flex-shrink: 0;
+    }
+
+    .reports-kpi-icon--blue {
+        background: #EFF6FF;
+        color: #1E3A8A;
+    }
+
+    .reports-kpi-icon--green {
+        background: #DCFCE7;
+        color: #15803D;
+    }
+
+    .reports-kpi-icon--amber {
+        background: #FEF3C7;
+        color: #92400E;
+    }
+
+    .reports-kpi-icon--slate {
+        background: #F1F5F9;
+        color: #334155;
+    }
+
+    .reports-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+
+    .reports-section-title {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--itams-text, #1F2937);
+        margin: 0;
+    }
+
+    .reports-section-note {
+        font-size: 0.8rem;
+        color: var(--itams-muted, #64748B);
+    }
+
+    .report-dir-card {
+        background: var(--itams-card-bg, #FFFFFF);
+        border: 1px solid var(--itams-border, #E2E8F0);
+        border-radius: 12px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        transition: border-color var(--itams-transition, 180ms ease), box-shadow var(--itams-transition, 180ms ease);
+    }
+
+    .report-dir-card:hover {
+        border-color: #94A3B8;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+    }
+
+    .report-dir-body {
+        padding: 20px 22px 16px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .report-dir-desc {
+        color: var(--itams-muted, #64748B);
+        font-size: 0.855rem;
+        line-height: 1.5;
+        margin-bottom: 14px;
+    }
+
+    .report-preset-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: auto;
+    }
+
+    .report-preset-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.76rem;
+        font-weight: 500;
+        color: #334155;
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        text-decoration: none;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .report-preset-chip:hover {
+        background-color: #EFF6FF;
+        border-color: #BFDBFE;
+        color: #1E3A8A;
+    }
+
+    .report-dir-footer {
+        padding: 12px 22px;
+        border-top: 1px solid #F1F5F9;
+        background-color: #FAFCFF;
+        border-bottom-left-radius: 12px;
+        border-bottom-right-radius: 12px;
+    }
+
+    .report-open-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--itams-primary, #1E3A8A);
+        font-size: 0.84rem;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .report-open-link:hover {
+        color: var(--itams-primary-hover, #294A9B);
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container-fluid py-3">
+<div class="container-fluid py-2 reports-hub">
 
     <!-- Page Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div class="reports-hub-header d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="text-primary fw-semibold small text-uppercase">
-                Analytics &amp; Reporting
-            </span>
-            <h2 class="fw-bold text-dark mb-1 mt-1">
-                <i class="bi bi-bar-chart-line me-2"></i>Reports Center
-            </h2>
-            <p class="text-muted mb-0">
-                Access permitted operational summaries, detailed module reports, charts, and data exports.
+            <div class="reports-eyebrow">Analytics &amp; Reporting</div>
+            <h1 class="reports-title">
+                <i class="bi bi-bar-chart-line me-2 text-primary" aria-hidden="true"></i>Reports Center
+            </h1>
+            <p class="reports-subtitle">
+                Review permitted operational summaries, run module filters, and export CSV, Excel, or PDF reports.
             </p>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="{% url 'reports:summary' %}" class="btn btn-primary btn-sm px-3 py-2">
+                <i class="bi bi-pie-chart me-1" aria-hidden="true"></i>Summary &amp; Charts
+            </a>
         </div>
     </div>
 
     {% if not has_any_module_access %}
         <div class="alert alert-warning d-flex align-items-start gap-2 mb-4" role="alert">
-            <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+            <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
             <div>
                 <strong>Limited Report Access</strong>
                 <div class="small">
@@ -33,27 +217,30 @@
         </div>
     {% endif %}
 
-    <!-- Permission-Aware KPI Summary Cards -->
+    <!-- Permission-Aware KPI Overview -->
     {% if has_any_module_access %}
+    <div class="reports-section-head">
+        <h2 class="reports-section-title">Operational Snapshot</h2>
+        <span class="reports-section-note">Live totals scoped to your module permissions</span>
+    </div>
+
     <div class="row g-3 mb-4">
         {% if can_view_employees and employee_stats %}
         <div class="col-12 col-sm-6 col-xl-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div>
-                            <div class="text-muted small fw-semibold">Employees Summary</div>
-                            <h3 class="fw-bold text-dark mt-2 mb-1">{{ employee_stats.total }}</h3>
-                            <div class="small text-muted">
-                                <span class="text-success fw-semibold">{{ employee_stats.active }} Active</span>
-                                &middot;
-                                <span class="text-danger fw-semibold">{{ employee_stats.inactive }} Inactive</span>
-                            </div>
-                        </div>
-                        <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3">
-                            <i class="bi bi-people fs-4"></i>
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">Employees</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ employee_stats.total }}</div>
+                        <div class="small text-muted">
+                            <span class="text-success fw-semibold">{{ employee_stats.active }} Active</span>
+                            &middot;
+                            <span class="text-danger fw-semibold">{{ employee_stats.inactive }} Inactive</span>
                         </div>
                     </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--blue">
+                        <i class="bi bi-people" aria-hidden="true"></i>
+                    </span>
                 </div>
             </div>
         </div>
@@ -61,22 +248,20 @@
 
         {% if can_view_assets and asset_stats %}
         <div class="col-12 col-sm-6 col-xl-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div>
-                            <div class="text-muted small fw-semibold">Assets Summary</div>
-                            <h3 class="fw-bold text-dark mt-2 mb-1">{{ asset_stats.total }}</h3>
-                            <div class="small text-muted">
-                                <span class="text-success fw-semibold">{{ asset_stats.available }} Available</span>
-                                &middot;
-                                <span class="text-primary fw-semibold">{{ asset_stats.assigned }} Assigned</span>
-                            </div>
-                        </div>
-                        <div class="rounded-3 bg-success bg-opacity-10 text-success p-3">
-                            <i class="bi bi-laptop fs-4"></i>
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">IT Assets</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ asset_stats.total }}</div>
+                        <div class="small text-muted">
+                            <span class="text-success fw-semibold">{{ asset_stats.available }} Available</span>
+                            &middot;
+                            <span class="text-primary fw-semibold">{{ asset_stats.assigned }} Assigned</span>
                         </div>
                     </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--green">
+                        <i class="bi bi-laptop" aria-hidden="true"></i>
+                    </span>
                 </div>
             </div>
         </div>
@@ -84,22 +269,20 @@
 
         {% if can_view_assignments and assignment_stats %}
         <div class="col-12 col-sm-6 col-xl-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div>
-                            <div class="text-muted small fw-semibold">Assignments Summary</div>
-                            <h3 class="fw-bold text-dark mt-2 mb-1">{{ assignment_stats.total }}</h3>
-                            <div class="small text-muted">
-                                <span class="text-warning-emphasis fw-semibold">{{ assignment_stats.active }} Active</span>
-                                &middot;
-                                <span class="text-success fw-semibold">{{ assignment_stats.returned }} Returned</span>
-                            </div>
-                        </div>
-                        <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3">
-                            <i class="bi bi-arrow-left-right fs-4"></i>
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">Assignments</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ assignment_stats.total }}</div>
+                        <div class="small text-muted">
+                            <span class="text-warning-emphasis fw-semibold">{{ assignment_stats.active }} Active</span>
+                            &middot;
+                            <span class="text-success fw-semibold">{{ assignment_stats.returned }} Returned</span>
                         </div>
                     </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--amber">
+                        <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                    </span>
                 </div>
             </div>
         </div>
@@ -107,65 +290,71 @@
     </div>
     {% endif %}
 
-    <!-- Report Categories -->
-    <div class="row g-4">
+    <!-- Report Directory -->
+    <div class="reports-section-head">
+        <h2 class="reports-section-title">Report Directory</h2>
+        <span class="reports-section-note">Select a category or quick preset to filter and export</span>
+    </div>
+
+    <div class="row g-3">
 
         <!-- Summary Reports Card -->
-        <div class="col-12 col-md-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4 d-flex flex-column">
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
                     <div class="d-flex align-items-center gap-3 mb-3">
-                        <div class="rounded-3 bg-info bg-opacity-10 text-info p-3">
-                            <i class="bi bi-pie-chart fs-4"></i>
-                        </div>
+                        <span class="reports-kpi-icon reports-kpi-icon--slate">
+                            <i class="bi bi-pie-chart" aria-hidden="true"></i>
+                        </span>
                         <div>
-                            <h5 class="fw-bold mb-0">Summary Reports</h5>
+                            <h3 class="h6 fw-bold mb-0">Summary Reports</h3>
                             <small class="text-muted">Overview &amp; Charts</small>
                         </div>
                     </div>
-                    <p class="text-muted small mb-4">
-                        Analyze cross-module status totals and interactive charts for permitted modules.
+                    <p class="report-dir-desc">
+                        Cross-module status totals and interactive charts dynamically calculated from permitted records.
                     </p>
-                    <div class="mt-auto d-grid">
-                        <a href="{% url 'reports:summary' %}" class="btn btn-info text-white btn-sm">
-                            Open Summary &amp; Charts
-                        </a>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:summary' %}" class="report-preset-chip">Status Charts</a>
                     </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:summary' %}" class="report-open-link">
+                        <span>Open Summary &amp; Charts</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                 </div>
             </div>
         </div>
 
         {% if can_view_employees %}
         <!-- Employee Reports Card -->
-        <div class="col-12 col-md-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4 d-flex flex-column">
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
                     <div class="d-flex align-items-center gap-3 mb-3">
-                        <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3">
-                            <i class="bi bi-people fs-4"></i>
-                        </div>
+                        <span class="reports-kpi-icon reports-kpi-icon--blue">
+                            <i class="bi bi-people" aria-hidden="true"></i>
+                        </span>
                         <div>
-                            <h5 class="fw-bold mb-0">Employee Reports</h5>
+                            <h3 class="h6 fw-bold mb-0">Employee Reports</h3>
                             <small class="text-muted">Directory &amp; Status</small>
                         </div>
                     </div>
-                    <p class="text-muted small mb-3">
-                        Filter all, active, inactive, and department-wise employee records with exports.
+                    <p class="report-dir-desc">
+                        Filter all, active, inactive, and department-wise employee directory records with full export support.
                     </p>
-                    <ul class="list-unstyled small text-muted mb-4">
-                        <li><i class="bi bi-check2 text-primary me-1"></i>All / Active / Inactive</li>
-                        <li><i class="bi bi-check2 text-primary me-1"></i>Department-wise Breakdown</li>
-                    </ul>
-                    <div class="mt-auto d-grid gap-2">
-                        <a href="{% url 'reports:employee_report' %}" class="btn btn-primary btn-sm">
-                            Open Employee Reports
-                        </a>
-                        <div class="d-flex flex-wrap gap-1">
-                            <a href="{% url 'reports:employee_report' %}?report_type=active" class="btn btn-outline-success btn-sm flex-fill">Active</a>
-                            <a href="{% url 'reports:employee_report' %}?report_type=inactive" class="btn btn-outline-danger btn-sm flex-fill">Inactive</a>
-                            <a href="{% url 'reports:employee_report' %}?report_type=department" class="btn btn-outline-primary btn-sm flex-fill">Departments</a>
-                        </div>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:employee_report' %}?report_type=active" class="report-preset-chip">Active</a>
+                        <a href="{% url 'reports:employee_report' %}?report_type=inactive" class="report-preset-chip">Inactive</a>
+                        <a href="{% url 'reports:employee_report' %}?report_type=department" class="report-preset-chip">Departments</a>
                     </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:employee_report' %}" class="report-open-link">
+                        <span>Open Employee Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                 </div>
             </div>
         </div>
@@ -173,35 +362,33 @@
 
         {% if can_view_assets %}
         <!-- Asset Reports Card -->
-        <div class="col-12 col-md-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4 d-flex flex-column">
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
                     <div class="d-flex align-items-center gap-3 mb-3">
-                        <div class="rounded-3 bg-success bg-opacity-10 text-success p-3">
-                            <i class="bi bi-laptop fs-4"></i>
-                        </div>
+                        <span class="reports-kpi-icon reports-kpi-icon--green">
+                            <i class="bi bi-laptop" aria-hidden="true"></i>
+                        </span>
                         <div>
-                            <h5 class="fw-bold mb-0">Asset Reports</h5>
+                            <h3 class="h6 fw-bold mb-0">Asset Reports</h3>
                             <small class="text-muted">Inventory &amp; Categories</small>
                         </div>
                     </div>
-                    <p class="text-muted small mb-3">
-                        Inspect complete inventory, asset status distributions, and category reports.
+                    <p class="report-dir-desc">
+                        Inspect inventory across available, assigned, maintenance, and retired statuses by category or vendor.
                     </p>
-                    <ul class="list-unstyled small text-muted mb-4">
-                        <li><i class="bi bi-check2 text-success me-1"></i>Available / Assigned / Maintenance / Retired</li>
-                        <li><i class="bi bi-check2 text-success me-1"></i>Category-wise Breakdown</li>
-                    </ul>
-                    <div class="mt-auto d-grid gap-2">
-                        <a href="{% url 'reports:asset_report' %}" class="btn btn-success btn-sm">
-                            Open Asset Reports
-                        </a>
-                        <div class="d-flex flex-wrap gap-1">
-                            <a href="{% url 'reports:asset_report' %}?report_type=available" class="btn btn-outline-success btn-sm flex-fill">Available</a>
-                            <a href="{% url 'reports:asset_report' %}?report_type=assigned" class="btn btn-outline-primary btn-sm flex-fill">Assigned</a>
-                            <a href="{% url 'reports:asset_report' %}?report_type=category" class="btn btn-outline-secondary btn-sm flex-fill">Categories</a>
-                        </div>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:asset_report' %}?report_type=available" class="report-preset-chip">Available</a>
+                        <a href="{% url 'reports:asset_report' %}?report_type=assigned" class="report-preset-chip">Assigned</a>
+                        <a href="{% url 'reports:asset_report' %}?report_type=maintenance" class="report-preset-chip">Maintenance</a>
+                        <a href="{% url 'reports:asset_report' %}?report_type=category" class="report-preset-chip">Categories</a>
                     </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:asset_report' %}" class="report-open-link">
+                        <span>Open Asset Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                 </div>
             </div>
         </div>
@@ -209,89 +396,95 @@
 
         {% if can_view_assignments %}
         <!-- Assignment Reports Card -->
-        <div class="col-12 col-md-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4 d-flex flex-column">
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
                     <div class="d-flex align-items-center gap-3 mb-3">
-                        <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3">
-                            <i class="bi bi-arrow-left-right fs-4"></i>
-                        </div>
+                        <span class="reports-kpi-icon reports-kpi-icon--amber">
+                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                        </span>
                         <div>
-                            <h5 class="fw-bold mb-0">Assignment Reports</h5>
+                            <h3 class="h6 fw-bold mb-0">Assignment Reports</h3>
                             <small class="text-muted">Allocation &amp; Returns</small>
                         </div>
                     </div>
-                    <p class="text-muted small mb-3">
-                        Track assignment history, active vs returned records, employee-wise &amp; asset-wise logs.
+                    <p class="report-dir-desc">
+                        Track active and returned asset allocations, date ranges, employee-wise history, and asset logs.
                     </p>
-                    <ul class="list-unstyled small text-muted mb-4">
-                        <li><i class="bi bi-check2 text-warning-emphasis me-1"></i>Active &amp; Returned History</li>
-                        <li><i class="bi bi-check2 text-warning-emphasis me-1"></i>Employee &amp; Asset Filters</li>
-                    </ul>
-                    <div class="mt-auto d-grid gap-2">
-                        <a href="{% url 'reports:assignment_report' %}" class="btn btn-warning btn-sm">
-                            Open Assignment Reports
-                        </a>
-                        <div class="d-flex flex-wrap gap-1">
-                            <a href="{% url 'reports:assignment_report' %}?report_type=active" class="btn btn-outline-warning btn-sm flex-fill">Active</a>
-                            <a href="{% url 'reports:assignment_report' %}?report_type=returned" class="btn btn-outline-success btn-sm flex-fill">Returned</a>
-                            <a href="{% url 'reports:assignment_report' %}?report_type=employee" class="btn btn-outline-primary btn-sm flex-fill">By Employee</a>
-                        </div>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:assignment_report' %}?report_type=active" class="report-preset-chip">Active</a>
+                        <a href="{% url 'reports:assignment_report' %}?report_type=returned" class="report-preset-chip">Returned</a>
+                        <a href="{% url 'reports:assignment_report' %}?report_type=employee" class="report-preset-chip">By Employee</a>
                     </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:assignment_report' %}" class="report-open-link">
+                        <span>Open Assignment Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                 </div>
             </div>
         </div>
         {% endif %}
 
         {% if perms.vendors.view_vendor %}
-        <!-- Vendor Directory Reports Card -->
-        <div class="col-12 col-md-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4 d-flex flex-column">
+        <!-- Vendor Reports Card -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
                     <div class="d-flex align-items-center gap-3 mb-3">
-                        <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3">
-                            <i class="bi bi-truck fs-4"></i>
-                        </div>
+                        <span class="reports-kpi-icon reports-kpi-icon--blue">
+                            <i class="bi bi-truck" aria-hidden="true"></i>
+                        </span>
                         <div>
-                            <h5 class="fw-bold mb-0">Vendor Reports</h5>
+                            <h3 class="h6 fw-bold mb-0">Vendor Reports</h3>
                             <small class="text-muted">Suppliers &amp; Spend</small>
                         </div>
                     </div>
-                    <p class="text-muted small mb-4">
-                        Review active/inactive suppliers, linked asset totals, recorded spend, and export directories.
+                    <p class="report-dir-desc">
+                        Review active and inactive suppliers, linked asset counts, recorded spend totals, and export directories.
                     </p>
-                    <div class="mt-auto d-grid">
-                        <a href="{% url 'reports:vendor_report' %}" class="btn btn-primary btn-sm">
-                            Open Vendor Reports
-                        </a>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:vendor_report' %}?status=active" class="report-preset-chip">Active Suppliers</a>
+                        <a href="{% url 'reports:vendor_report' %}?status=inactive" class="report-preset-chip">Inactive</a>
                     </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:vendor_report' %}" class="report-open-link">
+                        <span>Open Vendor Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                 </div>
             </div>
         </div>
         {% endif %}
 
         {% if perms.vendors.view_purchase %}
-        <!-- Purchase History Reports Card -->
-        <div class="col-12 col-md-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4 d-flex flex-column">
+        <!-- Purchase Reports Card -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
                     <div class="d-flex align-items-center gap-3 mb-3">
-                        <div class="rounded-3 bg-success bg-opacity-10 text-success p-3">
-                            <i class="bi bi-receipt fs-4"></i>
-                        </div>
+                        <span class="reports-kpi-icon reports-kpi-icon--green">
+                            <i class="bi bi-receipt" aria-hidden="true"></i>
+                        </span>
                         <div>
-                            <h5 class="fw-bold mb-0">Purchase Reports</h5>
+                            <h3 class="h6 fw-bold mb-0">Purchase Reports</h3>
                             <small class="text-muted">Invoices &amp; History</small>
                         </div>
                     </div>
-                    <p class="text-muted small mb-4">
-                        Filter supplier purchase invoices by vendor or date range and export CSV, Excel, or PDF.
+                    <p class="report-dir-desc">
+                        Filter supplier purchase invoices by vendor or date range and export filtered records to CSV, Excel, or PDF.
                     </p>
-                    <div class="mt-auto d-grid">
-                        <a href="{% url 'reports:purchase_report' %}" class="btn btn-success btn-sm">
-                            Open Purchase Reports
-                        </a>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:purchase_report' %}" class="report-preset-chip">All Invoices</a>
                     </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:purchase_report' %}" class="report-open-link">
+                        <span>Open Purchase Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
                 </div>
             </div>
         </div>
