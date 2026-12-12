@@ -73,6 +73,32 @@ MODULE_PERMISSION_CONFIG = [
         },
     },
     {
+        "key": "vendors",
+        "label": "Vendors / Suppliers",
+        "description": "View, create, update, and manage IT equipment suppliers.",
+        "icon": "bi-truck",
+        "app_label": "vendors",
+        "actions": {
+            "view": "view_vendor",
+            "add": "add_vendor",
+            "edit": "change_vendor",
+            "delete": "delete_vendor",
+        },
+    },
+    {
+        "key": "purchases",
+        "label": "Supplier Purchases",
+        "description": "View, record, update, and manage supplier purchase invoices.",
+        "icon": "bi-receipt",
+        "app_label": "vendors",
+        "actions": {
+            "view": "view_purchase",
+            "add": "add_purchase",
+            "edit": "change_purchase",
+            "delete": "delete_purchase",
+        },
+    },
+    {
         "key": "reports",
         "label": "Reports",
         "description": "Access Reports dashboard, module summaries, charts, and exports.",
@@ -180,6 +206,10 @@ def get_user_landing_url(user):
         return reverse("assignment_list")
     if user.has_perm("maintenance.view_maintenancerecord"):
         return reverse("maintenance:maintenance_list")
+    if user.has_perm("vendors.view_vendor"):
+        return reverse("vendors:vendor_list")
+    if user.has_perm("vendors.view_purchase"):
+        return reverse("vendors:purchase_list")
     if user.has_perm("reports.view_reports"):
         return reverse("reports:dashboard")
     if user.has_perm("activity_logs.view_auditlog"):

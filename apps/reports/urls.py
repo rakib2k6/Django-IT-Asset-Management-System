@@ -64,4 +64,42 @@ urlpatterns = [
         {"export_format": "pdf"},
         name="assignment_export_pdf",
     ),
+    path("vendors/", views.vendor_report, name="vendor_report"),
+    path(
+        "vendors/export/csv/",
+        views.vendor_report_export,
+        {"export_format": "csv"},
+        name="vendor_export_csv",
+    ),
+    path(
+        "vendors/export/excel/",
+        views.vendor_report_export,
+        {"export_format": "excel"},
+        name="vendor_export_excel",
+    ),
+    path(
+        "vendors/export/pdf/",
+        views.vendor_report_export,
+        {"export_format": "pdf"},
+        name="vendor_export_pdf",
+    ),
+    path("purchases/", views.purchase_report, name="purchase_report"),
+    path(
+        "purchases/export/csv/",
+        views.purchase_report_export,
+        {"export_format": "csv"},
+        name="purchase_export_csv",
+    ),
+    path(
+        "purchases/export/excel/",
+        views.purchase_report_export,
+        {"export_format": "excel"},
+        name="purchase_export_excel",
+    ),
+    path(
+        "purchases/export/pdf/",
+        views.purchase_report_export,
+        {"export_format": "pdf"},
+        name="purchase_export_pdf",
+    ),
 ]

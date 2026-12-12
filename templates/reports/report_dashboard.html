@@ -243,6 +243,60 @@
         </div>
         {% endif %}
 
+        {% if perms.vendors.view_vendor %}
+        <!-- Vendor Directory Reports Card -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3">
+                            <i class="bi bi-truck fs-4"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-0">Vendor Reports</h5>
+                            <small class="text-muted">Suppliers &amp; Spend</small>
+                        </div>
+                    </div>
+                    <p class="text-muted small mb-4">
+                        Review active/inactive suppliers, linked asset totals, recorded spend, and export directories.
+                    </p>
+                    <div class="mt-auto d-grid">
+                        <a href="{% url 'reports:vendor_report' %}" class="btn btn-primary btn-sm">
+                            Open Vendor Reports
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if perms.vendors.view_purchase %}
+        <!-- Purchase History Reports Card -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="rounded-3 bg-success bg-opacity-10 text-success p-3">
+                            <i class="bi bi-receipt fs-4"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-0">Purchase Reports</h5>
+                            <small class="text-muted">Invoices &amp; History</small>
+                        </div>
+                    </div>
+                    <p class="text-muted small mb-4">
+                        Filter supplier purchase invoices by vendor or date range and export CSV, Excel, or PDF.
+                    </p>
+                    <div class="mt-auto d-grid">
+                        <a href="{% url 'reports:purchase_report' %}" class="btn btn-success btn-sm">
+                            Open Purchase Reports
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
     </div>
 
 </div>

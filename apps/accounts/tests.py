@@ -853,6 +853,8 @@ class UserInterfacePhaseTests(TestCase):
             (reverse("assignment_list"), reverse("assignment_list")),
             (reverse("assignment_create"), reverse("assignment_list")),
             (reverse("maintenance:maintenance_list"), reverse("maintenance:maintenance_list")),
+            (reverse("vendors:vendor_list"), reverse("vendors:vendor_list")),
+            (reverse("vendors:purchase_list"), reverse("vendors:vendor_list")),
             (reverse("reports:dashboard"), reverse("reports:dashboard")),
             (reverse("reports:summary"), reverse("reports:dashboard")),
             (reverse("reports:employee_report"), reverse("reports:dashboard")),

@@ -88,7 +88,12 @@ Dashboard থেকে গুরুত্বপূর্ণ তথ্য এব�
 - **Before/After Change History**: Update অপারেশনগুলোতে Allowlist-ভিত্তিক পূর্ববর্তী ও নতুন মান JSON আকারে সংরক্ষিত হয় (পাসওয়ার্ড/টোকেন/সিক্রেট সর্বদা বাদ রাখা হয়)।
 - **Search, Filters & Permissions**: Description, Object, User, Module, Action ও Date Range ফিল্টারসহ Pagination এবং `activity_logs.view_auditlog` ও read-only Django Admin সুরক্ষা।
 
-### 9. Demo Data
+### 9. Vendor / Supplier & Purchase Management Module
+- **Vendors Directory** (`/vendors/`): Supplier কোম্পানি, যোগাযোগের তথ্য (`contact_person`, `email`, `phone`, `website`, `city`, `address`), Active/Inactive স্ট্যাটাস ব্যবস্থাপনা, Search/Filter এবং `ProtectedError` সুরক্ষা (ইতিহাস থাকলে Delete-এর বদলে Deactivate)।
+- **Supplier Purchase History** (`/vendors/purchases/`): প্রতিটি Supplier-এর Invoice/Reference, Purchase Date, Total Amount এবং এক বা একাধিক IT Asset (`Asset.purchase`) লিংকিং ও Supplier-wise Asset তালিকা।
+- **Reports & Audit Integration**: `/reports/vendors/` ও `/reports/purchases/` রিপোর্ট ও CSV/Excel/PDF এক্সপোর্ট এবং Activity Log-এ Vendor/Purchase কার্যক্রম সংরক্ষণ।
+
+### 10. Demo Data
 - একটি Custom Django Management Command দিয়ে Demo Data তৈরি করা।
 - Employee, Asset Category, Asset এবং Assignment-এর Sample Data Insert করা।
 
@@ -158,6 +163,15 @@ django_itams/
 │   │   ├── tests.py
 │   │   ├── urls.py
 │   │   └── views.py
+│   ├── vendors/
+│   │   ├── migrations/
+│   │   ├── admin.py
+│   │   ├── apps.py
+│   │   ├── forms.py
+│   │   ├── models.py
+│   │   ├── tests.py
+│   │   ├── urls.py
+│   │   └── views.py
 │   └── reports/
 │       ├── migrations/
 │       ├── apps.py
@@ -178,18 +192,8 @@ django_itams/
 │   ├── employees/
 │   ├── assets/
 │   ├── assignments/
-│   ├── activity_logs/
-│   │   ├── migrations/
-│   │   ├── admin.py
-│   │   ├── apps.py
-│   │   ├── models.py
-│   │   ├── permissions.py
-│   │   ├── services.py
-│   │   ├── signals.py
-│   │   ├── tests.py
-│   │   ├── urls.py
-│   │   └── views.py
 │   ├── maintenance/
+│   ├── vendors/
 │   └── reports/
 │
 ├── static/
@@ -343,12 +347,16 @@ python manage.py seed_demo_data
 | Assignment Management | `/assignments/` |
 | Maintenance Management | `/maintenance/` |
 | Asset Maintenance History | `/maintenance/asset/<asset_id>/` |
+| Vendors & Suppliers | `/vendors/` |
+| Supplier Purchase History | `/vendors/purchases/` |
 | Activity Logs (Audit Trail) | `/activity-logs/` |
 | Reports Dashboard | `/reports/` |
 | Summary Reports & Charts | `/reports/summary/` |
 | Employee Reports & Exports | `/reports/employees/` (`/export/csv\|excel\|pdf/`) |
 | Asset Reports & Exports | `/reports/assets/` (`/export/csv\|excel\|pdf/`) |
 | Assignment Reports & Exports | `/reports/assignments/` (`/export/csv\|excel\|pdf/`) |
+| Vendor Reports & Exports | `/reports/vendors/` (`/export/csv\|excel\|pdf/`) |
+| Purchase Reports & Exports | `/reports/purchases/` (`/export/csv\|excel\|pdf/`) |
 | Admin Panel (Super Admin Only) | `/admin/` |
 
 ---

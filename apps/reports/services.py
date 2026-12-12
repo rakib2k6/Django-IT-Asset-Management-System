@@ -1,12 +1,14 @@
 from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, DecimalField, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.utils.dateparse import parse_date
 
 from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
 from apps.employees.models import Employee
+from apps.vendors.models import Purchase, Vendor
 
 
 def build_filter_querystring(params, exclude=("page",)):
@@ -411,6 +413,132 @@ def get_assignment_report_data(params):
     }
 
 
+def get_vendor_report_data(params):
+    """Filter and summarize Vendor records with accurate purchase & asset counts."""
+    validation_errors = []
+    search_query = (params.get("q") or "").strip()
+    selected_status = (params.get("status") or "").strip().lower()
+
+    if selected_status and selected_status not in {"active", "inactive"}:
+        validation_errors.append("Invalid supplier status filter ignored.")
+        selected_status = ""
+
+    spend_subquery = (
+        Purchase.objects.filter(vendor_id=OuterRef("pk"))
+        .values("vendor_id")
+        .annotate(total=Sum("total_amount"))
+        .values("total")[:1]
+    )
+
+    queryset = Vendor.objects.annotate(
+        purchase_count=Count("purchases", distinct=True),
+        asset_count=Count("purchases__assets", distinct=True),
+        total_spend=Coalesce(
+            Subquery(spend_subquery, output_field=DecimalField(max_digits=14, decimal_places=2)),
+            0,
+            output_field=DecimalField(max_digits=14, decimal_places=2),
+        ),
+    )
+
+    if search_query:
+        queryset = queryset.filter(
+            Q(name__icontains=search_query)
+            | Q(vendor_code__icontains=search_query)
+            | Q(contact_person__icontains=search_query)
+            | Q(email__icontains=search_query)
+            | Q(phone__icontains=search_query)
+        )
+    if selected_status == "active":
+        queryset = queryset.filter(is_active=True)
+    elif selected_status == "inactive":
+        queryset = queryset.filter(is_active=False)
+
+    queryset = queryset.order_by("name")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(is_active=True)),
+        inactive=Count("id", filter=Q(is_active=False)),
+    )
+
+    filter_summary = []
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.title()}")
+
+    return {
+        "queryset": queryset,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "summary": summary,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
+def get_purchase_report_data(params):
+    """Filter and summarize supplier Purchase history from GET parameters."""
+    validation_errors = []
+    search_query = (params.get("q") or "").strip()
+    selected_vendor, selected_vendor_obj = _parse_model_pk_filter(
+        params.get("vendor"), Vendor, "supplier", validation_errors
+    )
+    date_from_str, date_to_str, date_from, date_to, has_date_err = _parse_date_range(
+        params, "date_from", "date_to", "Purchase Date", validation_errors
+    )
+
+    queryset = (
+        Purchase.objects.select_related("vendor", "recorded_by")
+        .annotate(asset_count=Count("assets"))
+        .all()
+    )
+
+    if has_date_err:
+        queryset = queryset.none()
+    else:
+        if search_query:
+            queryset = queryset.filter(
+                Q(invoice_number__icontains=search_query)
+                | Q(vendor__name__icontains=search_query)
+                | Q(vendor__vendor_code__icontains=search_query)
+                | Q(notes__icontains=search_query)
+            )
+        if selected_vendor_obj:
+            queryset = queryset.filter(vendor=selected_vendor_obj)
+        if date_from:
+            queryset = queryset.filter(purchase_date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(purchase_date__lte=date_to)
+
+    queryset = queryset.order_by("-purchase_date", "-created_at")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        total_amount=Sum("total_amount"),
+    )
+
+    filter_summary = []
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_vendor_obj:
+        filter_summary.append(f"Supplier: {selected_vendor_obj.name}")
+    if date_from_str or date_to_str:
+        filter_summary.append(f"Date: {date_from_str or '...'} to {date_to_str or '...'}")
+
+    return {
+        "queryset": queryset,
+        "vendors": Vendor.objects.order_by("name"),
+        "search_query": search_query,
+        "selected_vendor": selected_vendor,
+        "date_from": date_from_str,
+        "date_to": date_to_str,
+        "summary": summary,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
 def get_asset_report_data(params):
     """Filter and summarize Asset records from GET parameters."""
     valid_report_types = {
@@ -459,7 +587,13 @@ def get_asset_report_data(params):
             else:
                 validation_errors.append("Selected asset category does not exist.")
 
-    queryset = Asset.objects.select_related("category").all()
+    selected_vendor, selected_vendor_obj = _parse_model_pk_filter(
+        params.get("vendor"), Vendor, "supplier", validation_errors
+    )
+
+    queryset = Asset.objects.select_related(
+        "category", "purchase", "purchase__vendor"
+    ).all()
 
     if search_query:
         queryset = queryset.filter(
@@ -468,6 +602,8 @@ def get_asset_report_data(params):
             | Q(brand__icontains=search_query)
             | Q(model_number__icontains=search_query)
             | Q(serial_number__icontains=search_query)
+            | Q(purchase__vendor__name__icontains=search_query)
+            | Q(purchase__invoice_number__icontains=search_query)
         )
 
     if selected_status:
@@ -475,6 +611,9 @@ def get_asset_report_data(params):
 
     if selected_category_obj:
         queryset = queryset.filter(category=selected_category_obj)
+
+    if selected_vendor_obj:
+        queryset = queryset.filter(purchase__vendor=selected_vendor_obj)
 
     queryset = queryset.order_by("asset_tag")
 
@@ -509,6 +648,8 @@ def get_asset_report_data(params):
         filter_summary.append(f"Status: {selected_status.title()}")
     if selected_category_obj:
         filter_summary.append(f"Category: {selected_category_obj.name}")
+    if selected_vendor_obj:
+        filter_summary.append(f"Supplier: {selected_vendor_obj.name}")
 
     return {
         "queryset": queryset,
@@ -516,7 +657,9 @@ def get_asset_report_data(params):
         "search_query": search_query,
         "selected_status": selected_status,
         "selected_category": selected_category,
+        "selected_vendor": selected_vendor,
         "categories": categories,
+        "vendors": Vendor.objects.order_by("name"),
         "status_choices": Asset.STATUS_CHOICES,
         "summary": summary,
         "category_breakdown": category_breakdown,
@@ -717,6 +860,132 @@ def get_assignment_report_data(params):
         "summary": summary,
         "employee_breakdown": employee_breakdown,
         "asset_breakdown": asset_breakdown,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
+def get_vendor_report_data(params):
+    """Filter and summarize Vendor records with accurate purchase & asset counts."""
+    validation_errors = []
+    search_query = (params.get("q") or "").strip()
+    selected_status = (params.get("status") or "").strip().lower()
+
+    if selected_status and selected_status not in {"active", "inactive"}:
+        validation_errors.append("Invalid supplier status filter ignored.")
+        selected_status = ""
+
+    spend_subquery = (
+        Purchase.objects.filter(vendor_id=OuterRef("pk"))
+        .values("vendor_id")
+        .annotate(total=Sum("total_amount"))
+        .values("total")[:1]
+    )
+
+    queryset = Vendor.objects.annotate(
+        purchase_count=Count("purchases", distinct=True),
+        asset_count=Count("purchases__assets", distinct=True),
+        total_spend=Coalesce(
+            Subquery(spend_subquery, output_field=DecimalField(max_digits=14, decimal_places=2)),
+            0,
+            output_field=DecimalField(max_digits=14, decimal_places=2),
+        ),
+    )
+
+    if search_query:
+        queryset = queryset.filter(
+            Q(name__icontains=search_query)
+            | Q(vendor_code__icontains=search_query)
+            | Q(contact_person__icontains=search_query)
+            | Q(email__icontains=search_query)
+            | Q(phone__icontains=search_query)
+        )
+    if selected_status == "active":
+        queryset = queryset.filter(is_active=True)
+    elif selected_status == "inactive":
+        queryset = queryset.filter(is_active=False)
+
+    queryset = queryset.order_by("name")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(is_active=True)),
+        inactive=Count("id", filter=Q(is_active=False)),
+    )
+
+    filter_summary = []
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.title()}")
+
+    return {
+        "queryset": queryset,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "summary": summary,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
+def get_purchase_report_data(params):
+    """Filter and summarize supplier Purchase history from GET parameters."""
+    validation_errors = []
+    search_query = (params.get("q") or "").strip()
+    selected_vendor, selected_vendor_obj = _parse_model_pk_filter(
+        params.get("vendor"), Vendor, "supplier", validation_errors
+    )
+    date_from_str, date_to_str, date_from, date_to, has_date_err = _parse_date_range(
+        params, "date_from", "date_to", "Purchase Date", validation_errors
+    )
+
+    queryset = (
+        Purchase.objects.select_related("vendor", "recorded_by")
+        .annotate(asset_count=Count("assets"))
+        .all()
+    )
+
+    if has_date_err:
+        queryset = queryset.none()
+    else:
+        if search_query:
+            queryset = queryset.filter(
+                Q(invoice_number__icontains=search_query)
+                | Q(vendor__name__icontains=search_query)
+                | Q(vendor__vendor_code__icontains=search_query)
+                | Q(notes__icontains=search_query)
+            )
+        if selected_vendor_obj:
+            queryset = queryset.filter(vendor=selected_vendor_obj)
+        if date_from:
+            queryset = queryset.filter(purchase_date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(purchase_date__lte=date_to)
+
+    queryset = queryset.order_by("-purchase_date", "-created_at")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        total_amount=Sum("total_amount"),
+    )
+
+    filter_summary = []
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_vendor_obj:
+        filter_summary.append(f"Supplier: {selected_vendor_obj.name}")
+    if date_from_str or date_to_str:
+        filter_summary.append(f"Date: {date_from_str or '...'} to {date_to_str or '...'}")
+
+    return {
+        "queryset": queryset,
+        "vendors": Vendor.objects.order_by("name"),
+        "search_query": search_query,
+        "selected_vendor": selected_vendor,
+        "date_from": date_from_str,
+        "date_to": date_to_str,
+        "summary": summary,
         "validation_errors": validation_errors,
         "filter_summary": filter_summary,
     }

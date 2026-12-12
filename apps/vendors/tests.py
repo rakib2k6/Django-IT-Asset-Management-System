@@ -315,3 +315,93 @@ class VendorPurchaseAndAssetIntegrationTests(TestCase):
         pv_resp = self.client.get(reverse("vendors:vendor_detail", args=[self.vendor.pk]))
         self.assertFalse(pv_resp.context["can_view_assets"])
         self.assertNotContains(pv_resp, "LAP-V1")
+
+
+class VendorReportsAndExportsPhase7And8Tests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="vrep_admin",
+            email="vrep_admin@example.com",
+            first_name="VRep",
+            last_name="Admin",
+            password="pass",
+        )
+        self.rep_only = User.objects.create_user(
+            username="vrep_only",
+            email="vrep_only@example.com",
+            first_name="VRep",
+            last_name="Only",
+            password="pass",
+        )
+        self.rep_vendor_user = User.objects.create_user(
+            username="vrep_vendor",
+            email="vrep_vendor@example.com",
+            first_name="VRep",
+            last_name="Vendor",
+            password="pass",
+        )
+        view_reports = Permission.objects.get(
+            content_type__app_label="reports", codename="view_reports"
+        )
+        view_vendor = Permission.objects.get(
+            content_type__app_label="vendors", codename="view_vendor"
+        )
+        view_purchase = Permission.objects.get(
+            content_type__app_label="vendors", codename="view_purchase"
+        )
+        self.rep_only.user_permissions.add(view_reports)
+        self.rep_vendor_user.user_permissions.add(view_reports, view_vendor, view_purchase)
+
+        self.vendor = Vendor.objects.create(name="Smart Tech", vendor_code="V-SM")
+        self.cat = AssetCategory.objects.create(name="Printer")
+        self.purchase = Purchase.objects.create(
+            vendor=self.vendor,
+            invoice_number="INV-R-01",
+            purchase_date=date(2026, 12, 5),
+            total_amount=Decimal("2500.00"),
+            recorded_by=self.superuser,
+        )
+        # Attach 2 assets to verify Subquery spend calculation does NOT double-count 2500.00 -> 5000.00
+        Asset.objects.create(asset_tag="PRT-01", name="HP Laser 1", category=self.cat, purchase=self.purchase)
+        Asset.objects.create(asset_tag="PRT-02", name="HP Laser 2", category=self.cat, purchase=self.purchase)
+
+    def test_vendor_and_purchase_report_permissions_accuracy_and_exports(self):
+        self.client.force_login(self.rep_only)
+        self.assertEqual(self.client.get(reverse("reports:vendor_report")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("reports:vendor_export_csv")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("reports:purchase_report")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("reports:purchase_export_pdf")).status_code, 403)
+
+        self.client.force_login(self.rep_vendor_user)
+        v_resp = self.client.get(reverse("reports:vendor_report"))
+        self.assertEqual(v_resp.status_code, 200)
+        v_row = v_resp.context["vendors"][0]
+        self.assertEqual(v_row.purchase_count, 1)
+        self.assertEqual(v_row.asset_count, 2)
+        self.assertEqual(v_row.total_spend, Decimal("2500.00"))
+
+        p_resp = self.client.get(
+            reverse("reports:purchase_report"),
+            {"vendor": str(self.vendor.pk), "date_from": "2026-12-01", "date_to": "2026-12-10"},
+        )
+        self.assertEqual(p_resp.status_code, 200)
+        self.assertEqual(p_resp.context["summary"]["total"], 1)
+        self.assertEqual(p_resp.context["summary"]["total_amount"], Decimal("2500.00"))
+
+        for url_name, ctype in (
+            ("reports:vendor_export_csv", "text/csv; charset=utf-8"),
+            (
+                "reports:vendor_export_excel",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            ("reports:vendor_export_pdf", "application/pdf"),
+            ("reports:purchase_export_csv", "text/csv; charset=utf-8"),
+            (
+                "reports:purchase_export_excel",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            ("reports:purchase_export_pdf", "application/pdf"),
+        ):
+            exp_resp = self.client.get(reverse(url_name))
+            self.assertEqual(exp_resp.status_code, 200)
+            self.assertEqual(exp_resp["Content-Type"], ctype)

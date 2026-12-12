@@ -140,6 +140,34 @@
                 </li>
                 {% endif %}
 
+                {% if perms.vendors.view_vendor %}
+                <li>
+                    <a href="{% url 'vendors:vendor_list' %}"
+                       class="sidebar-link {% if app_name == 'vendors' %}active{% endif %}"
+                       title="Vendors / Suppliers"
+                       data-bs-toggle="tooltip"
+                       data-bs-placement="right"
+                       data-bs-title="Vendors / Suppliers"
+                       {% if app_name == 'vendors' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-truck" aria-hidden="true"></i>
+                        <span class="sidebar-link-text">Vendors / Suppliers</span>
+                    </a>
+                </li>
+                {% elif perms.vendors.view_purchase %}
+                <li>
+                    <a href="{% url 'vendors:purchase_list' %}"
+                       class="sidebar-link {% if app_name == 'vendors' %}active{% endif %}"
+                       title="Purchases"
+                       data-bs-toggle="tooltip"
+                       data-bs-placement="right"
+                       data-bs-title="Purchases"
+                       {% if app_name == 'vendors' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-receipt" aria-hidden="true"></i>
+                        <span class="sidebar-link-text">Purchases</span>
+                    </a>
+                </li>
+                {% endif %}
+
                 {% if perms.reports.view_reports %}
                 <li>
                     <a href="{% url 'reports:dashboard' %}"

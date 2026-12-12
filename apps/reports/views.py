@@ -12,6 +12,8 @@ from .services import (
     get_assignment_report_data,
     get_employee_report_data,
     get_permitted_summary_data,
+    get_purchase_report_data,
+    get_vendor_report_data,
     paginate_queryset,
 )
 
@@ -238,4 +240,142 @@ def assignment_report_export(request, export_format):
         filter_summary=report_data["filter_summary"],
         sheet_name="Assignment Report",
         pdf_col_widths=[11, 16, 11, 16, 11, 11, 9, 20],
+    )
+
+
+@login_required
+@permission_required(["reports.view_reports", "vendors.view_vendor"], raise_exception=True)
+def vendor_report(request):
+    report_data = get_vendor_report_data(request.GET)
+    page_obj = paginate_queryset(request, report_data["queryset"], per_page=15)
+    filter_querystring = build_filter_querystring(request.GET)
+
+    context = {
+        **report_data,
+        "page_obj": page_obj,
+        "vendors": page_obj.object_list,
+        "filter_querystring": filter_querystring,
+    }
+    return render(request, "reports/vendor_report.html", context)
+
+
+@login_required
+@permission_required(["reports.view_reports", "vendors.view_vendor"], raise_exception=True)
+def vendor_report_export(request, export_format):
+    _validate_export_format(export_format)
+    report_data = get_vendor_report_data(request.GET)
+    headers = [
+        "Supplier Name",
+        "Vendor Code",
+        "Contact Person",
+        "Email",
+        "Phone",
+        "City",
+        "Status",
+        "Purchases",
+        "Assets",
+        "Recorded Spend",
+    ]
+    rows = [
+        [
+            v.name,
+            v.vendor_code or "",
+            v.contact_person or "",
+            v.email or "",
+            v.phone or "",
+            v.city or "",
+            "Active" if v.is_active else "Inactive",
+            v.purchase_count,
+            v.asset_count,
+            v.total_spend,
+        ]
+        for v in report_data["queryset"]
+    ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Vendor Directory Report ({export_format.upper()})",
+        description=f"Exported Vendor Directory Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
+    return build_export_response(
+        export_format=export_format,
+        title="ITAMS Vendor Directory Report",
+        filename_prefix="itams_vendor_report",
+        headers=headers,
+        rows=rows,
+        filter_summary=report_data["filter_summary"],
+        sheet_name="Vendor Report",
+        pdf_col_widths=[18, 11, 14, 18, 12, 11, 9, 9, 8, 12],
+    )
+
+
+@login_required
+@permission_required(["reports.view_reports", "vendors.view_purchase"], raise_exception=True)
+def purchase_report(request):
+    report_data = get_purchase_report_data(request.GET)
+    page_obj = paginate_queryset(request, report_data["queryset"], per_page=15)
+    filter_querystring = build_filter_querystring(request.GET)
+
+    context = {
+        **report_data,
+        "page_obj": page_obj,
+        "purchases": page_obj.object_list,
+        "filter_querystring": filter_querystring,
+    }
+    return render(request, "reports/purchase_report.html", context)
+
+
+@login_required
+@permission_required(["reports.view_reports", "vendors.view_purchase"], raise_exception=True)
+def purchase_report_export(request, export_format):
+    _validate_export_format(export_format)
+    report_data = get_purchase_report_data(request.GET)
+    headers = [
+        "Invoice Number",
+        "Supplier",
+        "Purchase Date",
+        "Total Amount",
+        "Linked Assets",
+        "Recorded By",
+        "Notes",
+    ]
+    rows = [
+        [
+            p.invoice_number,
+            p.vendor.name,
+            p.purchase_date,
+            p.total_amount,
+            p.asset_count,
+            p.recorded_by.username if p.recorded_by else "",
+            p.notes or "",
+        ]
+        for p in report_data["queryset"]
+    ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Supplier Purchase Report ({export_format.upper()})",
+        description=f"Exported Supplier Purchase Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
+    return build_export_response(
+        export_format=export_format,
+        title="ITAMS Supplier Purchase Report",
+        filename_prefix="itams_purchase_report",
+        headers=headers,
+        rows=rows,
+        filter_summary=report_data["filter_summary"],
+        sheet_name="Purchase Report",
+        pdf_col_widths=[16, 20, 12, 13, 11, 14, 22],
     )
