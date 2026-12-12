@@ -1,8 +1,9 @@
 
 from django import forms
-from .models import AssetCategory
 
-from .models import Asset
+from apps.vendors.models import Purchase
+
+from .models import Asset, AssetCategory
 
 
 class AssetCategoryForm(forms.ModelForm):
@@ -36,6 +37,7 @@ class AssetForm(forms.ModelForm):
             "asset_tag",
             "name",
             "category",
+            "purchase",
             "brand",
             "model_number",
             "serial_number",
@@ -57,6 +59,10 @@ class AssetForm(forms.ModelForm):
 
             "category": forms.Select(attrs={
                 "class": "form-control",
+            }),
+
+            "purchase": forms.Select(attrs={
+                "class": "form-select",
             }),
 
             "brand": forms.TextInput(attrs={
@@ -91,6 +97,14 @@ class AssetForm(forms.ModelForm):
                 "rows": 3,
             }),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["purchase"].required = False
+        self.fields["purchase"].empty_label = "— No Purchase / Legacy Asset —"
+        self.fields["purchase"].queryset = Purchase.objects.select_related("vendor").order_by(
+            "-purchase_date", "invoice_number"
+        )
 
     def clean_serial_number(self):
         # Convert blank input to NULL so multiple assets without a serial number do not collide on MySQL UNIQUE.

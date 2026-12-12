@@ -11,6 +11,7 @@ from apps.activity_logs.services import (
     compute_field_changes,
     log_activity,
 )
+from apps.vendors.models import Vendor
 
 from .forms import AssetForm
 from .models import Asset, AssetCategory
@@ -19,6 +20,7 @@ ASSET_AUDIT_FIELDS = (
     "asset_tag",
     "name",
     "category",
+    "purchase",
     "brand",
     "model_number",
     "serial_number",
@@ -31,7 +33,7 @@ ASSET_AUDIT_FIELDS = (
 @login_required
 @permission_required("assets.view_asset", raise_exception=True)
 def asset_list(request):
-    assets = Asset.objects.select_related("category").all()
+    assets = Asset.objects.select_related("category", "purchase", "purchase__vendor").all()
 
     # Search
     search_query = request.GET.get("q", "").strip()
@@ -42,7 +44,9 @@ def asset_list(request):
             Q(name__icontains=search_query) |
             Q(brand__icontains=search_query) |
             Q(model_number__icontains=search_query) |
-            Q(serial_number__icontains=search_query)
+            Q(serial_number__icontains=search_query) |
+            Q(purchase__vendor__name__icontains=search_query) |
+            Q(purchase__invoice_number__icontains=search_query)
         )
 
     # Status Filter
@@ -66,15 +70,27 @@ def asset_list(request):
             messages.warning(request, "Invalid category filter ignored.")
             selected_category = ""
 
+    # Supplier / Vendor Filter
+    selected_vendor = request.GET.get("vendor", "").strip()
+    if selected_vendor:
+        if selected_vendor.isdigit():
+            assets = assets.filter(purchase__vendor_id=int(selected_vendor))
+        else:
+            messages.warning(request, "Invalid supplier filter ignored.")
+            selected_vendor = ""
+
     categories = AssetCategory.objects.all()
+    vendors = Vendor.objects.order_by("name")
 
     context = {
         "assets": assets,
         "total_assets": assets.count(),
         "categories": categories,
+        "vendors": vendors,
         "search_query": search_query,
         "selected_status": selected_status,
         "selected_category": selected_category,
+        "selected_vendor": selected_vendor,
         "status_choices": Asset.STATUS_CHOICES,
     }
 

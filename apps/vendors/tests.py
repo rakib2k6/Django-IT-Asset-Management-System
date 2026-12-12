@@ -1,11 +1,15 @@
+from datetime import date
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
 
 from apps.activity_logs.models import AuditLog
+from apps.assets.models import Asset, AssetCategory
 
-from .models import Vendor
+from .models import Purchase, Vendor
 
 User = get_user_model()
 
@@ -159,3 +163,155 @@ class VendorPhase2CRUDTests(TestCase):
         del_resp = self.client.post(reverse("vendors:vendor_delete", args=[vendor.pk]))
         self.assertRedirects(del_resp, reverse("vendors:vendor_list"))
         self.assertFalse(Vendor.objects.filter(pk=vendor.pk).exists())
+
+
+class VendorPurchaseAndAssetIntegrationTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="pur_admin",
+            email="pur_admin@example.com",
+            first_name="Pur",
+            last_name="Admin",
+            password="pass",
+        )
+        self.purchase_viewer = User.objects.create_user(
+            username="pur_viewer",
+            email="pur_viewer@example.com",
+            first_name="Pur",
+            last_name="Viewer",
+            password="pass",
+        )
+        self.purchase_viewer.user_permissions.add(
+            Permission.objects.get(content_type__app_label="vendors", codename="view_vendor"),
+            Permission.objects.get(content_type__app_label="vendors", codename="view_purchase"),
+        )
+        self.vendor = Vendor.objects.create(name="Star Tech", vendor_code="V-ST")
+        self.other_vendor = Vendor.objects.create(name="Ryans", vendor_code="V-RY")
+        self.inactive_vendor = Vendor.objects.create(name="Old Supply", is_active=False)
+        self.cat_laptop = AssetCategory.objects.create(name="Laptop")
+        self.cat_monitor = AssetCategory.objects.create(name="Monitor")
+        self.asset1 = Asset.objects.create(
+            asset_tag="LAP-V1",
+            name="ThinkPad",
+            category=self.cat_laptop,
+            purchase_price=Decimal("1000.00"),
+            status="available",
+        )
+        self.asset2 = Asset.objects.create(
+            asset_tag="MON-V2",
+            name="Dell Monitor",
+            category=self.cat_monitor,
+            purchase_price=Decimal("300.00"),
+            status="assigned",
+        )
+        self.legacy_asset = Asset.objects.create(
+            asset_tag="LEG-01",
+            name="Legacy Switch",
+            category=self.cat_monitor,
+            status="available",
+        )
+
+    def test_purchase_create_links_multiple_assets_and_protects_history(self):
+        self.client.force_login(self.superuser)
+
+        # Inactive vendor rejected
+        bad_resp = self.client.post(
+            reverse("vendors:purchase_create"),
+            {
+                "vendor": self.inactive_vendor.pk,
+                "invoice_number": "INV-BAD",
+                "purchase_date": "2026-12-10",
+                "total_amount": "500.00",
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertFalse(Purchase.objects.exists())
+
+        # Create purchase linking asset1 & asset2
+        resp = self.client.post(
+            reverse("vendors:purchase_create"),
+            {
+                "vendor": self.vendor.pk,
+                "invoice_number": "INV-2026-100",
+                "purchase_date": "2026-12-10",
+                "total_amount": "1300.00",
+                "notes": "Bulk order",
+                "assets": [self.asset1.pk, self.asset2.pk],
+            },
+        )
+        purchase = Purchase.objects.get(invoice_number="INV-2026-100")
+        self.assertRedirects(resp, reverse("vendors:purchase_detail", args=[purchase.pk]))
+        self.assertEqual(purchase.recorded_by, self.superuser)
+        self.asset1.refresh_from_db()
+        self.asset2.refresh_from_db()
+        self.assertEqual(self.asset1.purchase, purchase)
+        self.assertEqual(self.asset1.vendor, self.vendor)
+        self.assertEqual(self.asset2.purchase, purchase)
+
+        # Duplicate invoice per same vendor rejected; same invoice allowed for different vendor
+        dup_resp = self.client.post(
+            reverse("vendors:purchase_create"),
+            {
+                "vendor": self.vendor.pk,
+                "invoice_number": "inv-2026-100",
+                "purchase_date": "2026-12-11",
+            },
+        )
+        self.assertEqual(dup_resp.status_code, 200)
+
+        other_resp = self.client.post(
+            reverse("vendors:purchase_create"),
+            {
+                "vendor": self.other_vendor.pk,
+                "invoice_number": "INV-2026-100",
+                "purchase_date": "2026-12-11",
+            },
+        )
+        self.assertEqual(other_resp.status_code, 302)
+
+        # ProtectedError prevents deleting vendor with purchases or purchase with assets
+        del_v = self.client.post(reverse("vendors:vendor_delete", args=[self.vendor.pk]), follow=True)
+        self.assertTrue(Vendor.objects.filter(pk=self.vendor.pk).exists())
+        self.assertContains(del_v, "Cannot delete supplier")
+
+        del_p = self.client.post(reverse("vendors:purchase_delete", args=[purchase.pk]), follow=True)
+        self.assertTrue(Purchase.objects.filter(pk=purchase.pk).exists())
+        self.assertContains(del_p, "Cannot delete purchase")
+
+    def test_supplier_wise_assets_filters_and_asset_list_vendor_filter(self):
+        purchase = Purchase.objects.create(
+            vendor=self.vendor,
+            invoice_number="INV-77",
+            purchase_date=date(2026, 12, 1),
+            total_amount=Decimal("1300.00"),
+            recorded_by=self.superuser,
+        )
+        self.asset1.purchase = purchase
+        self.asset1.save()
+        self.asset2.purchase = purchase
+        self.asset2.save()
+
+        self.client.force_login(self.superuser)
+
+        # Vendor detail shows purchase history and supplier-wise assets filtered cleanly
+        detail_resp = self.client.get(
+            reverse("vendors:vendor_detail", args=[self.vendor.pk]),
+            {"asset_status": "available"},
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, "INV-77")
+        self.assertEqual(len(detail_resp.context["supplier_assets"]), 1)
+        self.assertEqual(detail_resp.context["supplier_assets"][0].asset_tag, "LAP-V1")
+
+        # Asset list vendor filter preserves legacy assets separately
+        asset_list_resp = self.client.get(
+            reverse("asset_list"), {"vendor": str(self.vendor.pk)}
+        )
+        self.assertEqual(asset_list_resp.context["total_assets"], 2)
+        self.assertNotContains(asset_list_resp, "LEG-01")
+
+        # Purchase viewer without assets.view_asset cannot see asset data inside vendor/purchase detail
+        self.client.force_login(self.purchase_viewer)
+        pv_resp = self.client.get(reverse("vendors:vendor_detail", args=[self.vendor.pk]))
+        self.assertFalse(pv_resp.context["can_view_assets"])
+        self.assertNotContains(pv_resp, "LAP-V1")

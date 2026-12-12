@@ -66,6 +66,14 @@ class Asset(models.Model):
         null=True
     )
 
+    purchase = models.ForeignKey(
+        "vendors.Purchase",
+        on_delete=models.PROTECT,
+        related_name="assets",
+        blank=True,
+        null=True,
+    )
+
 
     status = models.CharField(
         max_length=20,
@@ -84,6 +92,10 @@ class Asset(models.Model):
 
     class Meta:
         ordering = ["asset_tag"]
+
+    @property
+    def vendor(self):
+        return self.purchase.vendor if self.purchase_id else None
 
     def __str__(self):
         return f"{self.asset_tag} - {self.name}"

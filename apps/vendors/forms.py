@@ -1,6 +1,9 @@
 from django import forms
+from django.db.models import Q
 
-from .models import Vendor
+from apps.assets.models import Asset
+
+from .models import Purchase, Vendor
 
 
 def _parse_bool_status(value):
@@ -102,3 +105,108 @@ class VendorForm(forms.ModelForm):
         if qs.exists():
             raise forms.ValidationError("A supplier with this vendor code already exists.")
         return code
+
+
+class PurchaseForm(forms.ModelForm):
+    """Bootstrap 5 ModelForm for creating/editing supplier purchases and linking assets."""
+
+    assets = forms.ModelMultipleChoiceField(
+        queryset=Asset.objects.none(),
+        required=False,
+        label="Linked Assets (Optional)",
+        help_text="Select unpurchased assets to associate with this purchase invoice.",
+        widget=forms.SelectMultiple(attrs={
+            "class": "form-select",
+            "size": "6",
+        }),
+    )
+
+    class Meta:
+        model = Purchase
+        fields = [
+            "vendor",
+            "invoice_number",
+            "purchase_date",
+            "total_amount",
+            "notes",
+        ]
+        widgets = {
+            "vendor": forms.Select(attrs={"class": "form-select"}),
+            "invoice_number": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "e.g. INV-2026-001",
+            }),
+            "purchase_date": forms.DateInput(attrs={
+                "class": "form-control",
+                "type": "date",
+            }),
+            "total_amount": forms.NumberInput(attrs={
+                "class": "form-control",
+                "step": "0.01",
+                "min": "0",
+                "placeholder": "0.00 (optional)",
+            }),
+            "notes": forms.Textarea(attrs={
+                "class": "form-control",
+                "rows": 3,
+                "placeholder": "Purchase notes or warranty details (optional)",
+            }),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["vendor"].queryset = Vendor.objects.filter(
+                Q(is_active=True) | Q(pk=self.instance.vendor_id)
+            ).order_by("name")
+            self.fields["assets"].queryset = Asset.objects.filter(
+                Q(purchase__isnull=True) | Q(purchase=self.instance)
+            ).select_related("category").order_by("asset_tag")
+            if not self.is_bound:
+                self.initial["assets"] = list(
+                    self.instance.assets.values_list("pk", flat=True)
+                )
+        else:
+            self.fields["vendor"].queryset = Vendor.objects.filter(
+                is_active=True
+            ).order_by("name")
+            self.fields["assets"].queryset = Asset.objects.filter(
+                purchase__isnull=True
+            ).select_related("category").order_by("asset_tag")
+
+    def clean_vendor(self):
+        vendor = self.cleaned_data.get("vendor")
+        if vendor and not vendor.is_active:
+            if not (self.instance and self.instance.pk and vendor.pk == self.instance.vendor_id):
+                raise forms.ValidationError("Cannot record a purchase for an inactive supplier.")
+        return vendor
+
+    def clean_invoice_number(self):
+        invoice = (self.cleaned_data.get("invoice_number") or "").strip()
+        if not invoice:
+            raise forms.ValidationError("Invoice / reference number is required.")
+        return invoice
+
+    def clean_total_amount(self):
+        amount = self.cleaned_data.get("total_amount")
+        if amount is not None and amount < 0:
+            raise forms.ValidationError("Total amount cannot be negative.")
+        return amount
+
+    def clean(self):
+        cleaned_data = super().clean()
+        vendor = cleaned_data.get("vendor")
+        invoice_number = cleaned_data.get("invoice_number")
+        if vendor and invoice_number:
+            qs = Purchase.objects.filter(
+                vendor=vendor,
+                invoice_number__iexact=invoice_number,
+            )
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                self.add_error(
+                    "invoice_number",
+                    f"Invoice '{invoice_number}' already exists for supplier '{vendor.name}'.",
+                )
+        return cleaned_data

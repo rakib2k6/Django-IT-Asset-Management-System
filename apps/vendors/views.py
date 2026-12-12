@@ -4,8 +4,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, ProtectedError, Q
+from django.db.models import Count, ProtectedError, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.dateparse import parse_date
 
 from apps.activity_logs.models import AuditLog
 from apps.activity_logs.services import (
@@ -13,9 +14,10 @@ from apps.activity_logs.services import (
     compute_field_changes,
     log_activity,
 )
+from apps.assets.models import Asset, AssetCategory
 
-from .forms import VendorForm
-from .models import Vendor
+from .forms import PurchaseForm, VendorForm
+from .models import Purchase, Vendor
 
 VENDOR_AUDIT_FIELDS = (
     "name",
@@ -29,6 +31,14 @@ VENDOR_AUDIT_FIELDS = (
     "address",
     "notes",
     "is_active",
+)
+
+PURCHASE_AUDIT_FIELDS = (
+    "vendor",
+    "invoice_number",
+    "purchase_date",
+    "total_amount",
+    "notes",
 )
 
 
@@ -45,7 +55,10 @@ def _build_querystring(params, exclude=("page",)):
 @login_required
 @permission_required("vendors.view_vendor", raise_exception=True)
 def vendor_list(request):
-    vendors = Vendor.objects.all()
+    vendors = Vendor.objects.annotate(
+        asset_count=Count("purchases__assets", distinct=True),
+        purchase_count=Count("purchases", distinct=True),
+    )
 
     search_query = (request.GET.get("q") or "").strip()
     if search_query:
@@ -132,13 +145,76 @@ def vendor_create(request):
 @permission_required("vendors.view_vendor", raise_exception=True)
 def vendor_detail(request, pk):
     vendor = get_object_or_404(Vendor, pk=pk)
-    return render(
-        request,
-        "vendors/vendor_detail.html",
-        {
-            "vendor": vendor,
-        },
-    )
+
+    can_view_purchases = request.user.has_perm("vendors.view_purchase")
+    can_view_assets = request.user.has_perm("assets.view_asset")
+
+    purchases = []
+    total_spend = None
+    if can_view_purchases:
+        purchases = list(
+            vendor.purchases.select_related("recorded_by")
+            .annotate(asset_count=Count("assets"))
+            .order_by("-purchase_date", "-created_at")
+        )
+        total_spend = vendor.purchases.aggregate(total=Sum("total_amount"))["total"]
+
+    asset_page_obj = None
+    asset_search = (request.GET.get("asset_q") or "").strip()
+    asset_status = (request.GET.get("asset_status") or "").strip().lower()
+    asset_category = (request.GET.get("asset_category") or "").strip()
+    asset_count_total = 0
+
+    if can_view_assets:
+        assets_qs = Asset.objects.filter(purchase__vendor=vendor).select_related(
+            "category", "purchase"
+        )
+        asset_count_total = assets_qs.count()
+
+        valid_statuses = {c[0] for c in Asset.STATUS_CHOICES}
+        if asset_status and asset_status not in valid_statuses:
+            messages.warning(request, "Invalid asset status filter ignored.")
+            asset_status = ""
+
+        if asset_category and not asset_category.isdigit():
+            messages.warning(request, "Invalid asset category filter ignored.")
+            asset_category = ""
+
+        if asset_search:
+            assets_qs = assets_qs.filter(
+                Q(asset_tag__icontains=asset_search)
+                | Q(name__icontains=asset_search)
+                | Q(brand__icontains=asset_search)
+                | Q(model_number__icontains=asset_search)
+                | Q(serial_number__icontains=asset_search)
+                | Q(purchase__invoice_number__icontains=asset_search)
+            )
+        if asset_status:
+            assets_qs = assets_qs.filter(status=asset_status)
+        if asset_category:
+            assets_qs = assets_qs.filter(category_id=int(asset_category))
+
+        assets_qs = assets_qs.order_by("asset_tag")
+        asset_paginator = Paginator(assets_qs, 10)
+        asset_page_obj = asset_paginator.get_page(request.GET.get("page"))
+
+    context = {
+        "vendor": vendor,
+        "can_view_purchases": can_view_purchases,
+        "can_view_assets": can_view_assets,
+        "purchases": purchases,
+        "total_spend": total_spend,
+        "asset_page_obj": asset_page_obj,
+        "supplier_assets": asset_page_obj.object_list if asset_page_obj else [],
+        "asset_count_total": asset_count_total,
+        "asset_search": asset_search,
+        "asset_status": asset_status,
+        "asset_category": asset_category,
+        "asset_status_choices": Asset.STATUS_CHOICES,
+        "asset_categories": AssetCategory.objects.order_by("name") if can_view_assets else [],
+        "asset_filter_querystring": _build_querystring(request.GET),
+    }
+    return render(request, "vendors/vendor_detail.html", context)
 
 
 @login_required
@@ -262,5 +338,326 @@ def vendor_delete(request, pk):
         "vendors/vendor_confirm_delete.html",
         {
             "vendor": vendor,
+        },
+    )
+
+
+@login_required
+@permission_required("vendors.view_purchase", raise_exception=True)
+def purchase_list(request):
+    purchases = (
+        Purchase.objects.select_related("vendor", "recorded_by")
+        .annotate(asset_count=Count("assets"))
+        .all()
+    )
+    validation_errors = []
+
+    search_query = (request.GET.get("q") or "").strip()
+    selected_vendor = (request.GET.get("vendor") or "").strip()
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+
+    if selected_vendor and not selected_vendor.isdigit():
+        validation_errors.append("Invalid supplier filter ignored.")
+        selected_vendor = ""
+
+    date_from = parse_date(raw_from) if raw_from else None
+    date_to = parse_date(raw_to) if raw_to else None
+    has_date_error = False
+
+    if raw_from and date_from is None:
+        validation_errors.append(f"Invalid From Date '{raw_from}'. Use YYYY-MM-DD format.")
+        has_date_error = True
+    if raw_to and date_to is None:
+        validation_errors.append(f"Invalid To Date '{raw_to}'. Use YYYY-MM-DD format.")
+        has_date_error = True
+    if date_from and date_to and date_from > date_to:
+        validation_errors.append("From Date cannot be later than To Date.")
+        has_date_error = True
+
+    if has_date_error:
+        purchases = purchases.none()
+    else:
+        if search_query:
+            purchases = purchases.filter(
+                Q(invoice_number__icontains=search_query)
+                | Q(vendor__name__icontains=search_query)
+                | Q(vendor__vendor_code__icontains=search_query)
+                | Q(notes__icontains=search_query)
+            )
+        if selected_vendor:
+            purchases = purchases.filter(vendor_id=int(selected_vendor))
+        if date_from:
+            purchases = purchases.filter(purchase_date__gte=date_from)
+        if date_to:
+            purchases = purchases.filter(purchase_date__lte=date_to)
+
+    purchases = purchases.order_by("-purchase_date", "-created_at")
+
+    summary = purchases.aggregate(
+        total=Count("id"),
+        total_amount=Sum("total_amount"),
+    )
+
+    paginator = Paginator(purchases, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    context = {
+        "purchases": page_obj.object_list,
+        "page_obj": page_obj,
+        "summary": summary,
+        "vendors": Vendor.objects.order_by("name"),
+        "search_query": search_query,
+        "selected_vendor": selected_vendor,
+        "date_from": raw_from,
+        "date_to": raw_to,
+        "validation_errors": validation_errors,
+        "filter_querystring": _build_querystring(request.GET),
+    }
+    return render(request, "vendors/purchase_list.html", context)
+
+
+@login_required
+@permission_required("vendors.add_purchase", raise_exception=True)
+def purchase_create(request):
+    initial = {}
+    vendor_param = request.GET.get("vendor")
+    if vendor_param and vendor_param.isdigit():
+        initial["vendor"] = int(vendor_param)
+
+    if request.method == "POST":
+        form = PurchaseForm(request.POST)
+        if form.is_valid():
+            selected_asset_ids = [a.pk for a in form.cleaned_data.get("assets", [])]
+            with transaction.atomic():
+                if selected_asset_ids:
+                    locked_assets = Asset.objects.select_for_update().filter(
+                        pk__in=selected_asset_ids
+                    )
+                    conflict = locked_assets.exclude(purchase__isnull=True).first()
+                    if conflict:
+                        form.add_error(
+                            "assets",
+                            f"Asset '{conflict.asset_tag}' is already linked to another purchase.",
+                        )
+                        return render(
+                            request,
+                            "vendors/purchase_form.html",
+                            {
+                                "form": form,
+                                "title": "Record Supplier Purchase",
+                                "submit_label": "Save Purchase",
+                                "is_create": True,
+                            },
+                        )
+
+                purchase = form.save(commit=False)
+                purchase.recorded_by = request.user
+                purchase.save()
+
+                if selected_asset_ids:
+                    Asset.objects.filter(pk__in=selected_asset_ids).update(purchase=purchase)
+
+                changes = {
+                    field: {"old": None, "new": value}
+                    for field, value in capture_model_snapshot(
+                        purchase, PURCHASE_AUDIT_FIELDS
+                    ).items()
+                    if value not in (None, "")
+                }
+                if selected_asset_ids:
+                    changes["linked_assets"] = {"old": 0, "new": len(selected_asset_ids)}
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_CREATE,
+                    module="Purchase",
+                    instance=purchase,
+                    description=f"Recorded purchase '{purchase.invoice_number}' from '{purchase.vendor.name}'.",
+                    changes=changes,
+                    request=request,
+                )
+
+            messages.success(
+                request,
+                f"Purchase '{purchase.invoice_number}' recorded successfully.",
+            )
+            return redirect("vendors:purchase_detail", pk=purchase.pk)
+    else:
+        form = PurchaseForm(initial=initial)
+
+    return render(
+        request,
+        "vendors/purchase_form.html",
+        {
+            "form": form,
+            "title": "Record Supplier Purchase",
+            "submit_label": "Save Purchase",
+            "is_create": True,
+        },
+    )
+
+
+@login_required
+@permission_required("vendors.view_purchase", raise_exception=True)
+def purchase_detail(request, pk):
+    purchase = get_object_or_404(
+        Purchase.objects.select_related("vendor", "recorded_by"),
+        pk=pk,
+    )
+    can_view_assets = request.user.has_perm("assets.view_asset")
+    linked_assets = (
+        purchase.assets.select_related("category").order_by("asset_tag")
+        if can_view_assets
+        else []
+    )
+    return render(
+        request,
+        "vendors/purchase_detail.html",
+        {
+            "purchase": purchase,
+            "can_view_assets": can_view_assets,
+            "linked_assets": linked_assets,
+        },
+    )
+
+
+@login_required
+@permission_required("vendors.change_purchase", raise_exception=True)
+def purchase_update(request, pk):
+    purchase = get_object_or_404(
+        Purchase.objects.select_related("vendor", "recorded_by"),
+        pk=pk,
+    )
+
+    if request.method == "POST":
+        before_snapshot = capture_model_snapshot(purchase, PURCHASE_AUDIT_FIELDS)
+        old_asset_ids = set(purchase.assets.values_list("pk", flat=True))
+        form = PurchaseForm(request.POST, instance=purchase)
+        if form.is_valid():
+            selected_asset_ids = {a.pk for a in form.cleaned_data.get("assets", [])}
+            with transaction.atomic():
+                Asset.objects.select_for_update().filter(
+                    Q(purchase=purchase) | Q(pk__in=selected_asset_ids)
+                )
+                conflict = (
+                    Asset.objects.filter(pk__in=selected_asset_ids)
+                    .exclude(purchase=purchase)
+                    .exclude(purchase__isnull=True)
+                    .first()
+                )
+                if conflict:
+                    form.add_error(
+                        "assets",
+                        f"Asset '{conflict.asset_tag}' is already linked to another purchase.",
+                    )
+                    return render(
+                        request,
+                        "vendors/purchase_form.html",
+                        {
+                            "form": form,
+                            "purchase": purchase,
+                            "title": f"Edit Purchase: {purchase.invoice_number}",
+                            "submit_label": "Save Changes",
+                            "is_create": False,
+                        },
+                    )
+
+                updated = form.save()
+                Asset.objects.filter(purchase=updated).exclude(
+                    pk__in=selected_asset_ids
+                ).update(purchase=None)
+                if selected_asset_ids:
+                    Asset.objects.filter(pk__in=selected_asset_ids).update(
+                        purchase=updated
+                    )
+
+                diff = compute_field_changes(
+                    before_snapshot, updated, PURCHASE_AUDIT_FIELDS
+                )
+                if old_asset_ids != selected_asset_ids:
+                    diff["linked_assets_count"] = {
+                        "old": len(old_asset_ids),
+                        "new": len(selected_asset_ids),
+                    }
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_UPDATE,
+                    module="Purchase",
+                    instance=updated,
+                    description=f"Updated purchase '{updated.invoice_number}' ({updated.vendor.name}).",
+                    changes=diff,
+                    request=request,
+                )
+
+            messages.success(
+                request,
+                f"Purchase '{updated.invoice_number}' updated successfully.",
+            )
+            return redirect("vendors:purchase_detail", pk=updated.pk)
+    else:
+        form = PurchaseForm(instance=purchase)
+
+    return render(
+        request,
+        "vendors/purchase_form.html",
+        {
+            "form": form,
+            "purchase": purchase,
+            "title": f"Edit Purchase: {purchase.invoice_number}",
+            "submit_label": "Save Changes",
+            "is_create": False,
+        },
+    )
+
+
+@login_required
+@permission_required("vendors.delete_purchase", raise_exception=True)
+def purchase_delete(request, pk):
+    purchase = get_object_or_404(
+        Purchase.objects.select_related("vendor"),
+        pk=pk,
+    )
+
+    if request.method == "POST":
+        inv = purchase.invoice_number
+        pur_repr = str(purchase)
+        pur_pk = purchase.pk
+        deleted_snapshot = {
+            field: {"old": value, "new": None}
+            for field, value in capture_model_snapshot(
+                purchase, PURCHASE_AUDIT_FIELDS
+            ).items()
+            if value not in (None, "")
+        }
+        try:
+            with transaction.atomic():
+                purchase.delete()
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_DELETE,
+                    module="Purchase",
+                    instance=purchase,
+                    object_id=pur_pk,
+                    object_repr=pur_repr,
+                    description=f"Deleted purchase '{pur_repr}'.",
+                    changes=deleted_snapshot,
+                    request=request,
+                )
+        except ProtectedError:
+            messages.error(
+                request,
+                f"Cannot delete purchase '{inv}' because assets are still linked to it. Unlink assets first or preserve historical record.",
+            )
+            return redirect("vendors:purchase_detail", pk=purchase.pk)
+
+        messages.success(request, f"Purchase '{inv}' deleted successfully.")
+        return redirect("vendors:purchase_list")
+
+    return render(
+        request,
+        "vendors/purchase_confirm_delete.html",
+        {
+            "purchase": purchase,
+            "linked_count": purchase.assets.count(),
         },
     )
