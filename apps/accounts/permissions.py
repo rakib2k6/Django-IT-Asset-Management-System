@@ -82,6 +82,16 @@ MODULE_PERMISSION_CONFIG = [
             "view": "view_reports",
         },
     },
+    {
+        "key": "activity_logs",
+        "label": "Activity Logs",
+        "description": "View read-only audit trail and change history across ITAMS.",
+        "icon": "bi-clock-history",
+        "app_label": "activity_logs",
+        "actions": {
+            "view": "view_auditlog",
+        },
+    },
 ]
 
 
@@ -172,4 +182,6 @@ def get_user_landing_url(user):
         return reverse("maintenance:maintenance_list")
     if user.has_perm("reports.view_reports"):
         return reverse("reports:dashboard")
+    if user.has_perm("activity_logs.view_auditlog"):
+        return reverse("activity_logs:list")
     return reverse("accounts:no_access")

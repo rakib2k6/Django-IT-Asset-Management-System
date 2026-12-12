@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Activity Log #{{ log.pk }} | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Audit Entry #{{ log.pk }}
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-clock-history me-2"></i>
+                {{ log.module }} &mdash; {{ log.get_action_display }}
+            </h2>
+            <p class="text-muted mb-0">
+                Target: <strong>{{ log.object_repr|default:"System / No Object" }}</strong>
+            </p>
+        </div>
+
+        <a href="{% url 'activity_logs:list' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>
+            Back to Activity Logs
+        </a>
+    </div>
+
+    <div class="row g-4">
+        <!-- Event Details -->
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-card-text text-primary me-2"></i>
+                        Event Summary
+                    </h5>
+                    {% if log.action == 'CREATE' %}
+                    <span class="badge rounded-pill bg-success bg-opacity-10 text-success">
+                        <i class="bi bi-plus-circle me-1"></i>{{ log.get_action_display }}
+                    </span>
+                    {% elif log.action == 'UPDATE' %}
+                    <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">
+                        <i class="bi bi-pencil me-1"></i>{{ log.get_action_display }}
+                    </span>
+                    {% elif log.action == 'DELETE' %}
+                    <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger">
+                        <i class="bi bi-trash me-1"></i>{{ log.get_action_display }}
+                    </span>
+                    {% elif log.action == 'RETURN' %}
+                    <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning">
+                        <i class="bi bi-box-arrow-in-left me-1"></i>{{ log.get_action_display }}
+                    </span>
+                    {% else %}
+                    <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">
+                        {{ log.get_action_display }}
+                    </span>
+                    {% endif %}
+                </div>
+
+                <div class="card-body p-4">
+                    <div class="mb-4">
+                        <div class="text-muted small mb-1">Description</div>
+                        <div class="p-3 bg-light rounded border">
+                            {{ log.description|default:"No description recorded." }}
+                        </div>
+                    </div>
+
+                    <h6 class="fw-bold text-dark mb-3">
+                        <i class="bi bi-arrow-left-right text-primary me-1"></i>
+                        Field Change History
+                    </h6>
+
+                    {% if change_rows %}
+                    <div class="table-responsive">
+                        <table class="table table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Field</th>
+                                    <th>Previous Value</th>
+                                    <th>New Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in change_rows %}
+                                <tr>
+                                    <td class="fw-semibold">{{ item.field }}</td>
+                                    <td class="text-muted">
+                                        {% if item.old is not None and item.old != "" %}
+                                            {{ item.old }}
+                                        {% else %}
+                                            &mdash;
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-semibold text-dark">
+                                        {% if item.new is not None and item.new != "" %}
+                                            {{ item.new }}
+                                        {% else %}
+                                            &mdash;
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="p-3 bg-light rounded border text-muted small">
+                        No field-level change diff recorded for this event.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Metadata Sidebar Card -->
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-shield-check text-primary me-2"></i>
+                        Audit Metadata
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-5 text-muted small">Activity ID</dt>
+                        <dd class="col-7 fw-semibold">#{{ log.pk }}</dd>
+
+                        <dt class="col-5 text-muted small">Performed By</dt>
+                        <dd class="col-7 fw-semibold">
+                            {% if log.user %}{{ log.user.username }}{% else %}System / Anonymous{% endif %}
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Action</dt>
+                        <dd class="col-7">{{ log.get_action_display }}</dd>
+
+                        <dt class="col-5 text-muted small">Module</dt>
+                        <dd class="col-7">{{ log.module }}</dd>
+
+                        <dt class="col-5 text-muted small">Object Snapshot</dt>
+                        <dd class="col-7">{{ log.object_repr|default:"—" }}</dd>
+
+                        <dt class="col-5 text-muted small">Timestamp</dt>
+                        <dd class="col-7">{{ log.created_at|date:"Y-m-d H:i:s" }}</dd>
+
+                        <dt class="col-5 text-muted small">IP Address</dt>
+                        <dd class="col-7">{{ log.ip_address|default:"—" }}</dd>
+
+                        <dt class="col-5 text-muted small">User-Agent</dt>
+                        <dd class="col-7 small text-break">{{ log.user_agent|default:"—" }}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

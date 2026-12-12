@@ -160,10 +160,11 @@
 
         <div class="sidebar-bottom">
 
-            {% if request.user.is_superuser %}
+            {% if request.user.is_superuser or perms.activity_logs.view_auditlog %}
                 <div class="sidebar-label">ADMINISTRATION</div>
 
                 <ul class="sidebar-menu mb-2">
+                    {% if request.user.is_superuser %}
                     <li>
                         <a href="{% url 'accounts:user_list' %}"
                            class="sidebar-link {% if app_name == 'accounts' and url_name == 'user_list' or app_name == 'accounts' and url_name == 'user_create' or app_name == 'accounts' and url_name == 'user_update' or app_name == 'accounts' and url_name == 'user_deactivate' or app_name == 'accounts' and url_name == 'user_activate' or app_name == 'accounts' and url_name == 'user_password_reset' or app_name == 'accounts' and url_name == 'user_permissions' %}active{% endif %}"
@@ -176,6 +177,24 @@
                             <span class="sidebar-link-text">User Management</span>
                         </a>
                     </li>
+                    {% endif %}
+
+                    {% if perms.activity_logs.view_auditlog %}
+                    <li>
+                        <a href="{% url 'activity_logs:list' %}"
+                           class="sidebar-link {% if app_name == 'activity_logs' %}active{% endif %}"
+                           title="Activity Logs"
+                           data-bs-toggle="tooltip"
+                           data-bs-placement="right"
+                           data-bs-title="Activity Logs"
+                           {% if app_name == 'activity_logs' %}aria-current="page"{% endif %}>
+                            <i class="bi bi-clock-history" aria-hidden="true"></i>
+                            <span class="sidebar-link-text">Activity Logs</span>
+                        </a>
+                    </li>
+                    {% endif %}
+
+                    {% if request.user.is_superuser %}
                     <li>
                         <a href="{% url 'admin:index' %}"
                            class="sidebar-link"
@@ -187,6 +206,7 @@
                             <span class="sidebar-link-text">Django Admin</span>
                         </a>
                     </li>
+                    {% endif %}
                 </ul>
             {% endif %}
 

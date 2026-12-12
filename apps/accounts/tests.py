@@ -858,6 +858,7 @@ class UserInterfacePhaseTests(TestCase):
             (reverse("reports:employee_report"), reverse("reports:dashboard")),
             (reverse("reports:asset_report"), reverse("reports:dashboard")),
             (reverse("reports:assignment_report"), reverse("reports:dashboard")),
+            (reverse("activity_logs:list"), reverse("activity_logs:list")),
             (reverse("accounts:user_list"), reverse("accounts:user_list")),
         ]
         active_pattern = re.compile(

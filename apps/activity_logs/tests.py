@@ -3,11 +3,12 @@ from decimal import Decimal
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
@@ -458,3 +459,109 @@ class AuditLogPhase7AuthUserAndExportTests(TestCase):
         # Logout -> 1 LOGOUT log
         self.client.post(reverse("accounts:logout"))
         self.assertEqual(AuditLog.objects.filter(action=AuditLog.ACTION_LOGOUT).count(), 1)
+
+
+class AuditLogPhase8And9UITests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="ui_super",
+            email="ui_super@example.com",
+            first_name="UI",
+            last_name="Super",
+            password="pass",
+        )
+        self.authorized_user = User.objects.create_user(
+            username="audit_viewer",
+            email="audit_viewer@example.com",
+            first_name="Audit",
+            last_name="Viewer",
+            password="pass",
+        )
+        self.unauthorized_user = User.objects.create_user(
+            username="audit_blocked",
+            email="audit_blocked@example.com",
+            first_name="Audit",
+            last_name="Blocked",
+            password="pass",
+        )
+        self.view_perm = Permission.objects.get(
+            content_type__app_label="activity_logs", codename="view_auditlog"
+        )
+        self.authorized_user.user_permissions.add(self.view_perm)
+
+    def test_permissions_and_read_only_enforcement(self):
+        log = AuditLog.objects.create(
+            user=self.superuser,
+            action=AuditLog.ACTION_UPDATE,
+            module="Asset",
+            object_repr="LAP-999",
+            description="Changed asset status",
+            changes={"status": {"old": "Available", "new": "Maintenance"}},
+        )
+
+        # Unauthenticated redirects to login
+        list_url = reverse("activity_logs:list")
+        self.assertRedirects(
+            self.client.get(list_url),
+            f"{reverse('accounts:login')}?next={list_url}",
+        )
+
+        # Normal user without permission receives 403
+        self.client.force_login(self.unauthorized_user)
+        self.assertEqual(self.client.get(list_url).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("activity_logs:detail", args=[log.pk])).status_code,
+            403,
+        )
+
+        # Normal user granted view_auditlog can view list & detail, sees sidebar link, no edit/delete routes
+        self.client.force_login(self.authorized_user)
+        list_resp = self.client.get(list_url)
+        self.assertEqual(list_resp.status_code, 200)
+        self.assertContains(list_resp, "Activity Logs")
+        self.assertContains(list_resp, "LAP-999")
+
+        detail_resp = self.client.get(reverse("activity_logs:detail", args=[log.pk]))
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, "Available")
+        self.assertContains(detail_resp, "Maintenance")
+
+    def test_search_filters_date_validation_and_pagination(self):
+        self.client.force_login(self.superuser)
+        for idx in range(25):
+            AuditLog.objects.create(
+                user=self.superuser if idx % 2 == 0 else None,
+                action=AuditLog.ACTION_CREATE if idx == 0 else AuditLog.ACTION_UPDATE,
+                module="Employee" if idx == 0 else "Asset",
+                object_repr=f"OBJ-{idx:02d}",
+                description=f"Audit event number {idx:02d}",
+            )
+
+        total_logs = AuditLog.objects.count()
+        page1 = self.client.get(reverse("activity_logs:list"))
+        self.assertEqual(len(page1.context["logs"]), 20)
+        page2 = self.client.get(reverse("activity_logs:list"), {"page": 2})
+        self.assertEqual(len(page2.context["logs"]), total_logs - 20)
+
+        today_str = timezone.localdate().isoformat()
+        filtered = self.client.get(
+            reverse("activity_logs:list"),
+            {
+                "q": "OBJ-00",
+                "module": "Employee",
+                "action": "CREATE",
+                "user": str(self.superuser.pk),
+                "date_from": today_str,
+                "date_to": today_str,
+            },
+        )
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(len(filtered.context["logs"]), 1)
+
+        bad_dates = self.client.get(
+            reverse("activity_logs:list"),
+            {"date_from": "2026-12-20", "date_to": "2026-12-01"},
+        )
+        self.assertEqual(bad_dates.status_code, 200)
+        self.assertEqual(len(bad_dates.context["logs"]), 0)
+        self.assertTrue(bad_dates.context["validation_errors"])

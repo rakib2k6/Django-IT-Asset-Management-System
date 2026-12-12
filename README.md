@@ -83,7 +83,12 @@ Dashboard থেকে গুরুত্বপূর্ণ তথ্য এব�
   - খোলা Maintenance Record থাকা Asset অ্যাসাইন করা যায় না এবং প্রতিটি Asset-এর সম্পূর্ণ Maintenance History (`/maintenance/asset/<asset_id>/`) সংরক্ষিত থাকে।
 - **Role-Based Permissions**: `maintenance.view_maintenancerecord`, `add_maintenancerecord`, `change_maintenancerecord` এবং `delete_maintenancerecord` backend view-তে যাচাই করা হয়।
 
-### 8. Demo Data
+### 8. Activity Log / Audit Trail Module
+- **Read-Only Audit Trail** (`/activity-logs/`): Employee, Asset, AssetCategory, Assignment (`CREATE`, `UPDATE`, `RETURN`, `DELETE`), Maintenance, Login/Logout, User Management/Permission changes এবং Report Exports ট্র্যাকিং।
+- **Before/After Change History**: Update অপারেশনগুলোতে Allowlist-ভিত্তিক পূর্ববর্তী ও নতুন মান JSON আকারে সংরক্ষিত হয় (পাসওয়ার্ড/টোকেন/সিক্রেট সর্বদা বাদ রাখা হয়)।
+- **Search, Filters & Permissions**: Description, Object, User, Module, Action ও Date Range ফিল্টারসহ Pagination এবং `activity_logs.view_auditlog` ও read-only Django Admin সুরক্ষা।
+
+### 9. Demo Data
 - একটি Custom Django Management Command দিয়ে Demo Data তৈরি করা।
 - Employee, Asset Category, Asset এবং Assignment-এর Sample Data Insert করা।
 
@@ -132,6 +137,17 @@ django_itams/
 │   │           └── seed_demo_data.py
 │   ├── assets/
 │   ├── assignments/
+│   ├── activity_logs/
+│   │   ├── migrations/
+│   │   ├── admin.py
+│   │   ├── apps.py
+│   │   ├── models.py
+│   │   ├── permissions.py
+│   │   ├── services.py
+│   │   ├── signals.py
+│   │   ├── tests.py
+│   │   ├── urls.py
+│   │   └── views.py
 │   ├── maintenance/
 │   │   ├── migrations/
 │   │   ├── admin.py
@@ -158,9 +174,21 @@ django_itams/
 │   ├── base.html
 │   ├── dashboard.html
 │   ├── accounts/
+│   ├── activity_logs/
 │   ├── employees/
 │   ├── assets/
 │   ├── assignments/
+│   ├── activity_logs/
+│   │   ├── migrations/
+│   │   ├── admin.py
+│   │   ├── apps.py
+│   │   ├── models.py
+│   │   ├── permissions.py
+│   │   ├── services.py
+│   │   ├── signals.py
+│   │   ├── tests.py
+│   │   ├── urls.py
+│   │   └── views.py
 │   ├── maintenance/
 │   └── reports/
 │
@@ -315,6 +343,7 @@ python manage.py seed_demo_data
 | Assignment Management | `/assignments/` |
 | Maintenance Management | `/maintenance/` |
 | Asset Maintenance History | `/maintenance/asset/<asset_id>/` |
+| Activity Logs (Audit Trail) | `/activity-logs/` |
 | Reports Dashboard | `/reports/` |
 | Summary Reports & Charts | `/reports/summary/` |
 | Employee Reports & Exports | `/reports/employees/` (`/export/csv\|excel\|pdf/`) |
