@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.assignments.apps.AssignmentsConfig",
     "apps.reports.apps.ReportsConfig",
     "apps.maintenance.apps.MaintenanceConfig",
+    "apps.activity_logs.apps.ActivityLogsConfig",
 
     
 ]
@@ -188,6 +189,7 @@ JAZZMIN_SETTINGS = {
         "apps.assignments": "fas fa-exchange-alt",
         "apps.reports": "fas fa-chart-bar",
         "apps.maintenance": "fas fa-tools",
+        "apps.activity_logs": "fas fa-history",
     },
 
     # UI settings
