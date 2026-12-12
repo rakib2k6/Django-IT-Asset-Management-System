@@ -1,10 +1,31 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.shortcuts import render, redirect, get_object_or_404
-from .models import Asset, AssetCategory
+
+from apps.activity_logs.models import AuditLog
+from apps.activity_logs.services import (
+    capture_model_snapshot,
+    compute_field_changes,
+    log_activity,
+)
+
 from .forms import AssetForm
+from .models import Asset, AssetCategory
+
+ASSET_AUDIT_FIELDS = (
+    "asset_tag",
+    "name",
+    "category",
+    "brand",
+    "model_number",
+    "serial_number",
+    "purchase_price",
+    "status",
+    "description",
+)
 
 
 @login_required
@@ -67,7 +88,23 @@ def asset_create(request):
         form = AssetForm(request.POST)
 
         if form.is_valid():
-            asset = form.save()
+            with transaction.atomic():
+                asset = form.save()
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_CREATE,
+                    module="Asset",
+                    instance=asset,
+                    description=f"Created asset {asset.asset_tag} ({asset.name}).",
+                    changes={
+                        field: {"old": None, "new": value}
+                        for field, value in capture_model_snapshot(
+                            asset, ASSET_AUDIT_FIELDS
+                        ).items()
+                        if value not in (None, "")
+                    },
+                    request=request,
+                )
             messages.success(request, f"Asset '{asset.asset_tag}' created successfully.")
             return redirect("asset_list")
     else:
@@ -87,10 +124,24 @@ def asset_update(request, pk):
     asset = get_object_or_404(Asset, pk=pk)
 
     if request.method == "POST":
+        before_snapshot = capture_model_snapshot(asset, ASSET_AUDIT_FIELDS)
         form = AssetForm(request.POST, instance=asset)
 
         if form.is_valid():
-            updated = form.save()
+            with transaction.atomic():
+                updated = form.save()
+                diff = compute_field_changes(
+                    before_snapshot, updated, ASSET_AUDIT_FIELDS
+                )
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_UPDATE,
+                    module="Asset",
+                    instance=updated,
+                    description=f"Updated asset {updated.asset_tag} ({updated.name}).",
+                    changes=diff,
+                    request=request,
+                )
             messages.success(request, f"Asset '{updated.asset_tag}' updated successfully.")
             return redirect("asset_list")
     else:
@@ -112,8 +163,29 @@ def asset_delete(request, pk):
 
     if request.method == "POST":
         asset_tag = asset.asset_tag
+        asset_repr = str(asset)
+        asset_pk = asset.pk
+        deleted_snapshot = {
+            field: {"old": value, "new": None}
+            for field, value in capture_model_snapshot(
+                asset, ASSET_AUDIT_FIELDS
+            ).items()
+            if value not in (None, "")
+        }
         try:
-            asset.delete()
+            with transaction.atomic():
+                asset.delete()
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_DELETE,
+                    module="Asset",
+                    instance=asset,
+                    object_id=asset_pk,
+                    object_repr=asset_repr,
+                    description=f"Deleted asset {asset_repr}.",
+                    changes=deleted_snapshot,
+                    request=request,
+                )
         except ProtectedError:
             messages.error(
                 request,

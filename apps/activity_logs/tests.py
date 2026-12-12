@@ -7,7 +7,10 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.test import RequestFactory, TestCase
+from django.urls import reverse
 
+from apps.assets.models import Asset, AssetCategory
+from apps.assignments.models import Assignment
 from apps.employees.models import Employee
 
 from .admin import AuditLogAdmin
@@ -176,3 +179,109 @@ class AuditLogPhase2ServiceTests(TestCase):
         except RuntimeError:
             pass
         self.assertEqual(AuditLog.objects.count(), before_count)
+
+
+class AuditLogPhase3And4IntegrationTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="emp_asset_admin",
+            email="ea_admin@example.com",
+            first_name="EA",
+            last_name="Admin",
+            password="pass",
+        )
+        self.category = AssetCategory.objects.create(name="Workstations")
+
+    def test_employee_create_update_delete_and_protected_delete_audit(self):
+        self.client.force_login(self.superuser)
+
+        # Create
+        self.client.post(
+            reverse("employee_create"),
+            {
+                "employee_id": "EMP-A01",
+                "first_name": "Rafiq",
+                "last_name": "Islam",
+                "email": "rafiq.a01@example.com",
+                "department": "IT",
+                "status": "active",
+            },
+        )
+        emp = Employee.objects.get(employee_id="EMP-A01")
+        create_log = AuditLog.objects.filter(module="Employee", action=AuditLog.ACTION_CREATE).get()
+        self.assertEqual(create_log.object_id, emp.pk)
+        self.assertEqual(create_log.user, self.superuser)
+        self.assertEqual(create_log.changes["department"]["new"], "IT")
+
+        # Update only changed fields recorded
+        self.client.post(
+            reverse("employee_update", args=[emp.pk]),
+            {
+                "employee_id": "EMP-A01",
+                "first_name": "Rafiq",
+                "last_name": "Islam",
+                "email": "rafiq.a01@example.com",
+                "department": "Operations",
+                "status": "inactive",
+            },
+        )
+        update_log = AuditLog.objects.filter(module="Employee", action=AuditLog.ACTION_UPDATE).get()
+        self.assertEqual(
+            update_log.changes,
+            {
+                "department": {"old": "IT", "new": "Operations"},
+                "status": {"old": "Active", "new": "Inactive"},
+            },
+        )
+
+        # Protected delete must NOT create a DELETE log
+        asset = Asset.objects.create(
+            asset_tag="WS-001", name="Precision", category=self.category, status="assigned"
+        )
+        assign = Assignment.objects.create(
+            employee=emp, asset=asset, assigned_date=date(2026, 12, 12)
+        )
+        self.client.post(reverse("employee_delete", args=[emp.pk]))
+        self.assertFalse(AuditLog.objects.filter(module="Employee", action=AuditLog.ACTION_DELETE).exists())
+
+        # Remove assignment cleanly, then delete employee -> 1 DELETE log
+        assign.delete()
+        self.client.post(reverse("employee_delete", args=[emp.pk]))
+        del_log = AuditLog.objects.filter(module="Employee", action=AuditLog.ACTION_DELETE).get()
+        self.assertIn("EMP-A01", del_log.object_repr)
+
+    def test_asset_create_update_delete_audit_no_duplicates(self):
+        self.client.force_login(self.superuser)
+
+        self.client.post(
+            reverse("asset_create"),
+            {
+                "asset_tag": "LAP-A10",
+                "name": "ThinkPad Z13",
+                "category": self.category.pk,
+                "brand": "Lenovo",
+                "status": "available",
+            },
+        )
+        asset = Asset.objects.get(asset_tag="LAP-A10")
+        self.assertEqual(AuditLog.objects.filter(module="Asset", action=AuditLog.ACTION_CREATE).count(), 1)
+
+        self.client.post(
+            reverse("asset_update", args=[asset.pk]),
+            {
+                "asset_tag": "LAP-A10",
+                "name": "ThinkPad Z13",
+                "category": self.category.pk,
+                "brand": "Lenovo",
+                "status": "maintenance",
+            },
+        )
+        update_log = AuditLog.objects.filter(module="Asset", action=AuditLog.ACTION_UPDATE).get()
+        self.assertEqual(
+            update_log.changes,
+            {"status": {"old": "Available", "new": "Maintenance"}},
+        )
+
+        self.client.post(reverse("asset_delete", args=[asset.pk]))
+        del_log = AuditLog.objects.filter(module="Asset", action=AuditLog.ACTION_DELETE).get()
+        self.assertIn("LAP-A10", del_log.object_repr)

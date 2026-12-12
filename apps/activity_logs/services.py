@@ -113,6 +113,7 @@ def log_activity(
     action,
     module,
     instance=None,
+    object_id=None,
     object_repr=None,
     description="",
     changes=None,
@@ -131,15 +132,15 @@ def log_activity(
     )
 
     content_type = None
-    object_id = None
+    resolved_object_id = object_id
     resolved_repr = (object_repr or "").strip()
 
     if instance is not None:
         if not resolved_repr:
             resolved_repr = str(instance)
-        if getattr(instance, "pk", None) is not None:
-            content_type = ContentType.objects.get_for_model(instance.__class__)
-            object_id = instance.pk
+        content_type = ContentType.objects.get_for_model(instance.__class__)
+        if resolved_object_id is None and getattr(instance, "pk", None) is not None:
+            resolved_object_id = instance.pk
 
     ip_address, user_agent = extract_request_metadata(request)
     safe_changes = sanitize_changes_dict(changes or {})
@@ -149,7 +150,7 @@ def log_activity(
         action=normalized_action,
         module=str(module)[:50],
         content_type=content_type,
-        object_id=object_id,
+        object_id=resolved_object_id,
         object_repr=resolved_repr[:255],
         description=description or "",
         changes=safe_changes,
