@@ -382,3 +382,79 @@ class AuditLogPhase5And6IntegrationTests(TestCase):
 
         self.client.post(reverse("maintenance:maintenance_delete", args=[record.pk]))
         self.assertEqual(AuditLog.objects.filter(module="Maintenance", action=AuditLog.ACTION_DELETE).count(), 1)
+
+
+class AuditLogPhase7AuthUserAndExportTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="sec_admin",
+            email="sec_admin@example.com",
+            first_name="Sec",
+            last_name="Admin",
+            password="SecretLoginPass!",
+        )
+
+    def test_login_logout_user_management_and_export_audit_logs_exclude_secrets(self):
+        # Failed login creates no LOGIN log
+        self.client.post(
+            reverse("accounts:login"),
+            {"username": "sec_admin", "password": "WrongPassword!"},
+        )
+        self.assertEqual(AuditLog.objects.filter(action=AuditLog.ACTION_LOGIN).count(), 0)
+
+        # Valid login -> 1 LOGIN log
+        self.client.post(
+            reverse("accounts:login"),
+            {"username": "sec_admin", "password": "SecretLoginPass!"},
+        )
+        self.assertEqual(AuditLog.objects.filter(action=AuditLog.ACTION_LOGIN).count(), 1)
+
+        # Create normal user -> audit log excludes password
+        self.client.post(
+            reverse("accounts:user_create"),
+            {
+                "username": "audit_norm",
+                "email": "audit_norm@example.com",
+                "first_name": "Audit",
+                "last_name": "Norm",
+                "password1": "TopSecret999",
+                "password2": "TopSecret999",
+                "is_active": "True",
+            },
+        )
+        target = User.objects.get(username="audit_norm")
+        create_log = AuditLog.objects.filter(
+            module="Accounts", action=AuditLog.ACTION_CREATE, object_id=target.pk
+        ).get()
+        self.assertNotIn("TopSecret999", str(create_log.changes))
+        self.assertNotIn("password", str(create_log.changes).lower())
+
+        # Password reset -> audit log stores empty changes & zero secret exposure
+        self.client.post(
+            reverse("accounts:user_password_reset", args=[target.pk]),
+            {"new_password1": "NewSecret123", "new_password2": "NewSecret123"},
+        )
+        reset_log = AuditLog.objects.filter(
+            module="Accounts", action=AuditLog.ACTION_UPDATE, description__icontains="Reset password"
+        ).get()
+        self.assertEqual(reset_log.changes, {})
+        self.assertNotIn("NewSecret123", reset_log.description)
+
+        # Permissions update -> logs readable permission diff
+        self.client.post(
+            reverse("accounts:user_permissions", args=[target.pk]),
+            {"permissions": ["assets.view_asset"]},
+        )
+        perm_log = AuditLog.objects.filter(
+            module="Accounts", action=AuditLog.ACTION_UPDATE, description__icontains="permissions"
+        ).get()
+        self.assertEqual(perm_log.changes["permissions"]["new"], "assets.view_asset")
+
+        # Export CSV -> creates 1 EXPORT log
+        self.client.get(reverse("reports:asset_export_csv"))
+        export_log = AuditLog.objects.filter(module="Report", action=AuditLog.ACTION_EXPORT).get()
+        self.assertIn("CSV", export_log.object_repr)
+
+        # Logout -> 1 LOGOUT log
+        self.client.post(reverse("accounts:logout"))
+        self.assertEqual(AuditLog.objects.filter(action=AuditLog.ACTION_LOGOUT).count(), 1)

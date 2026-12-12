@@ -2,6 +2,9 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.http import Http404
 from django.shortcuts import render
 
+from apps.activity_logs.models import AuditLog
+from apps.activity_logs.services import log_activity
+
 from .exports import build_export_response
 from .services import (
     build_filter_querystring,
@@ -108,6 +111,18 @@ def employee_report_export(request, export_format):
         ]
         for emp in report_data["queryset"]
     ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Employee Report ({export_format.upper()})",
+        description=f"Exported Employee Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
     return build_export_response(
         export_format=export_format,
         title="ITAMS Employee Report",
@@ -150,6 +165,18 @@ def asset_report_export(request, export_format):
         ]
         for asset in report_data["queryset"]
     ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Asset Inventory Report ({export_format.upper()})",
+        description=f"Exported Asset Inventory Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
     return build_export_response(
         export_format=export_format,
         title="ITAMS Asset Inventory Report",
@@ -190,6 +217,18 @@ def assignment_report_export(request, export_format):
         ]
         for item in report_data["queryset"]
     ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Assignment Report ({export_format.upper()})",
+        description=f"Exported Assignment Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
     return build_export_response(
         export_format=export_format,
         title="ITAMS Assignment Report",

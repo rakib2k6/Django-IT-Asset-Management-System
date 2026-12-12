@@ -1,8 +1,16 @@
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
+
+from apps.activity_logs.models import AuditLog
+from apps.activity_logs.services import (
+    capture_model_snapshot,
+    compute_field_changes,
+    log_activity,
+)
 
 from .decorators import superadmin_required
 from .forms import (
@@ -80,12 +88,37 @@ def user_list(request):
     return render(request, "accounts/user_list.html", context)
 
 
+USER_AUDIT_FIELDS = (
+    "username",
+    "email",
+    "first_name",
+    "last_name",
+    "is_active",
+)
+
+
 @superadmin_required
 def user_create(request):
     if request.method == "POST":
         form = NormalUserCreateForm(request.POST)
         if form.is_valid():
-            new_user = form.save()
+            with transaction.atomic():
+                new_user = form.save()
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_CREATE,
+                    module="Accounts",
+                    instance=new_user,
+                    description=f"Created normal user '{new_user.username}'.",
+                    changes={
+                        field: {"old": None, "new": value}
+                        for field, value in capture_model_snapshot(
+                            new_user, USER_AUDIT_FIELDS
+                        ).items()
+                        if value not in (None, "")
+                    },
+                    request=request,
+                )
             messages.success(
                 request,
                 f"User '{new_user.username}' created successfully. Assign module permissions below.",
@@ -108,9 +141,23 @@ def user_update(request, pk):
     target_user = get_object_or_404(User, pk=pk, is_superuser=False)
 
     if request.method == "POST":
+        before_snapshot = capture_model_snapshot(target_user, USER_AUDIT_FIELDS)
         form = NormalUserUpdateForm(request.POST, instance=target_user)
         if form.is_valid():
-            updated_user = form.save()
+            with transaction.atomic():
+                updated_user = form.save()
+                diff = compute_field_changes(
+                    before_snapshot, updated_user, USER_AUDIT_FIELDS
+                )
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_UPDATE,
+                    module="Accounts",
+                    instance=updated_user,
+                    description=f"Updated user profile for '{updated_user.username}'.",
+                    changes=diff,
+                    request=request,
+                )
             messages.success(
                 request,
                 f"User '{updated_user.username}' updated successfully.",
@@ -135,9 +182,20 @@ def _toggle_user_status(request, pk, target_active):
 
     if request.method == "POST":
         if target_user.is_active != target_active:
-            target_user.is_active = target_active
-            target_user.save(update_fields=["is_active"])
-            verb = "activated" if target_active else "deactivated"
+            old_active = target_user.is_active
+            with transaction.atomic():
+                target_user.is_active = target_active
+                target_user.save(update_fields=["is_active"])
+                verb = "activated" if target_active else "deactivated"
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_UPDATE,
+                    module="Accounts",
+                    instance=target_user,
+                    description=f"User '{target_user.username}' was {verb}.",
+                    changes={"is_active": {"old": old_active, "new": target_active}},
+                    request=request,
+                )
             messages.success(
                 request,
                 f"User '{target_user.username}' has been {verb}.",
@@ -171,7 +229,17 @@ def user_password_reset(request, pk):
     if request.method == "POST":
         form = NormalUserSetPasswordForm(target_user, request.POST)
         if form.is_valid():
-            form.save()
+            with transaction.atomic():
+                form.save()
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_UPDATE,
+                    module="Accounts",
+                    instance=target_user,
+                    description=f"Reset password for user '{target_user.username}'.",
+                    changes={},
+                    request=request,
+                )
             messages.success(
                 request,
                 f"Password for '{target_user.username}' has been updated.",
@@ -195,7 +263,28 @@ def user_permissions(request, pk):
         form = UserPermissionsForm(request.POST, user=target_user)
         selected_keys = request.POST.getlist("permissions")
         if form.is_valid():
-            form.save(target_user)
+            before_perms = sorted(get_user_selected_permission_keys(target_user))
+            with transaction.atomic():
+                form.save(target_user)
+                after_perms = sorted(get_user_selected_permission_keys(target_user))
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_UPDATE,
+                    module="Accounts",
+                    instance=target_user,
+                    description=f"Updated module permissions for user '{target_user.username}'.",
+                    changes=(
+                        {
+                            "permissions": {
+                                "old": ", ".join(before_perms) if before_perms else "None",
+                                "new": ", ".join(after_perms) if after_perms else "None",
+                            }
+                        }
+                        if before_perms != after_perms
+                        else {}
+                    ),
+                    request=request,
+                )
             messages.success(
                 request,
                 f"Permissions updated for '{target_user.username}'.",
