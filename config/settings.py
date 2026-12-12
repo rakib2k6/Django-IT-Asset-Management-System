@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.reports.apps.ReportsConfig",
     "apps.maintenance.apps.MaintenanceConfig",
     "apps.activity_logs.apps.ActivityLogsConfig",
+    "apps.vendors.apps.VendorsConfig",
 
     
 ]
@@ -190,6 +191,7 @@ JAZZMIN_SETTINGS = {
         "apps.reports": "fas fa-chart-bar",
         "apps.maintenance": "fas fa-tools",
         "apps.activity_logs": "fas fa-history",
+        "apps.vendors": "fas fa-truck",
     },
 
     # UI settings
