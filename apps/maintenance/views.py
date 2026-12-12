@@ -51,7 +51,7 @@ def maintenance_create(request):
         form = MaintenanceCreateForm(request.POST)
         if form.is_valid():
             try:
-                record = create_maintenance_record_atomic(form, request.user)
+                record = create_maintenance_record_atomic(form, request.user, request=request)
             except ValidationError as exc:
                 for field, errs in exc.message_dict.items():
                     for msg in errs:
@@ -112,7 +112,9 @@ def maintenance_update(request, pk):
         form = MaintenanceUpdateForm(request.POST, instance=record)
         if form.is_valid():
             try:
-                updated = update_maintenance_record_atomic(record.pk, form)
+                updated = update_maintenance_record_atomic(
+                    record.pk, form, user=request.user, request=request
+                )
             except ValidationError as exc:
                 for msg in exc.messages:
                     form.add_error(None, msg)
@@ -159,7 +161,11 @@ def maintenance_transition(request, pk, target_status):
         notes = request.POST.get("resolution_notes")
         try:
             updated = transition_maintenance_status_atomic(
-                record.pk, target_status, resolution_notes=notes
+                record.pk,
+                target_status,
+                resolution_notes=notes,
+                user=request.user,
+                request=request,
             )
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
@@ -194,7 +200,7 @@ def maintenance_delete(request, pk):
 
     if request.method == "POST":
         asset_tag = record.asset.asset_tag
-        delete_maintenance_record_atomic(record.pk)
+        delete_maintenance_record_atomic(record.pk, user=request.user, request=request)
         messages.success(
             request,
             f"Maintenance record for '{asset_tag}' deleted.",

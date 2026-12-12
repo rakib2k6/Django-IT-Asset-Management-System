@@ -7,10 +7,30 @@ from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from apps.activity_logs.models import AuditLog
+from apps.activity_logs.services import (
+    capture_model_snapshot,
+    compute_field_changes,
+    log_activity,
+)
 from apps.assets.models import Asset
 from apps.assignments.models import Assignment
 
 from .models import MaintenanceRecord
+
+MAINTENANCE_AUDIT_FIELDS = (
+    "asset",
+    "issue_title",
+    "maintenance_type",
+    "priority",
+    "status",
+    "reported_date",
+    "start_date",
+    "completion_date",
+    "service_provider",
+    "cost",
+    "resolution_notes",
+)
 
 
 def build_maintenance_querystring(params, exclude=("page",)):
@@ -124,7 +144,7 @@ def paginate_maintenance(request, queryset, per_page=15):
     return paginator.get_page(request.GET.get("page"))
 
 
-def create_maintenance_record_atomic(form, user):
+def create_maintenance_record_atomic(form, user, request=None):
     """Create a MaintenanceRecord atomically while validating and syncing Asset status."""
     with transaction.atomic():
         asset = Asset.objects.select_for_update().get(pk=form.cleaned_data["asset"].pk)
@@ -148,6 +168,7 @@ def create_maintenance_record_atomic(form, user):
         if asset.status != "available":
             raise ValidationError({"asset": "Only available assets can enter maintenance."})
 
+        old_asset_status = asset.get_status_display()
         record = form.save(commit=False)
         record.previous_asset_status = asset.status
         record.created_by = user
@@ -159,6 +180,28 @@ def create_maintenance_record_atomic(form, user):
         if record.status == "in_progress":
             asset.status = "maintenance"
             asset.save(update_fields=["status", "updated_at"])
+
+        changes = {
+            field: {"old": None, "new": value}
+            for field, value in capture_model_snapshot(
+                record, MAINTENANCE_AUDIT_FIELDS
+            ).items()
+            if value not in (None, "")
+        }
+        if old_asset_status != asset.get_status_display():
+            changes["asset_status"] = {
+                "old": old_asset_status,
+                "new": asset.get_status_display(),
+            }
+        log_activity(
+            user=user,
+            action=AuditLog.ACTION_CREATE,
+            module="Maintenance",
+            instance=record,
+            description=f"Created maintenance ticket for {asset.asset_tag}: {record.issue_title}.",
+            changes=changes,
+            request=request,
+        )
 
         return record
 
@@ -215,7 +258,7 @@ def _apply_status_to_asset(asset, current_record, new_status):
             asset.save(update_fields=["status", "updated_at"])
 
 
-def update_maintenance_record_atomic(record_pk, form):
+def update_maintenance_record_atomic(record_pk, form, user=None, request=None):
     """Update an open MaintenanceRecord atomically and synchronize linked Asset status."""
     with transaction.atomic():
         current = MaintenanceRecord.objects.select_for_update().get(pk=record_pk)
@@ -223,6 +266,9 @@ def update_maintenance_record_atomic(record_pk, form):
 
         if current.is_closed:
             raise ValidationError("Completed or cancelled maintenance records cannot be modified.")
+
+        before_snapshot = capture_model_snapshot(current, MAINTENANCE_AUDIT_FIELDS)
+        old_asset_status = asset.get_status_display()
 
         new_status = form.cleaned_data["status"]
         allowed = MaintenanceRecord.ALLOWED_TRANSITIONS.get(current.status, {current.status})
@@ -245,10 +291,30 @@ def update_maintenance_record_atomic(record_pk, form):
         updated.save()
 
         _apply_status_to_asset(asset, current, new_status)
+
+        diff = compute_field_changes(
+            before_snapshot, updated, MAINTENANCE_AUDIT_FIELDS
+        )
+        if old_asset_status != asset.get_status_display():
+            diff["asset_status"] = {
+                "old": old_asset_status,
+                "new": asset.get_status_display(),
+            }
+        log_activity(
+            user=user,
+            action=AuditLog.ACTION_UPDATE,
+            module="Maintenance",
+            instance=updated,
+            description=f"Updated maintenance ticket for {asset.asset_tag} ({updated.get_status_display()}).",
+            changes=diff,
+            request=request,
+        )
         return updated
 
 
-def transition_maintenance_status_atomic(record_pk, target_status, resolution_notes=None):
+def transition_maintenance_status_atomic(
+    record_pk, target_status, resolution_notes=None, user=None, request=None
+):
     """Transition an open MaintenanceRecord to target_status atomically."""
     with transaction.atomic():
         current = MaintenanceRecord.objects.select_for_update().get(pk=record_pk)
@@ -256,6 +322,9 @@ def transition_maintenance_status_atomic(record_pk, target_status, resolution_no
 
         if current.is_closed:
             raise ValidationError("This maintenance record is already closed.")
+
+        before_snapshot = capture_model_snapshot(current, MAINTENANCE_AUDIT_FIELDS)
+        old_asset_status = asset.get_status_display()
 
         allowed = MaintenanceRecord.ALLOWED_TRANSITIONS.get(current.status, set())
         if target_status not in allowed or target_status == current.status:
@@ -282,14 +351,42 @@ def transition_maintenance_status_atomic(record_pk, target_status, resolution_no
         current.save()
 
         _apply_status_to_asset(asset, current, target_status)
+
+        diff = compute_field_changes(
+            before_snapshot, current, MAINTENANCE_AUDIT_FIELDS
+        )
+        if old_asset_status != asset.get_status_display():
+            diff["asset_status"] = {
+                "old": old_asset_status,
+                "new": asset.get_status_display(),
+            }
+        log_activity(
+            user=user,
+            action=AuditLog.ACTION_UPDATE,
+            module="Maintenance",
+            instance=current,
+            description=f"Marked maintenance for {asset.asset_tag} as {current.get_status_display()}.",
+            changes=diff,
+            request=request,
+        )
         return current
 
 
-def delete_maintenance_record_atomic(record_pk):
+def delete_maintenance_record_atomic(record_pk, user=None, request=None):
     """Delete a MaintenanceRecord and restore Asset status if it was actively in progress."""
     with transaction.atomic():
         current = MaintenanceRecord.objects.select_for_update().get(pk=record_pk)
         asset = Asset.objects.select_for_update().get(pk=current.asset_id)
+        rec_pk = current.pk
+        rec_repr = str(current)
+        deleted_snapshot = {
+            field: {"old": value, "new": None}
+            for field, value in capture_model_snapshot(
+                current, MAINTENANCE_AUDIT_FIELDS
+            ).items()
+            if value not in (None, "")
+        }
+        old_asset_status = asset.get_status_display()
         was_in_progress = current.status == "in_progress"
         current.delete()
 
@@ -303,3 +400,20 @@ def delete_maintenance_record_atomic(record_pk):
             if not has_active_assignment and not has_other_open:
                 asset.status = "available"
                 asset.save(update_fields=["status", "updated_at"])
+
+        if old_asset_status != asset.get_status_display():
+            deleted_snapshot["asset_status"] = {
+                "old": old_asset_status,
+                "new": asset.get_status_display(),
+            }
+        log_activity(
+            user=user,
+            action=AuditLog.ACTION_DELETE,
+            module="Maintenance",
+            instance=current,
+            object_id=rec_pk,
+            object_repr=rec_repr,
+            description=f"Deleted maintenance record {rec_repr}.",
+            changes=deleted_snapshot,
+            request=request,
+        )

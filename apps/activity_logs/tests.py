@@ -12,6 +12,7 @@ from django.urls import reverse
 from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
 from apps.employees.models import Employee
+from apps.maintenance.models import MaintenanceRecord
 
 from .admin import AuditLogAdmin
 from .models import AuditLog
@@ -285,3 +286,99 @@ class AuditLogPhase3And4IntegrationTests(TestCase):
         self.client.post(reverse("asset_delete", args=[asset.pk]))
         del_log = AuditLog.objects.filter(module="Asset", action=AuditLog.ACTION_DELETE).get()
         self.assertIn("LAP-A10", del_log.object_repr)
+
+
+class AuditLogPhase5And6IntegrationTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="ops_admin",
+            email="ops_admin@example.com",
+            first_name="Ops",
+            last_name="Admin",
+            password="pass",
+        )
+        self.employee = Employee.objects.create(
+            employee_id="EMP-OPS-1",
+            first_name="Tariq",
+            last_name="Mahmud",
+            email="tariq.ops@example.com",
+            department="IT",
+            status="active",
+        )
+        self.category = AssetCategory.objects.create(name="Laptops")
+        self.asset = Asset.objects.create(
+            asset_tag="LAP-OPS-1",
+            name="Latitude 7440",
+            category=self.category,
+            status="available",
+        )
+
+    def test_assignment_create_update_return_and_delete_audit_logs(self):
+        self.client.force_login(self.superuser)
+
+        self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.employee.pk,
+                "asset": self.asset.pk,
+                "assigned_date": "2026-12-12",
+                "notes": "Issued for work",
+            },
+        )
+        assignment = Assignment.objects.get(asset=self.asset)
+        create_log = AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_CREATE).get()
+        self.assertEqual(create_log.changes["asset_status"], {"old": "Available", "new": "Assigned"})
+
+        self.client.post(
+            reverse("assignment_update", args=[assignment.pk]),
+            {
+                "employee": self.employee.pk,
+                "asset": self.asset.pk,
+                "assigned_date": "2026-12-12",
+                "notes": "Updated desk note",
+            },
+        )
+        update_log = AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_UPDATE).get()
+        self.assertEqual(update_log.changes, {"notes": {"old": "Issued for work", "new": "Updated desk note"}})
+
+        self.client.post(reverse("assignment_return", args=[assignment.pk]))
+        return_log = AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_RETURN).get()
+        self.assertEqual(return_log.changes["asset_status"], {"old": "Assigned", "new": "Available"})
+
+        # Re-posting return on an already-returned assignment must NOT duplicate RETURN log
+        self.client.post(reverse("assignment_return", args=[assignment.pk]))
+        self.assertEqual(AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_RETURN).count(), 1)
+
+        self.client.post(reverse("assignment_delete", args=[assignment.pk]))
+        self.assertEqual(AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_DELETE).count(), 1)
+
+    def test_maintenance_create_update_complete_and_delete_audit_logs(self):
+        self.client.force_login(self.superuser)
+
+        self.client.post(
+            reverse("maintenance:maintenance_create"),
+            {
+                "asset": self.asset.pk,
+                "issue_title": "Battery check",
+                "description": "Low battery capacity",
+                "maintenance_type": "repair",
+                "priority": "high",
+                "status": "in_progress",
+                "reported_date": "2026-12-12",
+                "cost": "45.00",
+            },
+        )
+        record = MaintenanceRecord.objects.get(asset=self.asset)
+        create_log = AuditLog.objects.filter(module="Maintenance", action=AuditLog.ACTION_CREATE).get()
+        self.assertEqual(create_log.changes["asset_status"], {"old": "Available", "new": "Maintenance"})
+
+        self.client.post(
+            reverse("maintenance:maintenance_transition", args=[record.pk, "completed"]),
+            {"resolution_notes": "Replaced battery cell."},
+        )
+        update_log = AuditLog.objects.filter(module="Maintenance", action=AuditLog.ACTION_UPDATE).get()
+        self.assertEqual(update_log.changes["status"], {"old": "In Progress", "new": "Completed"})
+        self.assertEqual(update_log.changes["asset_status"], {"old": "Maintenance", "new": "Available"})
+
+        self.client.post(reverse("maintenance:maintenance_delete", args=[record.pk]))
+        self.assertEqual(AuditLog.objects.filter(module="Maintenance", action=AuditLog.ACTION_DELETE).count(), 1)

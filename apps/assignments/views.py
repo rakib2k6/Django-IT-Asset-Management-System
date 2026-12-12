@@ -7,12 +7,26 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from apps.activity_logs.models import AuditLog
+from apps.activity_logs.services import (
+    capture_model_snapshot,
+    compute_field_changes,
+    log_activity,
+)
 from apps.assets.models import Asset
 from apps.employees.models import Employee
 from apps.maintenance.models import MaintenanceRecord
 
 from .forms import AssignmentForm
 from .models import Assignment
+
+ASSIGNMENT_AUDIT_FIELDS = (
+    "employee",
+    "asset",
+    "assigned_date",
+    "return_date",
+    "notes",
+)
 
 
 @login_required
@@ -126,9 +140,31 @@ def assignment_create(request):
                         assignment.return_date = None
                         assignment.save()
 
+                        old_asset_status = asset.get_status_display()
                         asset.status = "assigned"
                         asset.save(
                             update_fields=["status", "updated_at"]
+                        )
+
+                        changes = {
+                            field: {"old": None, "new": value}
+                            for field, value in capture_model_snapshot(
+                                assignment, ASSIGNMENT_AUDIT_FIELDS
+                            ).items()
+                            if value not in (None, "")
+                        }
+                        changes["asset_status"] = {
+                            "old": old_asset_status,
+                            "new": asset.get_status_display(),
+                        }
+                        log_activity(
+                            user=request.user,
+                            action=AuditLog.ACTION_CREATE,
+                            module="Assignment",
+                            instance=assignment,
+                            description=f"Assigned asset {asset.asset_tag} to {employee.employee_id} ({employee.first_name} {employee.last_name}).",
+                            changes=changes,
+                            request=request,
                         )
 
                         messages.success(
@@ -161,6 +197,7 @@ def assignment_update(request, assignment_id):
     )
 
     if request.method == "POST":
+        before_snapshot = capture_model_snapshot(assignment, ASSIGNMENT_AUDIT_FIELDS)
         form = AssignmentForm(request.POST, instance=assignment)
 
         if form.is_valid():
@@ -217,7 +254,7 @@ def assignment_update(request, assignment_id):
                         )
 
                 if not form.errors:
-                    form.save()
+                    updated = form.save()
 
                     if not is_returned:
                         # Update old asset status if the asset was changed on an active assignment.
@@ -231,6 +268,19 @@ def assignment_update(request, assignment_id):
 
                         new_asset.status = "assigned"
                         new_asset.save(update_fields=["status", "updated_at"])
+
+                    diff = compute_field_changes(
+                        before_snapshot, updated, ASSIGNMENT_AUDIT_FIELDS
+                    )
+                    log_activity(
+                        user=request.user,
+                        action=AuditLog.ACTION_UPDATE,
+                        module="Assignment",
+                        instance=updated,
+                        description=f"Updated assignment for asset {updated.asset.asset_tag} ({updated.employee.employee_id}).",
+                        changes=diff,
+                        request=request,
+                    )
 
                     messages.success(
                         request,
@@ -272,6 +322,7 @@ def assignment_return(request, assignment_id):
             )
 
             if current.return_date is None:
+                before_asset_status = asset.get_status_display()
                 current.return_date = timezone.localdate()
                 current.save(update_fields=["return_date", "updated_at"])
 
@@ -287,6 +338,24 @@ def assignment_return(request, assignment_id):
                 elif asset.status == "assigned":
                     asset.status = "available"
                     asset.save(update_fields=["status", "updated_at"])
+
+                return_changes = {
+                    "return_date": {"old": None, "new": current.return_date},
+                }
+                if before_asset_status != asset.get_status_display():
+                    return_changes["asset_status"] = {
+                        "old": before_asset_status,
+                        "new": asset.get_status_display(),
+                    }
+                log_activity(
+                    user=request.user,
+                    action=AuditLog.ACTION_RETURN,
+                    module="Assignment",
+                    instance=current,
+                    description=f"Returned asset {asset.asset_tag} from {current.employee.employee_id} ({current.employee.first_name} {current.employee.last_name}).",
+                    changes=return_changes,
+                    request=request,
+                )
 
                 messages.success(
                     request,
@@ -320,6 +389,15 @@ def assignment_delete(request, assignment_id):
         with transaction.atomic():
             asset = Asset.objects.select_for_update().get(pk=assignment.asset_id)
             current = Assignment.objects.select_for_update().get(pk=assignment.pk)
+            assign_pk = current.pk
+            assign_repr = str(current)
+            deleted_snapshot = {
+                field: {"old": value, "new": None}
+                for field, value in capture_model_snapshot(
+                    current, ASSIGNMENT_AUDIT_FIELDS
+                ).items()
+                if value not in (None, "")
+            }
             was_active = current.return_date is None
             current.delete()
 
@@ -331,6 +409,18 @@ def assignment_delete(request, assignment_id):
                 if not other_active and asset.status == "assigned":
                     asset.status = "available"
                     asset.save(update_fields=["status", "updated_at"])
+
+            log_activity(
+                user=request.user,
+                action=AuditLog.ACTION_DELETE,
+                module="Assignment",
+                instance=current,
+                object_id=assign_pk,
+                object_repr=assign_repr,
+                description=f"Deleted assignment {assign_repr}.",
+                changes=deleted_snapshot,
+                request=request,
+            )
 
             messages.success(
                 request,
