@@ -490,6 +490,49 @@
         </div>
         {% endif %}
 
+        {% if perms.reports.view_reports and perms.helpdesk.view_supportticket %}
+        <!-- Helpdesk Reports Card -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <span class="reports-kpi-icon reports-kpi-icon--blue">
+                            <i class="bi bi-headset" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 fw-bold mb-0">Helpdesk Reports</h3>
+                            <small class="text-muted">Support Tickets &amp; Performance</small>
+                        </div>
+                    </div>
+
+                    <p class="report-dir-desc">
+                        Monitor support ticket status, priority, categories,
+                        technician performance, and monthly ticket trends.
+                    </p>
+
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:helpdesk_report' %}?status=open"
+                           class="report-preset-chip">Open Tickets</a>
+
+                        <a href="{% url 'reports:helpdesk_report' %}?priority=high"
+                           class="report-preset-chip">High Priority</a>
+
+                        <a href="{% url 'reports:helpdesk_report' %}"
+                           class="report-preset-chip">All Tickets</a>
+                    </div>
+                </div>
+
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:helpdesk_report' %}"
+                       class="report-open-link">
+                        <span>Open Helpdesk Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
     </div>
 
 </div>
