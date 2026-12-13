@@ -1,203 +1,194 @@
-# Django IT Asset Management System (ITAMS)
+# ITAMS — IT Asset Management System
 
-**Django IT Asset Management System (ITAMS)** একটি Web-Based IT Asset Management Application। এই সিস্টেমের মাধ্যমে একটি প্রতিষ্ঠানের Employee, IT Assets এবং Asset Assignment সহজে পরিচালনা ও পর্যবেক্ষণ করা যায়।
+<p align="center">
+  <strong>A Django-Based IT Asset and Operations Management System</strong>
+</p>
 
-এই Project তৈরি করা হয়েছে Python, Django, MySQL এবং Bootstrap 5 ব্যবহার করে।
-
----
-
-## Project Overview
-
-IT Asset Management System-এর মূল উদ্দেশ্য হলো প্রতিষ্ঠানের IT Equipment যেমন Laptop, Desktop, Monitor, Printer এবং Networking Devices-এর তথ্য সংরক্ষণ, পরিচালনা এবং Employee-দের মধ্যে Asset Assignment ট্র্যাক করা।
-
-Dashboard থেকে গুরুত্বপূর্ণ তথ্য এবং Asset-এর বর্তমান অবস্থা সহজে দেখা যায়।
-
-## Features
-
-### 1. Dashboard
-- Total Employees এবং Total Assets দেখানো।
-- Available, Assigned, Maintenance এবং Retired Asset-এর সংখ্যা দেখা।
-- Recent Asset Assignments দেখা।
-- গুরুত্বপূর্ণ Management Page-এ দ্রুত যাওয়ার সুবিধা।
-
-### 2. Employee Management
-- নতুন Employee তৈরি করা।
-- Employee Information Update করা।
-- Employee Information Delete করা।
-- Employee Search এবং Filter করা।
-- Employee ID, Name, Email, Department এবং Status পরিচালনা করা।
-
-### 3. Asset Management
-- নতুন Asset তৈরি করা।
-- Asset Information Update এবং Delete করা।
-- Asset Category পরিচালনা করা।
-- Asset Tag, Name, Brand এবং Model দিয়ে Search করা।
-- Status এবং Category অনুযায়ী Filter করা।
-- Asset Status পরিচালনা:
-  - Available
-  - Assigned
-  - Maintenance
-  - Retired
-
-### 4. Assignment Management
-- Employee-কে Asset Assign করা।
-- Assignment Information দেখা, Update এবং Delete করা।
-- Asset Return Management।
-- Active এবং Returned Assignment দেখা।
-- Employee ও Asset Information দিয়ে Search করা।
-- Assignment Date এবং Status অনুযায়ী Filter করা।
-- একই Asset একাধিক Employee-কে Active অবস্থায় Assign হওয়া প্রতিরোধ করা।
-- Asset Return বা Active Assignment Delete করার পর Available Status-এ ফিরিয়ে আনা।
-
-### 5. Authentication, User Management & Custom Permission System
-- Username এবং Password ভিত্তিক Login ও Secure POST Logout।
-- Login ছাড়া কোনো ITAMS Module বা Dashboard-এ প্রবেশ করা যাবে না।
-- **Super Administrator** (Superuser):
-  - সকল Module এবং Django Admin-এ পূর্ণ প্রবেশাধিকার।
-  - Normal User তৈরি, Profile Edit, Activate/Deactivate এবং Password Reset করা।
-  - প্রতিটি Normal User-এর জন্য আলাদাভাবে Module-wise Permission (View, Add, Edit, Delete) নির্ধারণ ও আপডেট করা।
-- **Normal User**:
-  - সর্বদা `is_superuser = False` এবং `is_staff = False` হিসেবে তৈরি হয়।
-  - শুধুমাত্র অনুমোদিত Module ও Action (View, Add, Edit, Delete, Return) ব্যবহার করতে পারে।
-  - Add, Edit বা Delete Permission দিলে View Permission বাধ্যতামূলকভাবে যুক্ত থাকতে হয়।
-  - User Management এবং Django Admin-এ প্রবেশাধিকার সম্পূর্ণ নিষিদ্ধ (403 Forbidden)।
-  - Inactive User লগইন করতে পারবে না।
-  - Sidebar Navigation এবং Action Button গুলো অনুমোদিত Permission অনুযায়ী প্রদর্শিত হয়।
-
-### 6. Reports & Export System
-- **Reports Dashboard** (`/reports/`): শুধুমাত্র অনুমতিপ্রাপ্ত (Permitted) মডিউলের কার্ড এবং সংক্ষিপ্ত পরিসংখ্যান প্রদর্শন।
-- **Employee Reports**: All, Active, Inactive এবং Department-wise রিপোর্ট, Search/Status/Department ফিল্টার, Pagination এবং Empty State।
-- **Asset Reports**: Complete Inventory, Available, Assigned, Maintenance, Retired এবং Category-wise রিপোর্ট, Search/Filter ও Pagination।
-- **Assignment Reports**: Complete History, Active, Returned, Employee-wise এবং Asset-wise রিপোর্ট, Assigned-date ও Return-date রেঞ্জ ভ্যালিডেশন।
-- **Summary Reports & Charts** (`/reports/summary/`): শুধুমাত্র অনুমোদিত মডিউলগুলোর ডেটা থেকে ডাইনামিক Employee, Asset এবং Assignment Status চার্ট (Chart.js)।
-- **CSV, Excel (XLSX) এবং PDF Export**:
-  - সক্রিয় GET ফিল্টার অনুযায়ী স্ক্রিনে প্রদর্শিত ফলাফলই CSV, `openpyxl` (XLSX) এবং `ReportLab` (Landscape PDF) ফরম্যাটে ডাউনলোড হয়।
-  - CSV/Excel এক্সপোর্টে Formula-Injection সুরক্ষা এবং PDF-এ প্রতিটি পেজে রিপিটিং হেডার ও ফিল্টার সামারি রয়েছে।
-  - প্রতিটি রিপোর্ট ও এক্সপোর্ট URL-এ `reports.view_reports` এবং সংশ্লিষ্ট মডিউলের View Permission যাচাই বাধ্যতামূলক।
-
-### 7. Maintenance Management Module
-- **Maintenance List & Summary** (`/maintenance/`): Total, Reported, In Progress, Completed, Cancelled সংখ্যা ও মোট খরচ প্রদর্শন এবং Search/Status/Type/Priority/Provider/Date Range ফিল্টার ও Pagination।
-- **Atomic Asset Status Integration**:
-  - শুধুমাত্র `Available` এবং Active Assignment বা খোলা Maintenance Ticket বিহীন Asset-এর জন্য Maintenance Record তৈরি করা যায়।
-  - Maintenance `In Progress` হলে স্বয়ংক্রিয়ভাবে Asset `Maintenance` স্ট্যাটাসে যায়, `Completed` বা `Cancelled` হলে আগের স্ট্যাটাসে (`Available`) ফিরে আসে (`Retired` Asset কখনো পরিবর্তন হয় না)।
-  - খোলা Maintenance Record থাকা Asset অ্যাসাইন করা যায় না এবং প্রতিটি Asset-এর সম্পূর্ণ Maintenance History (`/maintenance/asset/<asset_id>/`) সংরক্ষিত থাকে।
-- **Role-Based Permissions**: `maintenance.view_maintenancerecord`, `add_maintenancerecord`, `change_maintenancerecord` এবং `delete_maintenancerecord` backend view-তে যাচাই করা হয়।
-
-### 8. Activity Log / Audit Trail Module
-- **Read-Only Audit Trail** (`/activity-logs/`): Employee, Asset, AssetCategory, Assignment (`CREATE`, `UPDATE`, `RETURN`, `DELETE`), Maintenance, Login/Logout, User Management/Permission changes এবং Report Exports ট্র্যাকিং।
-- **Before/After Change History**: Update অপারেশনগুলোতে Allowlist-ভিত্তিক পূর্ববর্তী ও নতুন মান JSON আকারে সংরক্ষিত হয় (পাসওয়ার্ড/টোকেন/সিক্রেট সর্বদা বাদ রাখা হয়)।
-- **Search, Filters & Permissions**: Description, Object, User, Module, Action ও Date Range ফিল্টারসহ Pagination এবং `activity_logs.view_auditlog` ও read-only Django Admin সুরক্ষা।
-
-### 9. Vendor / Supplier & Purchase Management Module
-- **Vendors Directory** (`/vendors/`): Supplier কোম্পানি, যোগাযোগের তথ্য (`contact_person`, `email`, `phone`, `website`, `city`, `address`), Active/Inactive স্ট্যাটাস ব্যবস্থাপনা, Search/Filter এবং `ProtectedError` সুরক্ষা (ইতিহাস থাকলে Delete-এর বদলে Deactivate)।
-- **Supplier Purchase History** (`/vendors/purchases/`): প্রতিটি Supplier-এর Invoice/Reference, Purchase Date, Total Amount এবং এক বা একাধিক IT Asset (`Asset.purchase`) লিংকিং ও Supplier-wise Asset তালিকা।
-- **Reports & Audit Integration**: `/reports/vendors/` ও `/reports/purchases/` রিপোর্ট ও CSV/Excel/PDF এক্সপোর্ট এবং Activity Log-এ Vendor/Purchase কার্যক্রম সংরক্ষণ।
-
-### 10. Demo Data
-- একটি Custom Django Management Command দিয়ে Demo Data তৈরি করা।
-- Employee, Asset Category, Asset এবং Assignment-এর Sample Data Insert করা।
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.14-blue?logo=python" alt="Python">
+  <img src="https://img.shields.io/badge/Django-5.2.19-green?logo=django" alt="Django">
+  <img src="https://img.shields.io/badge/MySQL-8.0-orange?logo=mysql" alt="MySQL">
+  <img src="https://img.shields.io/badge/Bootstrap-5-purple?logo=bootstrap" alt="Bootstrap">
+  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License">
+</p>
 
 ---
 
-## Technologies Used
+## 1. Project Overview | প্রজেক্ট পরিচিতি
 
-| Technology | Usage |
+**IT Asset Management System (ITAMS)** is a web-based application developed using Django and MySQL. It helps organizations manage their IT assets, employees, assignments, maintenance activities, vendors, purchases, and IT support requests from a centralized platform.
+
+ITAMS-এর মূল উদ্দেশ্য হলো প্রতিষ্ঠানের সকল IT Asset এবং সংশ্লিষ্ট Operations একটি Centralized System থেকে পরিচালনা করা।
+
+এই Application ব্যবহার করে Administrator এবং Authorized Users সহজেই:
+
+- Employee Information পরিচালনা করতে পারবেন।
+- IT Asset Inventory Track করতে পারবেন।
+- Employee-দের কাছে Asset Assign এবং Return পরিচালনা করতে পারবেন।
+- Asset Maintenance History সংরক্ষণ করতে পারবেন।
+- Vendor এবং Purchase Information পরিচালনা করতে পারবেন।
+- IT Helpdesk Support Ticket পরিচালনা করতে পারবেন।
+- Activity Logs পর্যবেক্ষণ করতে পারবেন।
+- Reports তৈরি এবং Export করতে পারবেন।
+
+## 2. Why Use ITAMS? | কেন ITAMS ব্যবহার করবেন?
+
+অনেক প্রতিষ্ঠানে IT Asset Information বিভিন্ন Spreadsheet, Document অথবা Manual Register-এ সংরক্ষণ করা হয়।
+
+এতে কিছু সমস্যা তৈরি হতে পারে:
+
+- কোন Asset কার কাছে রয়েছে তা খুঁজে পাওয়া কঠিন।
+- Asset Return History Track করা কঠিন।
+- Maintenance Record আলাদাভাবে সংরক্ষণ করতে হয়।
+- Purchase এবং Vendor Information ছড়িয়ে থাকে।
+- IT Support Request Track করা কঠিন।
+- Management Report তৈরি করতে সময় লাগে।
+
+ITAMS এসব Information একটি Centralized Application-এ সংগঠিতভাবে পরিচালনা করতে সাহায্য করে।
+
+## 3. Key Features | প্রধান Features
+
+### Authentication and User Management
+- Custom Django User Model.
+- User Login and Logout.
+- Super Administrator Access.
+- Normal User Management.
+- Module-based Permissions.
+- Action-based Access Control.
+
+### Employee Management
+- Create Employee.
+- View Employee List.
+- Update Employee Information.
+- Delete Employee.
+- Employee Search.
+- Employee Status Management.
+
+### Asset Management
+- Asset Category Management.
+- Asset Registration.
+- Asset Inventory List.
+- Asset Update and Delete.
+- Asset Search.
+- Asset Status Tracking.
+
+### Assignment Management
+- Assign Asset to Employee.
+- View Assignment History.
+- Update Assignment.
+- Return Asset.
+- Track Active Assignments.
+- Track Returned Assignments.
+- Assignment Search and Filtering.
+
+### Dashboard
+- Centralized Dashboard.
+- Employee Overview.
+- Asset Status Overview.
+- Assignment Overview.
+- Summary Cards.
+- Asset Status Progress Indicators.
+
+### Maintenance Management
+- Asset Maintenance Records.
+- Maintenance History.
+- Maintenance-related Asset Tracking.
+
+### Vendor and Purchase Management
+- Vendor Information Management.
+- Supplier Records.
+- Purchase Record Management.
+- Vendor and Purchase Reports.
+
+### IT Helpdesk
+- Support Ticket Creation.
+- Ticket Assignment.
+- Ticket Priority Management.
+- Ticket Status Management.
+- Ticket Comments.
+- Resolution Workflow.
+- Helpdesk Reporting.
+
+### Activity Logs
+- User Activity Tracking.
+- Activity History.
+- Administrative Activity Monitoring.
+
+### Reports and Export
+- Employee Reports.
+- Asset Reports.
+- Assignment Reports.
+- Vendor Reports.
+- Purchase Reports.
+- Helpdesk Reports.
+- Summary Cards and Breakdown Tables.
+- Search and Filtering.
+- CSV Export.
+- Excel Export.
+- PDF Export.
+
+## 4. Technology Stack | ব্যবহৃত প্রযুক্তি
+
+| Technology | Purpose |
 |---|---|
-| Python | Backend Programming |
+| Python 3.14.6 | Backend Programming |
 | Django 5.2.19 | Web Framework |
 | MySQL 8.0.46 | Database |
-| HTML5 | Web Structure |
+| PyMySQL | MySQL Database Driver |
+| HTML5 | Frontend Structure |
 | CSS3 | Styling |
 | Bootstrap 5 | Responsive UI |
-| Bootstrap Icons | Icons |
-| Chart.js | Summary Report Charts |
-| OpenPyXL | Excel (XLSX) Export |
-| ReportLab | PDF Export |
 | JavaScript | Frontend Interaction |
-| Git & GitHub | Version Control |
+| Django Templates | Dynamic HTML |
+| Django Jazzmin | Admin Interface |
+| Pipenv | Dependency Management |
+| Git | Version Control |
+| GitHub | Source Code Hosting |
 
----
+## 5. Project Architecture | Project Structure
 
-## Project Structure
+The project follows a modular Django application architecture.
 
 ```text
 django_itams/
 │
 ├── apps/
 │   ├── accounts/
-│   │   ├── migrations/
-│   │   ├── admin.py
-│   │   ├── decorators.py
-│   │   ├── forms.py
-│   │   ├── managers.py
-│   │   ├── middleware.py
-│   │   ├── models.py
-│   │   ├── permissions.py
-│   │   ├── tests.py
-│   │   ├── urls.py
-│   │   └── views.py
 │   ├── employees/
-│   │   └── management/
-│   │       └── commands/
-│   │           └── seed_demo_data.py
 │   ├── assets/
 │   ├── assignments/
-│   ├── activity_logs/
-│   │   ├── migrations/
-│   │   ├── admin.py
-│   │   ├── apps.py
-│   │   ├── models.py
-│   │   ├── permissions.py
-│   │   ├── services.py
-│   │   ├── signals.py
-│   │   ├── tests.py
-│   │   ├── urls.py
-│   │   └── views.py
 │   ├── maintenance/
-│   │   ├── migrations/
-│   │   ├── admin.py
-│   │   ├── apps.py
-│   │   ├── forms.py
-│   │   ├── models.py
-│   │   ├── services.py
-│   │   ├── tests.py
-│   │   ├── urls.py
-│   │   └── views.py
 │   ├── vendors/
-│   │   ├── migrations/
-│   │   ├── admin.py
-│   │   ├── apps.py
-│   │   ├── forms.py
-│   │   ├── models.py
-│   │   ├── tests.py
-│   │   ├── urls.py
-│   │   └── views.py
-│   └── reports/
-│       ├── migrations/
-│       ├── apps.py
-│       ├── exports.py
-│       ├── services.py
-│       ├── tests.py
-│       ├── urls.py
-│       └── views.py
+│   ├── helpdesk/
+│   ├── reports/
+│   └── activity_logs/
 │
 ├── config/
+│   ├── settings.py
+│   ├── urls.py
+│   ├── views.py
+│   └── ...
 │
 ├── templates/
-│   ├── 403.html
 │   ├── base.html
-│   ├── dashboard.html
 │   ├── accounts/
-│   ├── activity_logs/
 │   ├── employees/
 │   ├── assets/
 │   ├── assignments/
 │   ├── maintenance/
 │   ├── vendors/
+│   ├── helpdesk/
 │   └── reports/
 │
-├── static/
-├── media/
+├── docs/
+│   ├── INSTALLATION.md
+│   ├── USER_GUIDE.md
+│   ├── FEATURES.md
+│   ├── PERMISSIONS.md
+│   ├── DATABASE.md
+│   ├── REPORTS.md
+│   ├── DEVELOPMENT.md
+│   └── CHANGELOG.md
 │
 ├── manage.py
 ├── Pipfile
@@ -206,47 +197,53 @@ django_itams/
 └── .gitignore
 ```
 
----
+*Note: This is a simplified project structure. Individual Django Apps contain their own Models, Views, Forms, URLs, Admin configurations and Migrations.*
 
-## Installation Guide
+## 6. Installation and Setup | Installation Guide
 
-### Step 1: Clone Repository
+### 6.1 Prerequisites
+
+Before installing ITAMS, make sure you have:
+
+- Python 3.14.6
+- MySQL 8.0
+- Pipenv
+- Git
+- A Code Editor (VS Code recommended)
+
+### 6.2 Clone Repository
 
 ```bash
 git clone https://github.com/rakib2k6/Django-IT-Asset-Management-System.git
 ```
 
-### Step 2: Project Directory-তে প্রবেশ করুন
+Navigate to the project directory:
 
 ```bash
 cd Django-IT-Asset-Management-System
 ```
 
-### Step 3: Pipenv Install করুন
+### 6.3 Install Pipenv
 
 ```bash
 pip install pipenv
 ```
 
-### Step 4: Project Dependencies Install করুন
+### 6.4 Install Project Dependencies
 
 ```bash
 pipenv install
 ```
 
-### Step 5: Virtual Environment Activate করুন
+### 6.5 Activate Virtual Environment
 
 ```bash
 pipenv shell
 ```
 
----
+### 6.6 Create MySQL Database
 
-## Database Configuration
-
-এই Project-এ MySQL Database ব্যবহার করা হয়েছে।
-
-প্রথমে MySQL Server চালু করুন এবং MySQL Workbench অথবা MySQL Command Line ব্যবহার করে Database তৈরি করুন।
+Open MySQL and create the database:
 
 ```sql
 CREATE DATABASE django_itams_db
@@ -254,50 +251,49 @@ CHARACTER SET utf8mb4
 COLLATE utf8mb4_0900_ai_ci;
 ```
 
-Project-এর root directory-তে `.env` নামে একটি ফাইল তৈরি করুন।
+### 6.7 Configure Environment Variables
 
-`.env` ফাইলে নিচের configuration যুক্ত করুন:
+Create a `.env` file in the project root directory.
+
+Example:
 
 ```env
-SECRET_KEY=your-django-secret-key
+SECRET_KEY=your_django_secret_key
 DEBUG=True
 ALLOWED_HOSTS=127.0.0.1,localhost
 
 DB_NAME=django_itams_db
-DB_USER=your_mysql_username
-DB_PASSWORD=your_mysql_password
+DB_USER=your_database_user
+DB_PASSWORD=your_database_password
 DB_HOST=127.0.0.1
 DB_PORT=3307
 ```
 
-**গুরুত্বপূর্ণ:** নিজের MySQL username এবং password ব্যবহার করবেন। `.env` ফাইল কখনো GitHub-এ Upload করবেন না।
+Replace the example values with your local configuration.
 
----
+**Important:** Never upload your `.env` file or real database credentials to GitHub.
 
-## Run the Project
-
-### Step 1: Apply Migrations
+### 6.8 Apply Database Migrations
 
 ```bash
-python manage.py makemigrations
 python manage.py migrate
 ```
 
-### Step 2: Create Superuser
+### 6.9 Create Super Administrator
 
 ```bash
 python manage.py createsuperuser
 ```
 
-Admin Username, Email এবং Password দিন।
+Follow the prompts to create your administrator account.
 
-### Step 3: Run Development Server
+### 6.10 Run Development Server
 
 ```bash
 python manage.py runserver
 ```
 
-Browser-এ Project খুলুন:
+Open your browser:
 
 ```text
 http://127.0.0.1:8000/
@@ -309,83 +305,165 @@ Admin Panel:
 http://127.0.0.1:8000/admin/
 ```
 
----
+## 7. Application Modules | কোন Section কী কাজ করে?
 
-## Demo Data Insert
+| Module | URL | Purpose |
+|---|---|---|
+| Dashboard | `/` | Centralized Overview |
+| Accounts | `/accounts/` | Authentication and User Management |
+| Employees | `/employees/` | Employee Records |
+| Assets | `/assets/` | IT Asset Inventory |
+| Assignments | `/assignments/` | Asset Assignment and Return |
+| Maintenance | `/maintenance/` | Maintenance Management |
+| Vendors | `/vendors/` | Vendor Management |
+| Purchase History | `/vendors/purchases/` | Purchase Records |
+| Helpdesk | `/helpdesk/` | Support Ticket Management |
+| Activity Logs | `/activity-logs/` | Activity Tracking |
+| Reports | `/reports/` | Management Reports |
+| Reports Summary | `/reports/summary/` | Summary Information |
+| Employee Reports | `/reports/employees/` | Employee Reports |
+| Asset Reports | `/reports/assets/` | Asset Reports |
+| Assignment Reports | `/reports/assignments/` | Assignment Reports |
+| Vendor Reports | `/reports/vendors/` | Vendor Reports |
+| Purchase Reports | `/reports/purchases/` | Purchase Reports |
+| Helpdesk Reports | `/reports/helpdesk/` | Ticket Reports |
+| Admin | `/admin/` | Django Administration |
 
-Project-এর Management Command ব্যবহার করে Demo Data তৈরি করা যায়।
+*Some URLs require authentication and the appropriate permissions.*
 
-```bash
-python manage.py seed_demo_data
-```
+## 8. User Roles and Permissions
 
-এই Command-এর মাধ্যমে Sample Data তৈরি হবে:
+ITAMS supports different access levels.
 
-| Data | Quantity |
-|---|---:|
-| Employees | 20 |
-| Asset Categories | 5 |
-| Assets | 30 |
-| Assignments | 15 |
-| Active Assignments | 7 |
-| Returned Assignments | 8 |
+### Super Administrator
 
-এটি Testing এবং Demonstration-এর জন্য তৈরি করা হয়েছে।
+- Full Administrative Access.
+- User Management.
+- Permission Management.
+- Access to Authorized Management Modules.
+- Administrative Operations.
 
----
+### Normal User
 
-## Main Application URLs
+Normal Users can access only the Modules and Actions permitted by the Administrator.
 
-| Page | URL |
-|---|---|
-| Login | `/accounts/login/` |
-| Logout | `/accounts/logout/` |
-| Dashboard | `/` |
-| User Management (Super Admin Only) | `/accounts/users/` |
-| Employee Management | `/employees/` |
-| Asset Management | `/assets/` |
-| Assignment Management | `/assignments/` |
-| Maintenance Management | `/maintenance/` |
-| Asset Maintenance History | `/maintenance/asset/<asset_id>/` |
-| Vendors & Suppliers | `/vendors/` |
-| Supplier Purchase History | `/vendors/purchases/` |
-| Activity Logs (Audit Trail) | `/activity-logs/` |
-| Reports Dashboard | `/reports/` |
-| Summary Reports & Charts | `/reports/summary/` |
-| Employee Reports & Exports | `/reports/employees/` (`/export/csv\|excel\|pdf/`) |
-| Asset Reports & Exports | `/reports/assets/` (`/export/csv\|excel\|pdf/`) |
-| Assignment Reports & Exports | `/reports/assignments/` (`/export/csv\|excel\|pdf/`) |
-| Vendor Reports & Exports | `/reports/vendors/` (`/export/csv\|excel\|pdf/`) |
-| Purchase Reports & Exports | `/reports/purchases/` (`/export/csv\|excel\|pdf/`) |
-| Admin Panel (Super Admin Only) | `/admin/` |
+Permission Actions may include:
 
----
+- View
+- Add
+- Edit
+- Delete
 
-## Testing
+Helpdesk Reports additionally require the appropriate Helpdesk View Permission.
 
-Django System Check:
+## 9. Basic Application Workflow | কীভাবে ব্যবহার করবেন?
+
+A typical ITAMS workflow:
+
+**Step 1 — Employee Management**
+
+Create Employee Records and maintain Employee Information.
+
+**Step 2 — Asset Category**
+
+Create Asset Categories such as Laptop, Desktop, Printer and Networking Equipment.
+
+**Step 3 — Asset Registration**
+
+Register IT Equipment with Asset Tag, Name, Brand, Model and Category.
+
+**Step 4 — Asset Assignment**
+
+Select an Employee and an Available Asset to create an Assignment.
+
+**Step 5 — Asset Return**
+
+When an Employee returns an Asset, complete the Return Workflow.
+
+**Step 6 — Maintenance**
+
+Record and monitor Asset Maintenance Activities.
+
+**Step 7 — Helpdesk**
+
+Create and manage IT Support Tickets.
+
+**Step 8 — Vendor and Purchase**
+
+Maintain Supplier and Purchase Records.
+
+**Step 9 — Reports**
+
+Review Management Reports and Export Data.
+
+## 10. Testing and Validation
+
+Run the following commands from the project directory.
+
+### Django System Check
 
 ```bash
 python manage.py check
 ```
 
-Migration Check:
+### Migration Check
 
 ```bash
 python manage.py makemigrations --check --dry-run
 ```
 
-Run Tests:
+### Run Automated Tests
 
 ```bash
 python manage.py test
 ```
 
----
+### View Migration Status
 
-## Developer
+```bash
+python manage.py showmigrations
+```
 
-**Project:** Django IT Asset Management System
+## 11. Documentation | বিস্তারিত Documentation
+
+For detailed instructions, see the following documents:
+
+| Documentation | Description |
+|---|---|
+| [Installation Guide](docs/INSTALLATION.md) | Project Setup and Installation |
+| [User Guide](docs/USER_GUIDE.md) | Step-by-Step Application Usage |
+| [Features](docs/FEATURES.md) | Detailed Module Features |
+| [Permissions](docs/PERMISSIONS.md) | User Roles and Permissions |
+| [Database](docs/DATABASE.md) | Database Architecture and Models |
+| [Reports](docs/REPORTS.md) | Reporting and Export Guide |
+| [Development](docs/DEVELOPMENT.md) | Developer Guide and Workflow |
+| [Changelog](docs/CHANGELOG.md) | Project Update History |
+
+## 12. Security and Configuration Notes
+
+- Keep `.env` outside Git version control.
+- Do not publish Database Passwords or Secret Keys.
+- Use appropriate User Permissions.
+- Review Access Control when adding new Features.
+- Use `DEBUG=False` for Production Deployment.
+- Configure Production Hosts and Database Credentials appropriately.
+
+## 13. Future Improvements
+
+Potential future enhancements:
+
+- REST API Integration.
+- Advanced Analytics.
+- Email Notifications.
+- Automated Helpdesk Notifications.
+- Advanced Asset Lifecycle Tracking.
+- Additional Automated Tests.
+- Deployment Automation.
+- Production Monitoring.
+
+These are possible future enhancements, not claims about currently implemented functionality.
+
+## 14. Developer Information
 
 **Developer:** Rakibul Islam
 
@@ -393,10 +471,22 @@ python manage.py test
 
 **Repository:** [Django IT Asset Management System](https://github.com/rakib2k6/Django-IT-Asset-Management-System)
 
-**Target Role:** Junior Python and Django Developer
+**Project Type:** Portfolio / IT Management Application
+
+**Primary Focus:** Python, Django, MySQL and Bootstrap.
+
+## 15. License
+
+This project is distributed under the MIT License.
+
+If the repository does not yet contain a `LICENSE` file, add the appropriate license file before presenting the project as formally licensed under MIT.
 
 ---
 
-## License
+<p align="center">
+  <strong>ITAMS — Manage Your IT Assets Smarter.</strong>
+</p>
 
-This project was developed for educational purposes and practical learning of Django Web Application Development.
+<p align="center">
+  Built with Python, Django and MySQL.
+</p>
