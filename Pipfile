@@ -13,6 +13,7 @@ django-jazzmin = "*"
 openpyxl = "*"
 reportlab = "*"
 gunicorn = "*"
+whitenoise = "*"
 
 [dev-packages]
 
