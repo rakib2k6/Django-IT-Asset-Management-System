@@ -1,0 +1,553 @@
+
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth import get_user_model
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+
+from apps.employees.models import Employee
+from apps.activity_logs.services import log_activity
+
+from .models import SupportTicket, TicketComment
+from .forms import SupportTicketForm, TicketCommentForm
+
+User = get_user_model()
+
+
+def can_manage_tickets(user):
+    return (
+        user.is_superuser
+        or user.has_perm("helpdesk.change_supportticket")
+    )
+
+
+def get_allowed_status_transitions(status):
+    """Return allowed next statuses for a ticket."""
+
+    transitions = {
+        SupportTicket.STATUS_OPEN: [
+            SupportTicket.STATUS_ASSIGNED,
+        ],
+        SupportTicket.STATUS_ASSIGNED: [
+            SupportTicket.STATUS_IN_PROGRESS,
+        ],
+        SupportTicket.STATUS_IN_PROGRESS: [
+            SupportTicket.STATUS_PENDING,
+            SupportTicket.STATUS_RESOLVED,
+        ],
+        SupportTicket.STATUS_PENDING: [
+            SupportTicket.STATUS_IN_PROGRESS,
+            SupportTicket.STATUS_RESOLVED,
+        ],
+        SupportTicket.STATUS_REOPENED: [
+            SupportTicket.STATUS_ASSIGNED,
+            SupportTicket.STATUS_IN_PROGRESS,
+        ],
+    }
+
+    return transitions.get(status, [])
+
+
+@login_required
+def ticket_create(request):
+    try:
+        employee = request.user.employee_profile
+    except Employee.DoesNotExist:
+        messages.error(
+            request,
+            "Your account is not linked to an employee profile."
+        )
+        return redirect("dashboard")
+
+    if request.method == "POST":
+        form = SupportTicketForm(request.POST)
+
+        if form.is_valid():
+            ticket = form.save(commit=False)
+            ticket.employee = employee
+            ticket.save()
+
+            log_activity(
+                user=request.user,
+                action="CREATE",
+                module="Helpdesk",
+                instance=ticket,
+                description=f"Created ticket {ticket.ticket_id}",
+                request=request,
+            )
+
+            messages.success(
+                request,
+                f"Ticket {ticket.ticket_id} created successfully."
+            )
+
+            return redirect(
+                "helpdesk:ticket_detail",
+                pk=ticket.pk
+            )
+    else:
+        form = SupportTicketForm()
+
+    return render(
+        request,
+        "helpdesk/ticket_form.html",
+        {"form": form}
+    )
+
+
+@login_required
+def ticket_list(request):
+    tickets = SupportTicket.objects.select_related(
+        "employee",
+        "assigned_to",
+        "asset",
+    ).order_by("-created_at")
+
+    is_manager = can_manage_tickets(request.user)
+
+    # Employees can only view their own tickets.
+    if not is_manager:
+        try:
+            employee = request.user.employee_profile
+            tickets = tickets.filter(employee=employee)
+        except Employee.DoesNotExist:
+            tickets = tickets.none()
+
+    # Search and filter parameters.
+    query = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "").strip()
+    priority = request.GET.get("priority", "").strip()
+    category = request.GET.get("category", "").strip()
+    technician = request.GET.get("technician", "").strip()
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
+
+    # Search.
+    if query:
+        tickets = tickets.filter(
+            Q(ticket_id__icontains=query)
+            | Q(title__icontains=query)
+            | Q(description__icontains=query)
+            | Q(employee__employee_id__icontains=query)
+            | Q(employee__first_name__icontains=query)
+            | Q(employee__last_name__icontains=query)
+        )
+
+    # Validate filters.
+    valid_statuses = dict(SupportTicket.STATUS_CHOICES)
+    valid_priorities = dict(SupportTicket.PRIORITY_CHOICES)
+    valid_categories = dict(SupportTicket.CATEGORY_CHOICES)
+
+    if status in valid_statuses:
+        tickets = tickets.filter(status=status)
+    else:
+        status = ""
+
+    if priority in valid_priorities:
+        tickets = tickets.filter(priority=priority)
+    else:
+        priority = ""
+
+    if category in valid_categories:
+        tickets = tickets.filter(category=category)
+    else:
+        category = ""
+
+    # Technician filter.
+    if is_manager and technician:
+        if technician.isdigit():
+            tickets = tickets.filter(
+                assigned_to_id=int(technician)
+            )
+        else:
+            technician = ""
+
+    # Date filters.
+    parsed_date_from = (
+        parse_date(date_from) if date_from else None
+    )
+    parsed_date_to = (
+        parse_date(date_to) if date_to else None
+    )
+
+    if parsed_date_from:
+        tickets = tickets.filter(
+            created_at__date__gte=parsed_date_from
+        )
+    else:
+        date_from = ""
+
+    if parsed_date_to:
+        tickets = tickets.filter(
+            created_at__date__lte=parsed_date_to
+        )
+    else:
+        date_to = ""
+
+    technicians = User.objects.filter(
+        is_active=True,
+        is_staff=True,
+    ).order_by("username")
+
+    # Pagination.
+    paginator = Paginator(tickets, 10)
+    page_obj = paginator.get_page(
+        request.GET.get("page")
+    )
+
+    context = {
+        "tickets": page_obj,
+        "page_obj": page_obj,
+        "query": query,
+        "selected_status": status,
+        "selected_priority": priority,
+        "selected_category": category,
+        "selected_technician": technician,
+        "date_from": date_from,
+        "date_to": date_to,
+        "status_choices": SupportTicket.STATUS_CHOICES,
+        "priority_choices": SupportTicket.PRIORITY_CHOICES,
+        "category_choices": SupportTicket.CATEGORY_CHOICES,
+        "technicians": technicians,
+        "can_manage": is_manager,
+    }
+
+    return render(
+        request,
+        "helpdesk/ticket_list.html",
+        context
+    )
+
+
+@login_required
+def ticket_detail(request, pk):
+    ticket = get_object_or_404(
+        SupportTicket.objects.select_related(
+            "employee",
+            "assigned_to",
+            "asset",
+            "reopened_by",
+        ),
+        pk=pk,
+    )
+
+    is_manager = can_manage_tickets(request.user)
+
+    try:
+        employee = request.user.employee_profile
+        is_owner = ticket.employee_id == employee.pk
+    except Employee.DoesNotExist:
+        is_owner = False
+
+    # Superusers can perform employee confirmation actions.
+    can_act_as_owner = is_owner or request.user.is_superuser
+
+    # Access control.
+    if not (is_manager or is_owner):
+        messages.error(
+            request,
+            "You do not have permission to view this ticket."
+        )
+        return redirect("helpdesk:ticket_list")
+
+    if request.method == "POST":
+
+        action = request.POST.get("action")
+
+        # Add Comment.
+        if action == "comment":
+            comment_form = TicketCommentForm(request.POST)
+
+            if comment_form.is_valid():
+                comment = comment_form.save(commit=False)
+                comment.ticket = ticket
+                comment.author = request.user
+                comment.save()
+
+                log_activity(
+                    user=request.user,
+                    action="OTHER",
+                    module="Helpdesk",
+                    instance=ticket,
+                    description=(
+                        f"Comment added to {ticket.ticket_id}"
+                    ),
+                    request=request,
+                )
+
+                messages.success(
+                    request,
+                    "Comment added successfully."
+                )
+
+                return redirect(
+                    "helpdesk:ticket_detail",
+                    pk=pk
+                )
+
+            messages.error(
+                request,
+                "Please correct the comment form errors."
+            )
+
+        # Assign Technician.
+        elif action == "assign" and is_manager:
+
+            assigned_user_id = request.POST.get("assigned_to")
+
+            assigned_user = get_object_or_404(
+                User,
+                pk=assigned_user_id,
+                is_active=True,
+                is_staff=True,
+            )
+
+            if ticket.status not in (
+                SupportTicket.STATUS_OPEN,
+                SupportTicket.STATUS_REOPENED,
+            ):
+                messages.error(
+                    request,
+                    "Technician assignment is not allowed "
+                    "for the current ticket status."
+                )
+            else:
+                ticket.assigned_to = assigned_user
+                ticket.status = SupportTicket.STATUS_ASSIGNED
+                ticket.save()
+
+                log_activity(
+                    user=request.user,
+                    action="UPDATE",
+                    module="Helpdesk",
+                    instance=ticket,
+                    description=(
+                        f"Assigned {ticket.ticket_id} "
+                        f"to {assigned_user.username}"
+                    ),
+                    request=request,
+                )
+
+                messages.success(
+                    request,
+                    "Technician assigned successfully."
+                )
+
+                return redirect(
+                    "helpdesk:ticket_detail",
+                    pk=pk
+                )
+
+        # Update Ticket Status.
+        elif action == "status" and is_manager:
+
+            new_status = request.POST.get("status")
+
+            resolution_notes = request.POST.get(
+                "resolution_notes",
+                ""
+            ).strip()
+
+            allowed_statuses = get_allowed_status_transitions(
+                ticket.status
+            )
+
+            if new_status not in allowed_statuses:
+                messages.error(
+                    request,
+                    "Invalid status transition. "
+                    "Please follow the allowed ticket workflow."
+                )
+
+            elif (
+                new_status == SupportTicket.STATUS_RESOLVED
+                and not resolution_notes
+            ):
+                messages.error(
+                    request,
+                    "Resolution notes are required before resolving a ticket."
+                )
+
+            else:
+                old_status = ticket.status
+                ticket.status = new_status
+
+                if new_status == SupportTicket.STATUS_RESOLVED:
+                    ticket.resolution_notes = resolution_notes
+
+                ticket.save()
+
+                log_activity(
+                    user=request.user,
+                    action="UPDATE",
+                    module="Helpdesk",
+                    instance=ticket,
+                    description=(
+                        f"Updated {ticket.ticket_id} status "
+                        f"from {old_status} to {new_status}"
+                    ),
+                    request=request,
+                )
+
+                messages.success(
+                    request,
+                    "Ticket status updated successfully."
+                )
+
+                return redirect(
+                    "helpdesk:ticket_detail",
+                    pk=pk
+                )
+
+        # Employee or Superuser closes resolved ticket.
+        elif action == "close" and can_act_as_owner:
+
+            if ticket.status == SupportTicket.STATUS_RESOLVED:
+                ticket.status = SupportTicket.STATUS_CLOSED
+                ticket.save()
+
+                log_activity(
+                    user=request.user,
+                    action="UPDATE",
+                    module="Helpdesk",
+                    instance=ticket,
+                    description=(
+                        f"Ticket {ticket.ticket_id} closed by "
+                        f"{request.user.username}"
+                    ),
+                    request=request,
+                )
+
+                messages.success(
+                    request,
+                    "Ticket closed successfully."
+                )
+
+                return redirect(
+                    "helpdesk:ticket_detail",
+                    pk=pk
+                )
+
+            messages.error(
+                request,
+                "Only resolved tickets can be closed."
+            )
+
+        # Employee or Superuser reopens resolved or closed ticket.
+        elif action == "reopen" and can_act_as_owner:
+
+            reopen_reason = request.POST.get(
+                "reopen_reason",
+                ""
+            ).strip()
+
+            if ticket.status not in (
+                SupportTicket.STATUS_RESOLVED,
+                SupportTicket.STATUS_CLOSED,
+            ):
+                messages.error(
+                    request,
+                    "Only resolved or closed tickets can be reopened."
+                )
+
+            elif len(reopen_reason) < 5:
+                messages.error(
+                    request,
+                    "Please provide a reopen reason "
+                    "with at least 5 characters."
+                )
+
+            else:
+                old_status = ticket.status
+
+                ticket.status = SupportTicket.STATUS_REOPENED
+                ticket.reopened_at = timezone.now()
+                ticket.reopened_by = request.user
+                ticket.reopen_reason = reopen_reason
+
+                ticket.save()
+
+                log_activity(
+                    user=request.user,
+                    action="UPDATE",
+                    module="Helpdesk",
+                    instance=ticket,
+                    description=(
+                        f"Reopened {ticket.ticket_id} "
+                        f"from {old_status}. "
+                        f"Reason: {reopen_reason}"
+                    ),
+                    request=request,
+                )
+
+                messages.success(
+                    request,
+                    f"Ticket {ticket.ticket_id} reopened successfully."
+                )
+
+                return redirect(
+                    "helpdesk:ticket_detail",
+                    pk=pk
+                )
+
+        else:
+            messages.error(
+                request,
+                "You do not have permission to perform this action."
+            )
+
+    # Page context.
+    comment_form = TicketCommentForm()
+
+    technicians = User.objects.filter(
+        is_active=True,
+        is_staff=True,
+    ).order_by("username")
+
+    # Employee owner or Superuser can close resolved tickets.
+    can_close = (
+        can_act_as_owner
+        and ticket.status == SupportTicket.STATUS_RESOLVED
+    )
+
+    # Employee owner or Superuser can reopen resolved/closed tickets.
+    can_reopen = (
+        can_act_as_owner
+        and ticket.status in (
+            SupportTicket.STATUS_RESOLVED,
+            SupportTicket.STATUS_CLOSED,
+        )
+    )
+
+    allowed_status_values = (
+        get_allowed_status_transitions(ticket.status)
+        if is_manager
+        else []
+    )
+
+    allowed_status_choices = [
+        (value, label)
+        for value, label in SupportTicket.STATUS_CHOICES
+        if value in allowed_status_values
+    ]
+
+    return render(
+        request,
+        "helpdesk/ticket_detail.html",
+        {
+            "ticket": ticket,
+            "comments": ticket.comments.select_related("author"),
+            "comment_form": comment_form,
+            "technicians": technicians,
+            "can_manage": is_manager,
+            "can_comment": is_manager or is_owner,
+            "is_owner": is_owner,
+            "can_close": can_close,
+            "can_reopen": can_reopen,
+            "status_choices": allowed_status_choices,
+            "priority_choices": SupportTicket.PRIORITY_CHOICES,
+        }
+    )

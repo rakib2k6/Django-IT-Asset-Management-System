@@ -1,0 +1,78 @@
+
+{% extends "base.html" %}
+
+{% block title %}Create Support Ticket{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Create Support Ticket</h3>
+            <p class="text-muted mb-0">Report your IT-related problem.</p>
+        </div>
+        <a href="{% url 'helpdesk:ticket_list' %}" class="btn btn-outline-secondary">
+            Back to Tickets
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+
+            <form method="POST">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Related Asset</label>
+                    {{ form.asset }}
+                    {{ form.asset.errors }}
+                    <small class="text-muted">Optional: Select the affected asset.</small>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-semibold">Category</label>
+                        {{ form.category }}
+                        {{ form.category.errors }}
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-semibold">Priority</label>
+                        {{ form.priority }}
+                        {{ form.priority.errors }}
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Issue Title</label>
+                    {{ form.title }}
+                    {{ form.title.errors }}
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">Description</label>
+                    {{ form.description }}
+                    {{ form.description.errors }}
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Submit Support Ticket
+                </button>
+
+                <a href="{% url 'helpdesk:ticket_list' %}"
+                   class="btn btn-light border ms-2">
+                    Cancel
+                </a>
+            </form>
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

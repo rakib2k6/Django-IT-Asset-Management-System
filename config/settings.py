@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.maintenance.apps.MaintenanceConfig",
     "apps.activity_logs.apps.ActivityLogsConfig",
     "apps.vendors.apps.VendorsConfig",
+	"apps.helpdesk.apps.HelpdeskConfig",
 
     
 ]

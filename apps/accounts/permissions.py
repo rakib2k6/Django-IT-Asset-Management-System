@@ -1,6 +1,8 @@
+
 from django.contrib.auth.models import Permission
 from django.db.models import Q
 from django.urls import reverse
+
 
 ACTION_COLUMNS = [
     ("view", "View"),
@@ -8,6 +10,7 @@ ACTION_COLUMNS = [
     ("edit", "Edit"),
     ("delete", "Delete"),
 ]
+
 
 MODULE_PERMISSION_CONFIG = [
     {
@@ -118,28 +121,54 @@ MODULE_PERMISSION_CONFIG = [
             "view": "view_auditlog",
         },
     },
+    {
+        "key": "helpdesk",
+        "label": "IT Helpdesk",
+        "description": "Manage IT support tickets and service requests.",
+        "icon": "bi-headset",
+        "app_label": "helpdesk",
+        "actions": {
+            "view": "view_supportticket",
+            "add": "add_supportticket",
+            "edit": "change_supportticket",
+            "delete": "delete_supportticket",
+        },
+    },
 ]
 
 
 def get_allowed_permission_keys():
-    """Return the ordered list of allowed 'app_label.codename' keys for Normal Users."""
+    """Return the ordered list of allowed app_label.codename keys."""
     keys = []
+
     for module in MODULE_PERMISSION_CONFIG:
         for action_key, _ in ACTION_COLUMNS:
             codename = module["actions"].get(action_key)
+
             if codename:
-                keys.append(f"{module['app_label']}.{codename}")
+                keys.append(
+                    f"{module['app_label']}.{codename}"
+                )
+
     return keys
 
 
 def get_allowed_permissions_map():
-    """Query and map allowed 'app_label.codename' keys to Permission objects."""
+    """Map allowed permission keys to Permission objects."""
     query = Q()
+
     for module in MODULE_PERMISSION_CONFIG:
         codenames = list(module["actions"].values())
-        query |= Q(content_type__app_label=module["app_label"], codename__in=codenames)
 
-    permissions = Permission.objects.select_related("content_type").filter(query)
+        query |= Q(
+            content_type__app_label=module["app_label"],
+            codename__in=codenames,
+        )
+
+    permissions = Permission.objects.select_related(
+        "content_type"
+    ).filter(query)
+
     return {
         f"{perm.content_type.app_label}.{perm.codename}": perm
         for perm in permissions
@@ -147,12 +176,16 @@ def get_allowed_permissions_map():
 
 
 def get_user_selected_permission_keys(user):
-    """Return the set of allowed 'app_label.codename' keys currently assigned to user."""
+    """Return the allowed permissions currently assigned to a user."""
     allowed = set(get_allowed_permission_keys())
+
     assigned = {
         f"{perm.content_type.app_label}.{perm.codename}"
-        for perm in user.user_permissions.select_related("content_type").all()
+        for perm in user.user_permissions.select_related(
+            "content_type"
+        ).all()
     }
+
     return assigned & allowed
 
 
@@ -160,12 +193,18 @@ def build_permission_matrix(selected_keys):
     """Build template-ready module rows with action checkbox metadata."""
     selected_set = set(selected_keys)
     rows = []
+
     for module in MODULE_PERMISSION_CONFIG:
         cells = []
+
         for action_key, action_label in ACTION_COLUMNS:
             codename = module["actions"].get(action_key)
+
             if codename:
-                perm_key = f"{module['app_label']}.{codename}"
+                perm_key = (
+                    f"{module['app_label']}.{codename}"
+                )
+
                 cells.append({
                     "action_key": action_key,
                     "action_label": action_label,
@@ -181,6 +220,7 @@ def build_permission_matrix(selected_keys):
                     "checked": False,
                     "available": False,
                 })
+
         rows.append({
             "key": module["key"],
             "label": module["label"],
@@ -188,30 +228,47 @@ def build_permission_matrix(selected_keys):
             "icon": module["icon"],
             "cells": cells,
         })
+
     return rows
 
 
 def get_user_landing_url(user):
     """Return the first permitted module URL for a logged-in user."""
+
     if not user.is_authenticated:
         return reverse("accounts:login")
 
     if user.is_superuser or user.has_perm("accounts.view_dashboard"):
         return reverse("dashboard")
+
     if user.has_perm("employees.view_employee"):
         return reverse("employee_list")
+
     if user.has_perm("assets.view_asset"):
         return reverse("asset_list")
+
     if user.has_perm("assignments.view_assignment"):
         return reverse("assignment_list")
+
     if user.has_perm("maintenance.view_maintenancerecord"):
         return reverse("maintenance:maintenance_list")
+
     if user.has_perm("vendors.view_vendor"):
         return reverse("vendors:vendor_list")
+
     if user.has_perm("vendors.view_purchase"):
         return reverse("vendors:purchase_list")
+
     if user.has_perm("reports.view_reports"):
         return reverse("reports:dashboard")
+
     if user.has_perm("activity_logs.view_auditlog"):
         return reverse("activity_logs:list")
+
+    if (
+        user.has_perm("helpdesk.view_supportticket")
+        or user.has_perm("helpdesk.add_supportticket")
+    ):
+        return reverse("helpdesk:ticket_list")
+
     return reverse("accounts:no_access")

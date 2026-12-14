@@ -8,6 +8,7 @@ urlpatterns = [
     path("", views.report_dashboard, name="dashboard"),
     path("summary/", views.summary_report, name="summary"),
     path("employees/", views.employee_report, name="employee_report"),
+    path("helpdesk/", views.helpdesk_report, name="helpdesk_report"),
     path(
         "employees/export/csv/",
         views.employee_report_export,

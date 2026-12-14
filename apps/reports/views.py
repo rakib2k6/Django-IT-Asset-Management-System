@@ -5,18 +5,19 @@ from django.shortcuts import render
 from apps.activity_logs.models import AuditLog
 from apps.activity_logs.services import log_activity
 
+
 from .exports import build_export_response
 from .services import (
     build_filter_querystring,
     get_asset_report_data,
     get_assignment_report_data,
     get_employee_report_data,
+    get_helpdesk_report_data,
     get_permitted_summary_data,
     get_purchase_report_data,
     get_vendor_report_data,
     paginate_queryset,
 )
-
 
 @login_required
 @permission_required("reports.view_reports", raise_exception=True)
@@ -378,4 +379,32 @@ def purchase_report_export(request, export_format):
         filter_summary=report_data["filter_summary"],
         sheet_name="Purchase Report",
         pdf_col_widths=[16, 20, 12, 13, 11, 14, 22],
+    )
+@login_required
+@permission_required(
+    ["reports.view_reports", "helpdesk.view_supportticket"],
+    raise_exception=True,
+)
+def helpdesk_report(request):
+    report_data = get_helpdesk_report_data(request.GET)
+
+    page_obj = paginate_queryset(
+        request,
+        report_data["queryset"],
+        per_page=15,
+    )
+
+    filter_querystring = build_filter_querystring(request.GET)
+
+    context = {
+        **report_data,
+        "page_obj": page_obj,
+        "tickets": page_obj.object_list,
+        "filter_querystring": filter_querystring,
+    }
+
+    return render(
+        request,
+        "reports/helpdesk_report.html",
+        context,
     )

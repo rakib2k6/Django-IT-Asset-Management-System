@@ -1,3 +1,4 @@
+
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
@@ -16,7 +17,7 @@
           href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <!-- ITAMS Shared Enterprise Styles & Design Tokens -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261212b">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261214a">
 
     <!-- Prevent expanded-sidebar flash on navigation when sidebar was collapsed -->
     <script>
@@ -138,6 +139,22 @@
                 </li>
                 {% endif %}
 
+                <!-- IT Helpdesk -->
+                {% if request.user.is_superuser or perms.helpdesk.view_supportticket or perms.helpdesk.add_supportticket %}
+                <li>
+                    <a href="{% url 'helpdesk:ticket_list' %}"
+                       class="sidebar-link {% if app_name == 'helpdesk' %}active{% endif %}"
+                       title="IT Helpdesk"
+                       data-bs-toggle="tooltip"
+                       data-bs-placement="right"
+                       data-bs-title="IT Helpdesk"
+                       {% if app_name == 'helpdesk' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-headset" aria-hidden="true"></i>
+                        <span class="sidebar-link-text">IT Helpdesk</span>
+                    </a>
+                </li>
+                {% endif %}
+
                 {% if perms.maintenance.view_maintenancerecord %}
                 <li>
                     <a href="{% url 'maintenance:maintenance_list' %}"
@@ -205,6 +222,7 @@
                 <div class="sidebar-label">ADMINISTRATION</div>
 
                 <ul class="sidebar-menu mb-2">
+
                     {% if request.user.is_superuser %}
                     <li>
                         <a href="{% url 'accounts:user_list' %}"
@@ -248,6 +266,7 @@
                         </a>
                     </li>
                     {% endif %}
+
                 </ul>
             {% endif %}
 
@@ -386,6 +405,7 @@
                     document.documentElement.classList.contains("sidebar-collapsed") ||
                     document.body.classList.contains("sidebar-collapsed")
                 );
+
                 if (isDesktop && isCollapsed && typeof bootstrap !== "undefined") {
                     document.querySelectorAll('#appSidebar [data-bs-toggle="tooltip"]').forEach(function (el) {
                         tooltipInstances.push(new bootstrap.Tooltip(el, { trigger: "hover focus" }));
@@ -396,9 +416,11 @@
             function applyCollapsedState(collapsed) {
                 document.documentElement.classList.toggle("sidebar-collapsed", collapsed);
                 document.body.classList.toggle("sidebar-collapsed", collapsed);
+
                 if (collapseBtn) {
                     collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
                 }
+
                 syncTooltips();
             }
 
@@ -422,7 +444,9 @@
                         document.documentElement.classList.contains("sidebar-collapsed") ||
                         document.body.classList.contains("sidebar-collapsed")
                     );
+
                     applyCollapsedState(nextState);
+
                     try {
                         localStorage.setItem(storageKey, nextState ? "true" : "false");
                     } catch (e) {
@@ -436,6 +460,7 @@
                     link.addEventListener("click", function () {
                         if (window.innerWidth < 992) {
                             const instance = bootstrap.Offcanvas.getInstance(sidebarEl);
+
                             if (instance) {
                                 instance.hide();
                             }

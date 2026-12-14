@@ -1,9 +1,7 @@
-
 from django.contrib import admin
 from django.urls import path, include
 
 from . import views
-
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -22,4 +20,5 @@ urlpatterns = [
     path("maintenance/", include("apps.maintenance.urls")),
     path("vendors/", include("apps.vendors.urls")),
     path("activity-logs/", include("apps.activity_logs.urls")),
+    path("helpdesk/", include("apps.helpdesk.urls")),
 ]

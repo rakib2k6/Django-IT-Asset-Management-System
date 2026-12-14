@@ -1,0 +1,465 @@
+
+{% extends "base.html" %}
+
+{% block title %}Ticket Details{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Ticket Details</h3>
+            <p class="text-muted mb-0">{{ ticket.ticket_id }}</p>
+        </div>
+
+        <a href="{% url 'helpdesk:ticket_list' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>
+            Back to Tickets
+        </a>
+    </div>
+
+    <div class="row g-4">
+
+        <!-- Left Column -->
+        <div class="col-lg-8">
+
+            <!-- Ticket Information -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body p-4">
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <h4 class="fw-bold mb-2">{{ ticket.title }}</h4>
+
+                        <span class="badge rounded-pill
+                            {% if ticket.status == 'open' %}bg-primary
+                            {% elif ticket.status == 'assigned' %}bg-info text-dark
+                            {% elif ticket.status == 'reopened' %}bg-primary
+                            {% elif ticket.status == 'in_progress' %}bg-warning text-dark
+                            {% elif ticket.status == 'pending' %}bg-secondary
+                            {% elif ticket.status == 'resolved' %}bg-success
+                            {% elif ticket.status == 'closed' %}bg-dark
+                            {% endif %}">
+                            {{ ticket.get_status_display }}
+                        </span>
+                    </div>
+
+                    <p class="text-muted">
+                        {{ ticket.description|linebreaks }}
+                    </p>
+
+                    <hr>
+
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <strong>Employee:</strong><br>
+                            {{ ticket.employee.first_name }}
+                            {{ ticket.employee.last_name }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Employee ID:</strong><br>
+                            {{ ticket.employee.employee_id }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Asset:</strong><br>
+                            {{ ticket.asset|default:"Not specified" }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Category:</strong><br>
+                            {{ ticket.get_category_display }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Priority:</strong><br>
+                            <span class="badge
+                                {% if ticket.priority == 'critical' %}bg-danger
+                                {% elif ticket.priority == 'high' %}bg-warning text-dark
+                                {% elif ticket.priority == 'medium' %}bg-info text-dark
+                                {% else %}bg-secondary
+                                {% endif %}">
+                                {{ ticket.get_priority_display }}
+                            </span>
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Assigned Technician:</strong><br>
+                            {{ ticket.assigned_to.username|default:"Unassigned" }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Created:</strong><br>
+                            {{ ticket.created_at|date:"d M Y, h:i A" }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Last Updated:</strong><br>
+                            {{ ticket.updated_at|date:"d M Y, h:i A" }}
+                        </div>
+
+                    </div>
+
+                    <!-- Resolution Notes -->
+                    {% if ticket.resolution_notes %}
+                        <hr>
+
+                        <div class="mt-3">
+                            <h6 class="fw-bold text-success">
+                                <i class="bi bi-check-circle me-1"></i>
+                                Resolution Notes
+                            </h6>
+
+                            <div class="bg-light rounded p-3">
+                                {{ ticket.resolution_notes|linebreaks }}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    <!-- Latest Reopen Information -->
+                    {% if ticket.reopened_at %}
+                        <hr>
+
+                        <div class="mt-3">
+                            <h6 class="fw-bold text-primary">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>
+                                Latest Reopen Information
+                            </h6>
+
+                            <div class="bg-light border rounded p-3">
+
+                                <div class="mb-2">
+                                    <strong>Reopened By:</strong>
+                                    {{ ticket.reopened_by.username|default:"Unknown" }}
+                                </div>
+
+                                <div class="mb-2">
+                                    <strong>Reopened At:</strong>
+                                    {{ ticket.reopened_at|date:"d M Y, h:i A" }}
+                                </div>
+
+                                <div>
+                                    <strong>Reopen Reason:</strong>
+                                    <p class="mb-0 mt-1">
+                                        {{ ticket.reopen_reason|linebreaks }}
+                                    </p>
+                                </div>
+
+                            </div>
+                        </div>
+                    {% endif %}
+
+                </div>
+            </div>
+
+            <!-- Comments and Updates -->
+            <div class="card border-0 shadow-sm mb-4">
+
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 fw-semibold">
+                        <i class="bi bi-chat-dots me-2"></i>
+                        Comments & Updates
+                    </h5>
+                </div>
+
+                <div class="card-body">
+
+                    {% for comment in comments %}
+                        <div class="border-bottom pb-3 mb-3">
+
+                            <div class="d-flex flex-wrap justify-content-between gap-2">
+                                <strong>
+                                    <i class="bi bi-person-circle me-1"></i>
+                                    {{ comment.author.username }}
+                                </strong>
+
+                                <small class="text-muted">
+                                    {{ comment.created_at|date:"d M Y, h:i A" }}
+                                </small>
+                            </div>
+
+                            <p class="mb-0 mt-2">
+                                {{ comment.comment|linebreaks }}
+                            </p>
+
+                        </div>
+                    {% empty %}
+                        <div class="text-center py-4">
+                            <i class="bi bi-chat-square-text fs-2 text-muted"></i>
+                            <p class="text-muted mt-2 mb-0">
+                                No comments yet.
+                            </p>
+                        </div>
+                    {% endfor %}
+
+                    {% if can_comment %}
+                        <hr>
+
+                        <form method="POST" class="mt-3">
+                            {% csrf_token %}
+
+                            <input type="hidden" name="action" value="comment">
+
+                            <label class="form-label fw-semibold">
+                                Add Comment
+                            </label>
+
+                            {{ comment_form.comment }}
+
+                            {% if comment_form.comment.errors %}
+                                <div class="text-danger small mt-1">
+                                    {{ comment_form.comment.errors }}
+                                </div>
+                            {% endif %}
+
+                            <button type="submit" class="btn btn-primary mt-3">
+                                <i class="bi bi-send me-1"></i>
+                                Post Comment
+                            </button>
+                        </form>
+                    {% else %}
+                        <div class="alert alert-light border mt-3 mb-0">
+                            <i class="bi bi-lock me-1"></i>
+                            You have read-only access to this ticket.
+                        </div>
+                    {% endif %}
+
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Column -->
+        <div class="col-lg-4">
+
+            {% if can_manage %}
+
+                <!-- Assign Technician -->
+                {% if ticket.status == "open" or ticket.status == "reopened" %}
+                    <div class="card border-0 shadow-sm mb-4">
+
+                        <div class="card-header bg-white py-3">
+                            <h5 class="mb-0 fw-semibold">
+                                <i class="bi bi-person-gear me-2"></i>
+                                Assign Technician
+                            </h5>
+                        </div>
+
+                        <div class="card-body">
+
+                            <form method="POST">
+                                {% csrf_token %}
+
+                                <input type="hidden" name="action" value="assign">
+
+                                <label class="form-label">
+                                    Select Technician
+                                </label>
+
+                                <select name="assigned_to" class="form-select" required>
+                                    <option value="">Choose technician</option>
+
+                                    {% for technician in technicians %}
+                                        <option value="{{ technician.pk }}"
+                                            {% if ticket.assigned_to_id == technician.pk %}
+                                                selected
+                                            {% endif %}>
+                                            {{ technician.username }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+
+                                {% if not technicians %}
+                                    <small class="text-danger d-block mt-2">
+                                        No active staff users are available.
+                                    </small>
+                                {% endif %}
+
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary w-100 mt-3"
+                                    {% if not technicians %}disabled{% endif %}>
+                                    <i class="bi bi-person-check me-1"></i>
+                                    Assign Ticket
+                                </button>
+
+                            </form>
+
+                        </div>
+                    </div>
+                {% endif %}
+
+                <!-- Update Status -->
+                {% if status_choices %}
+                    <div class="card border-0 shadow-sm">
+
+                        <div class="card-header bg-white py-3">
+                            <h5 class="mb-0 fw-semibold">
+                                <i class="bi bi-arrow-repeat me-2"></i>
+                                Update Status
+                            </h5>
+                        </div>
+
+                        <div class="card-body">
+
+                            <form method="POST">
+                                {% csrf_token %}
+
+                                <input type="hidden" name="action" value="status">
+
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        Next Ticket Status
+                                    </label>
+
+                                    <select name="status" class="form-select" required>
+                                        <option value="" selected disabled>
+                                            Choose next status
+                                        </option>
+
+                                        {% for value, label in status_choices %}
+                                            <option value="{{ value }}">
+                                                {{ label }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        Resolution Notes
+                                    </label>
+
+                                    <textarea
+                                        name="resolution_notes"
+                                        class="form-control"
+                                        rows="4"
+                                        placeholder="Describe how the issue was resolved..."
+                                    >{{ ticket.resolution_notes }}</textarea>
+
+                                    <small class="text-muted">
+                                        Required when changing status to Resolved.
+                                    </small>
+                                </div>
+
+                                <button type="submit" class="btn btn-success w-100">
+                                    <i class="bi bi-check-circle me-1"></i>
+                                    Update Status
+                                </button>
+
+                            </form>
+
+                        </div>
+                    </div>
+
+                {% else %}
+                    <div class="alert alert-info mb-4">
+                        <i class="bi bi-info-circle me-1"></i>
+
+                        {% if ticket.status == "resolved" %}
+                            Ticket resolved. The ticket owner or a superuser can close or reopen this ticket.
+                        {% elif ticket.status == "closed" %}
+                            This ticket is closed. The ticket owner or a superuser can reopen it if needed.
+                        {% else %}
+                            No further status transitions are currently available.
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+            {% endif %}
+
+            <!-- Employee Confirmation -->
+            {% if can_close %}
+                <div class="card border-0 shadow-sm mt-4">
+
+                    <div class="card-body">
+
+                        <h6 class="fw-bold text-success">
+                            <i class="bi bi-check-circle me-1"></i>
+                            Confirm Resolution
+                        </h6>
+
+                        <p class="text-muted small">
+                            If your issue has been solved, confirm and close this ticket.
+                            If the problem still exists, you can reopen it below.
+                        </p>
+
+                        <form method="POST">
+                            {% csrf_token %}
+
+                            <input type="hidden" name="action" value="close">
+
+                            <button type="submit" class="btn btn-success w-100">
+                                <i class="bi bi-check2-all me-1"></i>
+                                Confirm & Close Ticket
+                            </button>
+                        </form>
+
+                    </div>
+                </div>
+            {% endif %}
+
+            <!-- Reopen Ticket -->
+            {% if can_reopen %}
+                <div class="card border-0 shadow-sm mt-4">
+
+                    <div class="card-header bg-white py-3">
+                        <h5 class="mb-0 fw-semibold text-primary">
+                            <i class="bi bi-arrow-counterclockwise me-2"></i>
+                            Reopen Ticket
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p class="text-muted small">
+                            Is the issue still unresolved or has it occurred again?
+                            You can reopen this ticket by providing a reason.
+                        </p>
+
+                        <form method="POST">
+                            {% csrf_token %}
+
+                            <input type="hidden" name="action" value="reopen">
+
+                            <div class="mb-3">
+                                <label for="reopen_reason" class="form-label fw-semibold">
+                                    Reopen Reason <span class="text-danger">*</span>
+                                </label>
+
+                                <textarea
+                                    name="reopen_reason"
+                                    id="reopen_reason"
+                                    class="form-control"
+                                    rows="4"
+                                    placeholder="Explain why you need to reopen this ticket..."
+                                    required
+                                    minlength="5"
+                                ></textarea>
+
+                                <div class="form-text">
+                                    Please provide at least 5 characters.
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>
+                                Reopen Ticket
+                            </button>
+
+                        </form>
+
+                    </div>
+                </div>
+            {% endif %}
+
+        </div>
+
+    </div>
+</div>
+
+
+{% endblock %}
+

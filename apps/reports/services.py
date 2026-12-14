@@ -1,24 +1,43 @@
 from urllib.parse import urlencode
 
+from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, DecimalField, OuterRef, Q, Subquery, Sum
+from django.db.models import (
+    CharField,
+    Count,
+    DecimalField,
+    F,
+    Func,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+)
 from django.db.models.functions import Coalesce
 from django.utils.dateparse import parse_date
 
 from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
 from apps.employees.models import Employee
+from apps.helpdesk.models import SupportTicket
 from apps.vendors.models import Purchase, Vendor
+
+
+User = get_user_model()
 
 
 def build_filter_querystring(params, exclude=("page",)):
     """Return URL-encoded non-empty query parameters preserving active filters."""
     filtered = {}
+
     for key, value in params.items():
         if key in exclude:
             continue
+
         if value is not None and str(value).strip() != "":
             filtered[key] = str(value).strip()
+
     return urlencode(filtered)
 
 
@@ -55,6 +74,7 @@ def get_permitted_summary_data(user):
             active=Count("id", filter=Q(status="active")),
             inactive=Count("id", filter=Q(status="inactive")),
         )
+
         department_breakdown = list(
             Employee.objects.values("department")
             .annotate(
@@ -64,14 +84,23 @@ def get_permitted_summary_data(user):
             )
             .order_by("department")
         )
+
         data["employee_stats"] = employee_stats
         data["department_breakdown"] = department_breakdown
+
         data["chart_data"]["employees"] = {
             "labels": ["Active", "Inactive"],
-            "values": [employee_stats["active"], employee_stats["inactive"]],
+            "values": [
+                employee_stats["active"],
+                employee_stats["inactive"],
+            ],
         }
+
         data["chart_data"]["departments"] = {
-            "labels": [row["department"] or "Unspecified" for row in department_breakdown],
+            "labels": [
+                row["department"] or "Unspecified"
+                for row in department_breakdown
+            ],
             "values": [row["total"] for row in department_breakdown],
         }
 
@@ -84,19 +113,39 @@ def get_permitted_summary_data(user):
             retired=Count("id", filter=Q(status="retired")),
             total_value=Sum("purchase_price"),
         )
+
         category_breakdown = list(
             AssetCategory.objects.annotate(
                 total=Count("assets"),
-                available=Count("assets", filter=Q(assets__status="available")),
-                assigned=Count("assets", filter=Q(assets__status="assigned")),
-                maintenance=Count("assets", filter=Q(assets__status="maintenance")),
-                retired=Count("assets", filter=Q(assets__status="retired")),
+                available=Count(
+                    "assets",
+                    filter=Q(assets__status="available"),
+                ),
+                assigned=Count(
+                    "assets",
+                    filter=Q(assets__status="assigned"),
+                ),
+                maintenance=Count(
+                    "assets",
+                    filter=Q(assets__status="maintenance"),
+                ),
+                retired=Count(
+                    "assets",
+                    filter=Q(assets__status="retired"),
+                ),
             ).order_by("name")
         )
+
         data["asset_stats"] = asset_stats
         data["category_breakdown"] = category_breakdown
+
         data["chart_data"]["assets"] = {
-            "labels": ["Available", "Assigned", "Maintenance", "Retired"],
+            "labels": [
+                "Available",
+                "Assigned",
+                "Maintenance",
+                "Retired",
+            ],
             "values": [
                 asset_stats["available"],
                 asset_stats["assigned"],
@@ -104,6 +153,7 @@ def get_permitted_summary_data(user):
                 asset_stats["retired"],
             ],
         }
+
         data["chart_data"]["categories"] = {
             "labels": [cat.name for cat in category_breakdown],
             "values": [cat.total for cat in category_breakdown],
@@ -115,42 +165,127 @@ def get_permitted_summary_data(user):
             active=Count("id", filter=Q(return_date__isnull=True)),
             returned=Count("id", filter=Q(return_date__isnull=False)),
         )
+
         data["assignment_stats"] = assignment_stats
+
         data["chart_data"]["assignments"] = {
             "labels": ["Active", "Returned"],
-            "values": [assignment_stats["active"], assignment_stats["returned"]],
+            "values": [
+                assignment_stats["active"],
+                assignment_stats["returned"],
+            ],
         }
 
     return data
 
 
+def _parse_model_pk_filter(raw_value, model_cls, label, validation_errors):
+    """Parse an integer primary key filter safely and fetch the related object."""
+    cleaned = (raw_value or "").strip()
+
+    if not cleaned:
+        return "", None
+
+    try:
+        obj_id = int(cleaned)
+    except ValueError:
+        validation_errors.append(f"Invalid {label} filter ignored.")
+        return "", None
+
+    obj = model_cls.objects.filter(pk=obj_id).first()
+
+    if obj is None:
+        validation_errors.append(f"Selected {label} does not exist.")
+        return "", None
+
+    return str(obj_id), obj
+
+
+def _parse_date_range(params, from_key, to_key, label, validation_errors):
+    """Parse and validate a pair of YYYY-MM-DD GET date filter parameters."""
+    raw_from = (params.get(from_key) or "").strip()
+    raw_to = (params.get(to_key) or "").strip()
+
+    from_date = None
+    to_date = None
+    has_range_error = False
+
+    if raw_from:
+        from_date = parse_date(raw_from)
+
+        if from_date is None:
+            validation_errors.append(
+                f"Invalid {label} From date '{raw_from}'. "
+                "Use YYYY-MM-DD format."
+            )
+            has_range_error = True
+
+    if raw_to:
+        to_date = parse_date(raw_to)
+
+        if to_date is None:
+            validation_errors.append(
+                f"Invalid {label} To date '{raw_to}'. "
+                "Use YYYY-MM-DD format."
+            )
+            has_range_error = True
+
+    if from_date and to_date and from_date > to_date:
+        validation_errors.append(
+            f"{label} From date cannot be later than {label} To date."
+        )
+        has_range_error = True
+
+    return (
+        raw_from,
+        raw_to,
+        from_date,
+        to_date,
+        has_range_error,
+    )
+
+
 def get_employee_report_data(params):
     """Filter and summarize Employee records from GET parameters."""
     valid_report_types = {"all", "active", "inactive", "department"}
-    valid_statuses = {choice[0] for choice in Employee.STATUS_CHOICES}
+    valid_statuses = {
+        choice[0] for choice in Employee.STATUS_CHOICES
+    }
 
-    raw_report_type = (params.get("report_type") or "all").strip().lower()
+    raw_report_type = (
+        params.get("report_type") or "all"
+    ).strip().lower()
+
     validation_errors = []
 
     if raw_report_type not in valid_report_types:
-        validation_errors.append("Invalid employee report type selected; showing all employees.")
+        validation_errors.append(
+            "Invalid employee report type selected; showing all employees."
+        )
         report_type = "all"
     else:
         report_type = raw_report_type
 
     search_query = (params.get("q") or "").strip()
+
     if "status" in params:
-        selected_status = (params.get("status") or "").strip().lower()
+        selected_status = (
+            params.get("status") or ""
+        ).strip().lower()
     elif report_type in ("active", "inactive"):
         selected_status = report_type
     else:
         selected_status = ""
 
     if selected_status and selected_status not in valid_statuses:
-        validation_errors.append("Invalid employee status filter ignored.")
+        validation_errors.append(
+            "Invalid employee status filter ignored."
+        )
         selected_status = ""
 
-    selected_department = (params.get("department") or "").strip()
+    selected_department = (
+        params.get("department") or ""
+    ).strip()
 
     queryset = Employee.objects.all()
 
@@ -167,7 +302,9 @@ def get_employee_report_data(params):
         queryset = queryset.filter(status=selected_status)
 
     if selected_department:
-        queryset = queryset.filter(department__iexact=selected_department)
+        queryset = queryset.filter(
+            department__iexact=selected_department
+        )
 
     queryset = queryset.order_by("employee_id")
 
@@ -176,6 +313,7 @@ def get_employee_report_data(params):
         active=Count("id", filter=Q(status="active")),
         inactive=Count("id", filter=Q(status="inactive")),
     )
+
     department_breakdown = list(
         queryset.values("department")
         .annotate(
@@ -185,6 +323,7 @@ def get_employee_report_data(params):
         )
         .order_by("department")
     )
+
     departments = list(
         Employee.objects.order_by("department")
         .values_list("department", flat=True)
@@ -192,12 +331,16 @@ def get_employee_report_data(params):
     )
 
     filter_summary = []
+
     if report_type != "all":
         filter_summary.append(f"View: {report_type.title()}")
+
     if search_query:
         filter_summary.append(f"Search: {search_query}")
+
     if selected_status:
         filter_summary.append(f"Status: {selected_status.title()}")
+
     if selected_department:
         filter_summary.append(f"Department: {selected_department}")
 
@@ -216,65 +359,26 @@ def get_employee_report_data(params):
     }
 
 
-def _parse_model_pk_filter(raw_value, model_cls, label, validation_errors):
-    """Parse an integer primary key filter safely and fetch the related object."""
-    cleaned = (raw_value or "").strip()
-    if not cleaned:
-        return "", None
-    try:
-        obj_id = int(cleaned)
-    except ValueError:
-        validation_errors.append(f"Invalid {label} filter ignored.")
-        return "", None
-    obj = model_cls.objects.filter(pk=obj_id).first()
-    if obj is None:
-        validation_errors.append(f"Selected {label} does not exist.")
-        return "", None
-    return str(obj_id), obj
-
-
-def _parse_date_range(params, from_key, to_key, label, validation_errors):
-    """Parse and validate a pair of YYYY-MM-DD GET date filter parameters."""
-    raw_from = (params.get(from_key) or "").strip()
-    raw_to = (params.get(to_key) or "").strip()
-    from_date = None
-    to_date = None
-    has_range_error = False
-
-    if raw_from:
-        from_date = parse_date(raw_from)
-        if from_date is None:
-            validation_errors.append(
-                f"Invalid {label} From date '{raw_from}'. Use YYYY-MM-DD format."
-            )
-            has_range_error = True
-
-    if raw_to:
-        to_date = parse_date(raw_to)
-        if to_date is None:
-            validation_errors.append(
-                f"Invalid {label} To date '{raw_to}'. Use YYYY-MM-DD format."
-            )
-            has_range_error = True
-
-    if from_date and to_date and from_date > to_date:
-        validation_errors.append(
-            f"{label} From date cannot be later than {label} To date."
-        )
-        has_range_error = True
-
-    return raw_from, raw_to, from_date, to_date, has_range_error
-
-
 def get_assignment_report_data(params):
     """Filter and summarize Assignment records from GET parameters."""
-    valid_report_types = {"all", "active", "returned", "employee", "asset"}
+    valid_report_types = {
+        "all",
+        "active",
+        "returned",
+        "employee",
+        "asset",
+    }
     valid_statuses = {"active", "returned"}
     validation_errors = []
 
-    raw_report_type = (params.get("report_type") or "all").strip().lower()
+    raw_report_type = (
+        params.get("report_type") or "all"
+    ).strip().lower()
+
     if raw_report_type not in valid_report_types:
-        validation_errors.append("Invalid assignment report type selected; showing all history.")
+        validation_errors.append(
+            "Invalid assignment report type selected; showing all history."
+        )
         report_type = "all"
     else:
         report_type = raw_report_type
@@ -282,31 +386,67 @@ def get_assignment_report_data(params):
     search_query = (params.get("q") or "").strip()
 
     if "status" in params:
-        selected_status = (params.get("status") or "").strip().lower()
+        selected_status = (
+            params.get("status") or ""
+        ).strip().lower()
     elif report_type in valid_statuses:
         selected_status = report_type
     else:
         selected_status = ""
 
     if selected_status and selected_status not in valid_statuses:
-        validation_errors.append("Invalid assignment status filter ignored.")
+        validation_errors.append(
+            "Invalid assignment status filter ignored."
+        )
         selected_status = ""
 
     selected_employee, selected_employee_obj = _parse_model_pk_filter(
-        params.get("employee"), Employee, "employee", validation_errors
+        params.get("employee"),
+        Employee,
+        "employee",
+        validation_errors,
     )
+
     selected_asset, selected_asset_obj = _parse_model_pk_filter(
-        params.get("asset"), Asset, "asset", validation_errors
+        params.get("asset"),
+        Asset,
+        "asset",
+        validation_errors,
     )
 
-    assigned_from_str, assigned_to_str, assigned_from, assigned_to, assigned_err = _parse_date_range(
-        params, "assigned_from", "assigned_to", "Assigned Date", validation_errors
-    )
-    return_from_str, return_to_str, return_from, return_to, return_err = _parse_date_range(
-        params, "return_from", "return_to", "Return Date", validation_errors
+    (
+        assigned_from_str,
+        assigned_to_str,
+        assigned_from,
+        assigned_to,
+        assigned_err,
+    ) = _parse_date_range(
+        params,
+        "assigned_from",
+        "assigned_to",
+        "Assigned Date",
+        validation_errors,
     )
 
-    queryset = Assignment.objects.select_related("employee", "asset", "asset__category").all()
+    (
+        return_from_str,
+        return_to_str,
+        return_from,
+        return_to,
+        return_err,
+    ) = _parse_date_range(
+        params,
+        "return_from",
+        "return_to",
+        "Return Date",
+        validation_errors,
+    )
+
+    queryset = Assignment.objects.select_related(
+        "employee",
+        "asset",
+        "asset__category",
+    ).all()
 
     if assigned_err or return_err:
         queryset = queryset.none()
@@ -326,20 +466,34 @@ def get_assignment_report_data(params):
             queryset = queryset.filter(return_date__isnull=False)
 
         if selected_employee_obj:
-            queryset = queryset.filter(employee=selected_employee_obj)
+            queryset = queryset.filter(
+                employee=selected_employee_obj
+            )
 
         if selected_asset_obj:
-            queryset = queryset.filter(asset=selected_asset_obj)
+            queryset = queryset.filter(
+                asset=selected_asset_obj
+            )
 
         if assigned_from:
-            queryset = queryset.filter(assigned_date__gte=assigned_from)
+            queryset = queryset.filter(
+                assigned_date__gte=assigned_from
+            )
+
         if assigned_to:
-            queryset = queryset.filter(assigned_date__lte=assigned_to)
+            queryset = queryset.filter(
+                assigned_date__lte=assigned_to
+            )
 
         if return_from:
-            queryset = queryset.filter(return_date__gte=return_from)
+            queryset = queryset.filter(
+                return_date__gte=return_from
+            )
+
         if return_to:
-            queryset = queryset.filter(return_date__lte=return_to)
+            queryset = queryset.filter(
+                return_date__lte=return_to
+            )
 
     queryset = queryset.order_by("-assigned_date", "-created_at")
 
@@ -348,6 +502,7 @@ def get_assignment_report_data(params):
         active=Count("id", filter=Q(return_date__isnull=True)),
         returned=Count("id", filter=Q(return_date__isnull=False)),
     )
+
     employee_breakdown = list(
         queryset.values(
             "employee__id",
@@ -362,8 +517,13 @@ def get_assignment_report_data(params):
         )
         .order_by("employee__employee_id")
     )
+
     asset_breakdown = list(
-        queryset.values("asset__id", "asset__asset_tag", "asset__name")
+        queryset.values(
+            "asset__id",
+            "asset__asset_tag",
+            "asset__name",
+        )
         .annotate(
             total=Count("id"),
             active=Count("id", filter=Q(return_date__isnull=True)),
@@ -373,23 +533,36 @@ def get_assignment_report_data(params):
     )
 
     filter_summary = []
+
     if report_type != "all":
         filter_summary.append(f"View: {report_type.title()}")
+
     if search_query:
         filter_summary.append(f"Search: {search_query}")
+
     if selected_status:
         filter_summary.append(f"Status: {selected_status.title()}")
+
     if selected_employee_obj:
-        filter_summary.append(f"Employee: {selected_employee_obj.employee_id}")
+        filter_summary.append(
+            f"Employee: {selected_employee_obj.employee_id}"
+        )
+
     if selected_asset_obj:
-        filter_summary.append(f"Asset: {selected_asset_obj.asset_tag}")
+        filter_summary.append(
+            f"Asset: {selected_asset_obj.asset_tag}"
+        )
+
     if assigned_from_str or assigned_to_str:
         filter_summary.append(
-            f"Assigned: {assigned_from_str or '...'} to {assigned_to_str or '...'}"
+            f"Assigned: {assigned_from_str or '...'} "
+            f"to {assigned_to_str or '...'}"
         )
+
     if return_from_str or return_to_str:
         filter_summary.append(
-            f"Returned: {return_from_str or '...'} to {return_to_str or '...'}"
+            f"Returned: {return_from_str or '...'} "
+            f"to {return_to_str or '...'}"
         )
 
     return {
@@ -420,7 +593,9 @@ def get_vendor_report_data(params):
     selected_status = (params.get("status") or "").strip().lower()
 
     if selected_status and selected_status not in {"active", "inactive"}:
-        validation_errors.append("Invalid supplier status filter ignored.")
+        validation_errors.append(
+            "Invalid supplier status filter ignored."
+        )
         selected_status = ""
 
     spend_subquery = (
@@ -434,9 +609,18 @@ def get_vendor_report_data(params):
         purchase_count=Count("purchases", distinct=True),
         asset_count=Count("purchases__assets", distinct=True),
         total_spend=Coalesce(
-            Subquery(spend_subquery, output_field=DecimalField(max_digits=14, decimal_places=2)),
+            Subquery(
+                spend_subquery,
+                output_field=DecimalField(
+                    max_digits=14,
+                    decimal_places=2,
+                ),
+            ),
             0,
-            output_field=DecimalField(max_digits=14, decimal_places=2),
+            output_field=DecimalField(
+                max_digits=14,
+                decimal_places=2,
+            ),
         ),
     )
 
@@ -448,6 +632,7 @@ def get_vendor_report_data(params):
             | Q(email__icontains=search_query)
             | Q(phone__icontains=search_query)
         )
+
     if selected_status == "active":
         queryset = queryset.filter(is_active=True)
     elif selected_status == "inactive":
@@ -462,8 +647,10 @@ def get_vendor_report_data(params):
     )
 
     filter_summary = []
+
     if search_query:
         filter_summary.append(f"Search: {search_query}")
+
     if selected_status:
         filter_summary.append(f"Status: {selected_status.title()}")
 
@@ -481,11 +668,26 @@ def get_purchase_report_data(params):
     """Filter and summarize supplier Purchase history from GET parameters."""
     validation_errors = []
     search_query = (params.get("q") or "").strip()
+
     selected_vendor, selected_vendor_obj = _parse_model_pk_filter(
-        params.get("vendor"), Vendor, "supplier", validation_errors
+        params.get("vendor"),
+        Vendor,
+        "supplier",
+        validation_errors,
     )
-    date_from_str, date_to_str, date_from, date_to, has_date_err = _parse_date_range(
-        params, "date_from", "date_to", "Purchase Date", validation_errors
+
+    (
+        date_from_str,
+        date_to_str,
+        date_from,
+        date_to,
+        has_date_err,
+    ) = _parse_date_range(
+        params,
+        "date_from",
+        "date_to",
+        "Purchase Date",
+        validation_errors,
     )
 
     queryset = (
@@ -504,12 +706,21 @@ def get_purchase_report_data(params):
                 | Q(vendor__vendor_code__icontains=search_query)
                 | Q(notes__icontains=search_query)
             )
+
         if selected_vendor_obj:
-            queryset = queryset.filter(vendor=selected_vendor_obj)
+            queryset = queryset.filter(
+                vendor=selected_vendor_obj
+            )
+
         if date_from:
-            queryset = queryset.filter(purchase_date__gte=date_from)
+            queryset = queryset.filter(
+                purchase_date__gte=date_from
+            )
+
         if date_to:
-            queryset = queryset.filter(purchase_date__lte=date_to)
+            queryset = queryset.filter(
+                purchase_date__lte=date_to
+            )
 
     queryset = queryset.order_by("-purchase_date", "-created_at")
 
@@ -519,12 +730,20 @@ def get_purchase_report_data(params):
     )
 
     filter_summary = []
+
     if search_query:
         filter_summary.append(f"Search: {search_query}")
+
     if selected_vendor_obj:
-        filter_summary.append(f"Supplier: {selected_vendor_obj.name}")
+        filter_summary.append(
+            f"Supplier: {selected_vendor_obj.name}"
+        )
+
     if date_from_str or date_to_str:
-        filter_summary.append(f"Date: {date_from_str or '...'} to {date_to_str or '...'}")
+        filter_summary.append(
+            f"Date: {date_from_str or '...'} "
+            f"to {date_to_str or '...'}"
+        )
 
     return {
         "queryset": queryset,
@@ -549,12 +768,21 @@ def get_asset_report_data(params):
         "retired",
         "category",
     }
-    valid_statuses = {choice[0] for choice in Asset.STATUS_CHOICES}
+
+    valid_statuses = {
+        choice[0] for choice in Asset.STATUS_CHOICES
+    }
+
     validation_errors = []
 
-    raw_report_type = (params.get("report_type") or "all").strip().lower()
+    raw_report_type = (
+        params.get("report_type") or "all"
+    ).strip().lower()
+
     if raw_report_type not in valid_report_types:
-        validation_errors.append("Invalid asset report type selected; showing all assets.")
+        validation_errors.append(
+            "Invalid asset report type selected; showing all assets."
+        )
         report_type = "all"
     else:
         report_type = raw_report_type
@@ -562,37 +790,54 @@ def get_asset_report_data(params):
     search_query = (params.get("q") or "").strip()
 
     if "status" in params:
-        selected_status = (params.get("status") or "").strip().lower()
+        selected_status = (
+            params.get("status") or ""
+        ).strip().lower()
     elif report_type in valid_statuses:
         selected_status = report_type
     else:
         selected_status = ""
 
     if selected_status and selected_status not in valid_statuses:
-        validation_errors.append("Invalid asset status filter ignored.")
+        validation_errors.append(
+            "Invalid asset status filter ignored."
+        )
         selected_status = ""
 
     raw_category = (params.get("category") or "").strip()
     selected_category = ""
     selected_category_obj = None
+
     if raw_category:
         try:
             cat_id = int(raw_category)
         except ValueError:
-            validation_errors.append("Invalid category filter ignored.")
+            validation_errors.append(
+                "Invalid category filter ignored."
+            )
         else:
-            selected_category_obj = AssetCategory.objects.filter(pk=cat_id).first()
+            selected_category_obj = (
+                AssetCategory.objects.filter(pk=cat_id).first()
+            )
+
             if selected_category_obj:
                 selected_category = str(cat_id)
             else:
-                validation_errors.append("Selected asset category does not exist.")
+                validation_errors.append(
+                    "Selected asset category does not exist."
+                )
 
     selected_vendor, selected_vendor_obj = _parse_model_pk_filter(
-        params.get("vendor"), Vendor, "supplier", validation_errors
+        params.get("vendor"),
+        Vendor,
+        "supplier",
+        validation_errors,
     )
 
     queryset = Asset.objects.select_related(
-        "category", "purchase", "purchase__vendor"
+        "category",
+        "purchase",
+        "purchase__vendor",
     ).all()
 
     if search_query:
@@ -610,10 +855,14 @@ def get_asset_report_data(params):
         queryset = queryset.filter(status=selected_status)
 
     if selected_category_obj:
-        queryset = queryset.filter(category=selected_category_obj)
+        queryset = queryset.filter(
+            category=selected_category_obj
+        )
 
     if selected_vendor_obj:
-        queryset = queryset.filter(purchase__vendor=selected_vendor_obj)
+        queryset = queryset.filter(
+            purchase__vendor=selected_vendor_obj
+        )
 
     queryset = queryset.order_by("asset_tag")
 
@@ -625,6 +874,7 @@ def get_asset_report_data(params):
         retired=Count("id", filter=Q(status="retired")),
         total_value=Sum("purchase_price"),
     )
+
     category_breakdown = list(
         queryset.values("category__id", "category__name")
         .annotate(
@@ -637,19 +887,29 @@ def get_asset_report_data(params):
         )
         .order_by("category__name")
     )
+
     categories = AssetCategory.objects.order_by("name")
 
     filter_summary = []
+
     if report_type != "all":
         filter_summary.append(f"View: {report_type.title()}")
+
     if search_query:
         filter_summary.append(f"Search: {search_query}")
+
     if selected_status:
         filter_summary.append(f"Status: {selected_status.title()}")
+
     if selected_category_obj:
-        filter_summary.append(f"Category: {selected_category_obj.name}")
+        filter_summary.append(
+            f"Category: {selected_category_obj.name}"
+        )
+
     if selected_vendor_obj:
-        filter_summary.append(f"Supplier: {selected_vendor_obj.name}")
+        filter_summary.append(
+            f"Supplier: {selected_vendor_obj.name}"
+        )
 
     return {
         "queryset": queryset,
@@ -668,324 +928,252 @@ def get_asset_report_data(params):
     }
 
 
-def _parse_model_pk_filter(raw_value, model_cls, label, validation_errors):
-    """Parse an integer primary key filter safely and fetch the related object."""
-    cleaned = (raw_value or "").strip()
-    if not cleaned:
-        return "", None
-    try:
-        obj_id = int(cleaned)
-    except ValueError:
-        validation_errors.append(f"Invalid {label} filter ignored.")
-        return "", None
-    obj = model_cls.objects.filter(pk=obj_id).first()
-    if obj is None:
-        validation_errors.append(f"Selected {label} does not exist.")
-        return "", None
-    return str(obj_id), obj
-
-
-def _parse_date_range(params, from_key, to_key, label, validation_errors):
-    """Parse and validate a pair of YYYY-MM-DD GET date filter parameters."""
-    raw_from = (params.get(from_key) or "").strip()
-    raw_to = (params.get(to_key) or "").strip()
-    from_date = None
-    to_date = None
-    has_range_error = False
-
-    if raw_from:
-        from_date = parse_date(raw_from)
-        if from_date is None:
-            validation_errors.append(
-                f"Invalid {label} From date '{raw_from}'. Use YYYY-MM-DD format."
-            )
-            has_range_error = True
-
-    if raw_to:
-        to_date = parse_date(raw_to)
-        if to_date is None:
-            validation_errors.append(
-                f"Invalid {label} To date '{raw_to}'. Use YYYY-MM-DD format."
-            )
-            has_range_error = True
-
-    if from_date and to_date and from_date > to_date:
-        validation_errors.append(
-            f"{label} From date cannot be later than {label} To date."
-        )
-        has_range_error = True
-
-    return raw_from, raw_to, from_date, to_date, has_range_error
-
-
-def get_assignment_report_data(params):
-    """Filter and summarize Assignment records from GET parameters."""
-    valid_report_types = {"all", "active", "returned", "employee", "asset"}
-    valid_statuses = {"active", "returned"}
+def get_helpdesk_report_data(params):
+    """Filter and summarize Helpdesk tickets for reporting."""
     validation_errors = []
 
-    raw_report_type = (params.get("report_type") or "all").strip().lower()
-    if raw_report_type not in valid_report_types:
-        validation_errors.append("Invalid assignment report type selected; showing all history.")
-        report_type = "all"
-    else:
-        report_type = raw_report_type
+    valid_statuses = {
+        choice[0] for choice in SupportTicket.STATUS_CHOICES
+    }
+
+    valid_priorities = {
+        choice[0] for choice in SupportTicket.PRIORITY_CHOICES
+    }
+
+    valid_categories = {
+        choice[0] for choice in SupportTicket.CATEGORY_CHOICES
+    }
 
     search_query = (params.get("q") or "").strip()
+    selected_status = (params.get("status") or "").strip().lower()
+    selected_priority = (params.get("priority") or "").strip().lower()
+    selected_category = (params.get("category") or "").strip().lower()
+    selected_technician = (params.get("technician") or "").strip()
 
-    if "status" in params:
-        selected_status = (params.get("status") or "").strip().lower()
-    elif report_type in valid_statuses:
-        selected_status = report_type
-    else:
-        selected_status = ""
+    (
+        date_from_str,
+        date_to_str,
+        date_from,
+        date_to,
+        date_error,
+    ) = _parse_date_range(
+        params,
+        "date_from",
+        "date_to",
+        "Created Date",
+        validation_errors,
+    )
 
     if selected_status and selected_status not in valid_statuses:
-        validation_errors.append("Invalid assignment status filter ignored.")
+        validation_errors.append(
+            "Invalid ticket status filter ignored."
+        )
         selected_status = ""
 
-    selected_employee, selected_employee_obj = _parse_model_pk_filter(
-        params.get("employee"), Employee, "employee", validation_errors
-    )
-    selected_asset, selected_asset_obj = _parse_model_pk_filter(
-        params.get("asset"), Asset, "asset", validation_errors
+    if selected_priority and selected_priority not in valid_priorities:
+        validation_errors.append(
+            "Invalid ticket priority filter ignored."
+        )
+        selected_priority = ""
+
+    if selected_category and selected_category not in valid_categories:
+        validation_errors.append(
+            "Invalid ticket category filter ignored."
+        )
+        selected_category = ""
+
+    technician_obj = None
+
+    if selected_technician:
+        try:
+            technician_id = int(selected_technician)
+
+            technician_obj = User.objects.filter(
+                pk=technician_id,
+                is_active=True,
+                is_staff=True,
+            ).first()
+
+            if technician_obj is None:
+                validation_errors.append(
+                    "Selected technician does not exist."
+                )
+                selected_technician = ""
+
+        except ValueError:
+            validation_errors.append(
+                "Invalid technician filter ignored."
+            )
+            selected_technician = ""
+
+    queryset = SupportTicket.objects.select_related(
+        "employee",
+        "assigned_to",
+        "asset",
     )
 
-    assigned_from_str, assigned_to_str, assigned_from, assigned_to, assigned_err = _parse_date_range(
-        params, "assigned_from", "assigned_to", "Assigned Date", validation_errors
-    )
-    return_from_str, return_to_str, return_from, return_to, return_err = _parse_date_range(
-        params, "return_from", "return_to", "Return Date", validation_errors
-    )
-
-    queryset = Assignment.objects.select_related("employee", "asset", "asset__category").all()
-
-    if assigned_err or return_err:
+    if date_error:
         queryset = queryset.none()
     else:
         if search_query:
             queryset = queryset.filter(
-                Q(employee__employee_id__icontains=search_query)
+                Q(ticket_id__icontains=search_query)
+                | Q(title__icontains=search_query)
+                | Q(description__icontains=search_query)
+                | Q(employee__employee_id__icontains=search_query)
                 | Q(employee__first_name__icontains=search_query)
                 | Q(employee__last_name__icontains=search_query)
-                | Q(asset__asset_tag__icontains=search_query)
-                | Q(asset__name__icontains=search_query)
             )
 
-        if selected_status == "active":
-            queryset = queryset.filter(return_date__isnull=True)
-        elif selected_status == "returned":
-            queryset = queryset.filter(return_date__isnull=False)
+        if selected_status:
+            queryset = queryset.filter(status=selected_status)
 
-        if selected_employee_obj:
-            queryset = queryset.filter(employee=selected_employee_obj)
+        if selected_priority:
+            queryset = queryset.filter(priority=selected_priority)
 
-        if selected_asset_obj:
-            queryset = queryset.filter(asset=selected_asset_obj)
+        if selected_category:
+            queryset = queryset.filter(category=selected_category)
 
-        if assigned_from:
-            queryset = queryset.filter(assigned_date__gte=assigned_from)
-        if assigned_to:
-            queryset = queryset.filter(assigned_date__lte=assigned_to)
+        if technician_obj:
+            queryset = queryset.filter(
+                assigned_to=technician_obj
+            )
 
-        if return_from:
-            queryset = queryset.filter(return_date__gte=return_from)
-        if return_to:
-            queryset = queryset.filter(return_date__lte=return_to)
+        if date_from:
+            queryset = queryset.filter(
+                created_at__date__gte=date_from
+            )
 
-    queryset = queryset.order_by("-assigned_date", "-created_at")
+        if date_to:
+            queryset = queryset.filter(
+                created_at__date__lte=date_to
+            )
+
+    queryset = queryset.order_by("-created_at", "-id")
 
     summary = queryset.aggregate(
         total=Count("id"),
-        active=Count("id", filter=Q(return_date__isnull=True)),
-        returned=Count("id", filter=Q(return_date__isnull=False)),
-    )
-    employee_breakdown = list(
-        queryset.values(
-            "employee__id",
-            "employee__employee_id",
-            "employee__first_name",
-            "employee__last_name",
-        )
-        .annotate(
-            total=Count("id"),
-            active=Count("id", filter=Q(return_date__isnull=True)),
-            returned=Count("id", filter=Q(return_date__isnull=False)),
-        )
-        .order_by("employee__employee_id")
-    )
-    asset_breakdown = list(
-        queryset.values("asset__id", "asset__asset_tag", "asset__name")
-        .annotate(
-            total=Count("id"),
-            active=Count("id", filter=Q(return_date__isnull=True)),
-            returned=Count("id", filter=Q(return_date__isnull=False)),
-        )
-        .order_by("asset__asset_tag")
-    )
-
-    filter_summary = []
-    if report_type != "all":
-        filter_summary.append(f"View: {report_type.title()}")
-    if search_query:
-        filter_summary.append(f"Search: {search_query}")
-    if selected_status:
-        filter_summary.append(f"Status: {selected_status.title()}")
-    if selected_employee_obj:
-        filter_summary.append(f"Employee: {selected_employee_obj.employee_id}")
-    if selected_asset_obj:
-        filter_summary.append(f"Asset: {selected_asset_obj.asset_tag}")
-    if assigned_from_str or assigned_to_str:
-        filter_summary.append(
-            f"Assigned: {assigned_from_str or '...'} to {assigned_to_str or '...'}"
-        )
-    if return_from_str or return_to_str:
-        filter_summary.append(
-            f"Returned: {return_from_str or '...'} to {return_to_str or '...'}"
-        )
-
-    return {
-        "queryset": queryset,
-        "report_type": report_type,
-        "search_query": search_query,
-        "selected_status": selected_status,
-        "selected_employee": selected_employee,
-        "selected_asset": selected_asset,
-        "assigned_from": assigned_from_str,
-        "assigned_to": assigned_to_str,
-        "return_from": return_from_str,
-        "return_to": return_to_str,
-        "employees": Employee.objects.order_by("employee_id"),
-        "assets": Asset.objects.order_by("asset_tag"),
-        "summary": summary,
-        "employee_breakdown": employee_breakdown,
-        "asset_breakdown": asset_breakdown,
-        "validation_errors": validation_errors,
-        "filter_summary": filter_summary,
-    }
-
-
-def get_vendor_report_data(params):
-    """Filter and summarize Vendor records with accurate purchase & asset counts."""
-    validation_errors = []
-    search_query = (params.get("q") or "").strip()
-    selected_status = (params.get("status") or "").strip().lower()
-
-    if selected_status and selected_status not in {"active", "inactive"}:
-        validation_errors.append("Invalid supplier status filter ignored.")
-        selected_status = ""
-
-    spend_subquery = (
-        Purchase.objects.filter(vendor_id=OuterRef("pk"))
-        .values("vendor_id")
-        .annotate(total=Sum("total_amount"))
-        .values("total")[:1]
-    )
-
-    queryset = Vendor.objects.annotate(
-        purchase_count=Count("purchases", distinct=True),
-        asset_count=Count("purchases__assets", distinct=True),
-        total_spend=Coalesce(
-            Subquery(spend_subquery, output_field=DecimalField(max_digits=14, decimal_places=2)),
-            0,
-            output_field=DecimalField(max_digits=14, decimal_places=2),
+        open=Count("id", filter=Q(status="open")),
+        assigned=Count("id", filter=Q(status="assigned")),
+        in_progress=Count("id", filter=Q(status="in_progress")),
+        pending=Count("id", filter=Q(status="pending")),
+        resolved=Count("id", filter=Q(status="resolved")),
+        closed=Count("id", filter=Q(status="closed")),
+        unassigned=Count(
+            "id",
+            filter=Q(assigned_to__isnull=True),
         ),
     )
 
-    if search_query:
-        queryset = queryset.filter(
-            Q(name__icontains=search_query)
-            | Q(vendor_code__icontains=search_query)
-            | Q(contact_person__icontains=search_query)
-            | Q(email__icontains=search_query)
-            | Q(phone__icontains=search_query)
+    priority_breakdown = list(
+        queryset.values("priority")
+        .annotate(total=Count("id"))
+        .order_by("priority")
+    )
+
+    category_breakdown = list(
+        queryset.values("category")
+        .annotate(total=Count("id"))
+        .order_by("category")
+    )
+
+    technician_breakdown = list(
+        queryset.values(
+            "assigned_to__id",
+            "assigned_to__username",
+            "assigned_to__first_name",
+            "assigned_to__last_name",
         )
-    if selected_status == "active":
-        queryset = queryset.filter(is_active=True)
-    elif selected_status == "inactive":
-        queryset = queryset.filter(is_active=False)
+        .annotate(
+            total=Count("id"),
+            assigned=Count(
+                "id",
+                filter=Q(status="assigned"),
+            ),
+            in_progress=Count(
+                "id",
+                filter=Q(status="in_progress"),
+            ),
+            resolved=Count(
+                "id",
+                filter=Q(status="resolved"),
+            ),
+            closed=Count(
+                "id",
+                filter=Q(status="closed"),
+            ),
+        )
+        .filter(assigned_to__isnull=False)
+        .order_by("-total")
+    )
 
-    queryset = queryset.order_by("name")
-
-    summary = queryset.aggregate(
-        total=Count("id"),
-        active=Count("id", filter=Q(is_active=True)),
-        inactive=Count("id", filter=Q(is_active=False)),
+    # MySQL DATE_FORMAT avoids timezone-table conversion used by TruncMonth.
+    monthly_breakdown = list(
+        queryset.annotate(
+            month=Func(
+                F("created_at"),
+                Value("%Y-%m"),
+                function="DATE_FORMAT",
+                output_field=CharField(),
+            )
+        )
+        .values("month")
+        .annotate(total=Count("id"))
+        .order_by("month")
     )
 
     filter_summary = []
+
     if search_query:
         filter_summary.append(f"Search: {search_query}")
+
     if selected_status:
-        filter_summary.append(f"Status: {selected_status.title()}")
+        filter_summary.append(
+            f"Status: {selected_status.title()}"
+        )
+
+    if selected_priority:
+        filter_summary.append(
+            f"Priority: {selected_priority.title()}"
+        )
+
+    if selected_category:
+        filter_summary.append(
+            f"Category: {selected_category.title()}"
+        )
+
+    if technician_obj:
+        filter_summary.append(
+            f"Technician: {technician_obj.username}"
+        )
+
+    if date_from_str or date_to_str:
+        filter_summary.append(
+            f"Created: {date_from_str or '...'} "
+            f"to {date_to_str or '...'}"
+        )
 
     return {
         "queryset": queryset,
+        "summary": summary,
+        "priority_breakdown": priority_breakdown,
+        "category_breakdown": category_breakdown,
+        "technician_breakdown": technician_breakdown,
+        "monthly_breakdown": monthly_breakdown,
+        "technicians": User.objects.filter(
+            is_active=True,
+            is_staff=True,
+        ).order_by("username"),
         "search_query": search_query,
         "selected_status": selected_status,
-        "summary": summary,
-        "validation_errors": validation_errors,
-        "filter_summary": filter_summary,
-    }
-
-
-def get_purchase_report_data(params):
-    """Filter and summarize supplier Purchase history from GET parameters."""
-    validation_errors = []
-    search_query = (params.get("q") or "").strip()
-    selected_vendor, selected_vendor_obj = _parse_model_pk_filter(
-        params.get("vendor"), Vendor, "supplier", validation_errors
-    )
-    date_from_str, date_to_str, date_from, date_to, has_date_err = _parse_date_range(
-        params, "date_from", "date_to", "Purchase Date", validation_errors
-    )
-
-    queryset = (
-        Purchase.objects.select_related("vendor", "recorded_by")
-        .annotate(asset_count=Count("assets"))
-        .all()
-    )
-
-    if has_date_err:
-        queryset = queryset.none()
-    else:
-        if search_query:
-            queryset = queryset.filter(
-                Q(invoice_number__icontains=search_query)
-                | Q(vendor__name__icontains=search_query)
-                | Q(vendor__vendor_code__icontains=search_query)
-                | Q(notes__icontains=search_query)
-            )
-        if selected_vendor_obj:
-            queryset = queryset.filter(vendor=selected_vendor_obj)
-        if date_from:
-            queryset = queryset.filter(purchase_date__gte=date_from)
-        if date_to:
-            queryset = queryset.filter(purchase_date__lte=date_to)
-
-    queryset = queryset.order_by("-purchase_date", "-created_at")
-
-    summary = queryset.aggregate(
-        total=Count("id"),
-        total_amount=Sum("total_amount"),
-    )
-
-    filter_summary = []
-    if search_query:
-        filter_summary.append(f"Search: {search_query}")
-    if selected_vendor_obj:
-        filter_summary.append(f"Supplier: {selected_vendor_obj.name}")
-    if date_from_str or date_to_str:
-        filter_summary.append(f"Date: {date_from_str or '...'} to {date_to_str or '...'}")
-
-    return {
-        "queryset": queryset,
-        "vendors": Vendor.objects.order_by("name"),
-        "search_query": search_query,
-        "selected_vendor": selected_vendor,
+        "selected_priority": selected_priority,
+        "selected_category": selected_category,
+        "selected_technician": selected_technician,
         "date_from": date_from_str,
         "date_to": date_to_str,
-        "summary": summary,
+        "status_choices": SupportTicket.STATUS_CHOICES,
+        "priority_choices": SupportTicket.PRIORITY_CHOICES,
+        "category_choices": SupportTicket.CATEGORY_CHOICES,
         "validation_errors": validation_errors,
         "filter_summary": filter_summary,
     }

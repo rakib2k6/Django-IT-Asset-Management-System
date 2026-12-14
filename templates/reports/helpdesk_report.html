@@ -1,0 +1,457 @@
+
+{% extends "base.html" %}
+
+{% block title %}Helpdesk Report{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Helpdesk Report</h3>
+            <p class="text-muted mb-0">IT support ticket analytics and performance overview.</p>
+        </div>
+
+        <a href="{% url 'reports:dashboard' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Back to Reports
+        </a>
+    </div>
+
+    <!-- Validation Errors -->
+    {% for error in validation_errors %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            {{ error }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endfor %}
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Total Tickets</div>
+                    <h3 class="fw-bold mb-0">{{ summary.total }}</h3>
+                    <i class="bi bi-ticket-perforated text-primary fs-4"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Open</div>
+                    <h3 class="fw-bold text-primary mb-0">{{ summary.open }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Assigned</div>
+                    <h3 class="fw-bold text-info mb-0">{{ summary.assigned }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">In Progress</div>
+                    <h3 class="fw-bold text-warning mb-0">{{ summary.in_progress }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Pending</div>
+                    <h3 class="fw-bold text-secondary mb-0">{{ summary.pending }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Resolved</div>
+                    <h3 class="fw-bold text-success mb-0">{{ summary.resolved }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Closed</div>
+                    <h3 class="fw-bold text-dark mb-0">{{ summary.closed }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Unassigned</div>
+                    <h3 class="fw-bold text-danger mb-0">{{ summary.unassigned }}</h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Filters -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="mb-0 fw-semibold">
+                <i class="bi bi-funnel me-2"></i>Filter Tickets
+            </h5>
+        </div>
+
+        <div class="card-body">
+            <form method="GET">
+                <div class="row g-3">
+
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label">Search</label>
+                        <input type="text" name="q" class="form-control"
+                               value="{{ search_query }}"
+                               placeholder="Ticket ID, title or employee">
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label">Status</label>
+                        <select name="status" class="form-select">
+                            <option value="">All Statuses</option>
+                            {% for value, label in status_choices %}
+                                <option value="{{ value }}"
+                                    {% if selected_status == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label">Priority</label>
+                        <select name="priority" class="form-select">
+                            <option value="">All Priorities</option>
+                            {% for value, label in priority_choices %}
+                                <option value="{{ value }}"
+                                    {% if selected_priority == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label">Category</label>
+                        <select name="category" class="form-select">
+                            <option value="">All Categories</option>
+                            {% for value, label in category_choices %}
+                                <option value="{{ value }}"
+                                    {% if selected_category == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label">Technician</label>
+                        <select name="technician" class="form-select">
+                            <option value="">All Technicians</option>
+                            {% for technician in technicians %}
+                                <option value="{{ technician.pk }}"
+                                    {% if selected_technician == technician.pk|stringformat:"s" %}selected{% endif %}>
+                                    {{ technician.get_full_name|default:technician.username }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label">Created From</label>
+                        <input type="date" name="date_from" class="form-control"
+                               value="{{ date_from }}">
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label">Created To</label>
+                        <input type="date" name="date_to" class="form-control"
+                               value="{{ date_to }}">
+                    </div>
+
+                    <div class="col-12 d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-search me-1"></i> Apply Filters
+                        </button>
+                        <a href="{% url 'reports:helpdesk_report' %}"
+                           class="btn btn-outline-secondary">
+                            Reset
+                        </a>
+                    </div>
+
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Priority and Category Breakdown -->
+    <div class="row g-4 mb-4">
+
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-semibold mb-0">Priority Breakdown</h5>
+                </div>
+                <div class="card-body">
+                    {% for item in priority_breakdown %}
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-capitalize">{{ item.priority }}</span>
+                            <strong>{{ item.total }}</strong>
+                        </div>
+                        <div class="progress mb-3" style="height: 8px;">
+                            <div class="progress-bar"
+                                 role="progressbar"
+                                 style="width: {% if summary.total %}{% widthratio item.total summary.total 100 %}{% else %}0{% endif %}%;">
+                            </div>
+                        </div>
+                    {% empty %}
+                        <p class="text-muted mb-0">No priority data available.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-semibold mb-0">Category Breakdown</h5>
+                </div>
+                <div class="card-body">
+                    {% for item in category_breakdown %}
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-capitalize">{{ item.category }}</span>
+                            <strong>{{ item.total }}</strong>
+                        </div>
+                        <div class="progress mb-3" style="height: 8px;">
+                            <div class="progress-bar bg-info"
+                                 role="progressbar"
+                                 style="width: {% if summary.total %}{% widthratio item.total summary.total 100 %}{% else %}0{% endif %}%;">
+                            </div>
+                        </div>
+                    {% empty %}
+                        <p class="text-muted mb-0">No category data available.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Technician Performance -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-semibold mb-0">Technician Performance</h5>
+        </div>
+
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Technician</th>
+                            <th>Total</th>
+                            <th>Assigned</th>
+                            <th>In Progress</th>
+                            <th>Resolved</th>
+                            <th>Closed</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in technician_breakdown %}
+                            <tr>
+                                <td>
+                                    {{ item.assigned_to__first_name }}
+                                    {{ item.assigned_to__last_name }}
+                                    {% if not item.assigned_to__first_name and not item.assigned_to__last_name %}
+                                        {{ item.assigned_to__username }}
+                                    {% endif %}
+                                </td>
+                                <td>{{ item.total }}</td>
+                                <td>{{ item.assigned }}</td>
+                                <td>{{ item.in_progress }}</td>
+                                <td>{{ item.resolved }}</td>
+                                <td>{{ item.closed }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-4">
+                                    No technician data available.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Monthly Ticket Trend -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-semibold mb-0">Monthly Ticket Creation</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th>Total Created Tickets</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in monthly_breakdown %}
+                            <tr>
+                                <td>{{ item.month|date:"F Y" }}</td>
+                                <td>{{ item.total }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="2" class="text-center text-muted py-3">
+                                    No monthly data available.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <small class="text-muted">
+                Monthly figures represent tickets created, not resolved or closed.
+            </small>
+        </div>
+    </div>
+
+    <!-- Ticket Details -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="fw-semibold mb-0">Ticket Details</h5>
+            <span class="badge bg-secondary">
+                {{ page_obj.paginator.count }} Records
+            </span>
+        </div>
+
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Ticket ID</th>
+                            <th>Title</th>
+                            <th>Employee</th>
+                            <th>Technician</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for ticket in tickets %}
+                            <tr>
+                                <td class="fw-semibold">{{ ticket.ticket_id }}</td>
+                                <td>{{ ticket.title|truncatechars:35 }}</td>
+                                <td>
+                                    {{ ticket.employee.first_name }}
+                                    {{ ticket.employee.last_name }}
+                                </td>
+                                <td>
+                                    {% if ticket.assigned_to %}
+                                        {{ ticket.assigned_to.get_full_name|default:ticket.assigned_to.username }}
+                                    {% else %}
+                                        <span class="text-danger">Unassigned</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary text-capitalize">
+                                        {{ ticket.priority }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border">
+                                        {{ ticket.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>{{ ticket.created_at|date:"d M Y" }}</td>
+                                <td>
+                                    <a href="{% url 'helpdesk:ticket_detail' ticket.pk %}"
+                                       class="btn btn-sm btn-outline-primary">
+                                        View
+                                    </a>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-4">
+                                    No tickets found for the selected filters.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            {% if page_obj.has_other_pages %}
+                <nav aria-label="Ticket report pagination" class="mt-4">
+                    <ul class="pagination justify-content-center flex-wrap">
+
+                        {% if page_obj.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">
+                                    Previous
+                                </a>
+                            </li>
+                        {% else %}
+                            <li class="page-item disabled">
+                                <span class="page-link">Previous</span>
+                            </li>
+                        {% endif %}
+
+                        <li class="page-item active">
+                            <span class="page-link">
+                                {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+                            </span>
+                        </li>
+
+                        {% if page_obj.has_next %}
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.next_page_number }}">
+                                    Next
+                                </a>
+                            </li>
+                        {% else %}
+                            <li class="page-item disabled">
+                                <span class="page-link">Next</span>
+                            </li>
+                        {% endif %}
+
+                    </ul>
+                </nav>
+            {% endif %}
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}
