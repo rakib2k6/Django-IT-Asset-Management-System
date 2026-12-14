@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "8128504cd01cda48dc03f2322e802231fb7480a4ce8d7cd9cc2a424f0e454e10"
+            "sha256": "ed1d66aed8f7389b7eeca03b63b0e3270baf8e8bab7992824392eb4c3eb08314"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -237,6 +237,15 @@
             ],
             "markers": "python_version >= '3.8'",
             "version": "==2.0.0"
+        },
+        "gunicorn": {
+            "hashes": [
+                "sha256:378b26b9a38adcf4592f28828233c1716acc55e833ea06bf48719782efaa0d10",
+                "sha256:b1514965361c8b7e8107a80aa2a92636878df1ccfac6dd204a676426e04d9e3e"
+            ],
+            "index": "pypi",
+            "markers": "python_version >= '3.10'",
+            "version": "==27.0.1"
         },
         "openpyxl": {
             "hashes": [

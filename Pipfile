@@ -12,6 +12,7 @@ django-filter = "*"
 django-jazzmin = "*"
 openpyxl = "*"
 reportlab = "*"
+gunicorn = "*"
 
 [dev-packages]
 
