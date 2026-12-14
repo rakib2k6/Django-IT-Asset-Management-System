@@ -35,6 +35,18 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Railway terminates TLS at its proxy; trust its forwarded protocol header
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+_railway_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN")
+if _railway_domain:
+    CSRF_TRUSTED_ORIGINS.append(f"https://{_railway_domain}")
+
 # Application definition
 
 INSTALLED_APPS = [
