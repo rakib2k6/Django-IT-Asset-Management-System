@@ -17,6 +17,19 @@
             </h2>
             <p class="text-muted mb-0">
                 {% if vendor.vendor_code %}Code: <strong>{{ vendor.vendor_code }}</strong> &middot; {% endif %}
+                {% if vendor.vendor_type == 'repair_shop' %}
+                <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis me-1">
+                    Repair Shop
+                </span>
+                {% elif vendor.vendor_type == 'both' %}
+                <span class="badge rounded-pill bg-info bg-opacity-10 text-info-emphasis me-1">
+                    Supplier &amp; Repair Shop
+                </span>
+                {% else %}
+                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary me-1">
+                    Supplier
+                </span>
+                {% endif %}
                 {% if vendor.is_active %}
                 <span class="badge rounded-pill bg-success bg-opacity-10 text-success">
                     <i class="bi bi-check-circle me-1"></i>Active
@@ -32,9 +45,9 @@
         <div class="d-flex flex-wrap gap-2">
             <a href="{% url 'vendors:vendor_list' %}" class="btn btn-outline-secondary">
                 <i class="bi bi-arrow-left me-1"></i>
-                All Suppliers
+                All Vendors
             </a>
-            {% if perms.vendors.add_purchase and vendor.is_active %}
+            {% if perms.vendors.add_purchase and vendor.is_active and vendor.is_supplier %}
             <a href="{% url 'vendors:purchase_create' %}?vendor={{ vendor.pk }}" class="btn btn-primary">
                 <i class="bi bi-receipt me-1"></i>
                 Record Purchase
@@ -76,6 +89,9 @@
 
                         <dt class="col-4 text-muted small">Vendor Code</dt>
                         <dd class="col-8">{{ vendor.vendor_code|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">Vendor Type</dt>
+                        <dd class="col-8">{{ vendor.get_vendor_type_display }}</dd>
 
                         <dt class="col-4 text-muted small">City / Location</dt>
                         <dd class="col-8">{{ vendor.city|default:"—" }}</dd>
@@ -135,6 +151,7 @@
 
     <!-- 3. Purchase History -->
     {% if can_view_purchases %}
+    {% if vendor.is_supplier or purchases %}
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
@@ -147,7 +164,7 @@
                     {% if total_spend is not None %} &middot; Recorded Total: <strong>{{ total_spend|floatformat:2 }}</strong>{% endif %}
                 </small>
             </div>
-            {% if perms.vendors.add_purchase and vendor.is_active %}
+            {% if perms.vendors.add_purchase and vendor.is_active and vendor.is_supplier %}
             <a href="{% url 'vendors:purchase_create' %}?vendor={{ vendor.pk }}" class="btn btn-sm btn-primary">
                 <i class="bi bi-plus-circle me-1"></i>New Purchase
             </a>
@@ -198,6 +215,7 @@
             {% endif %}
         </div>
     </div>
+    {% endif %}
     {% endif %}
 
     <!-- 4. Supplier-wise Assets -->

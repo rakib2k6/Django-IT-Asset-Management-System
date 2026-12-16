@@ -12,7 +12,7 @@
                     {{ title }}
                 </h2>
                 <p class="text-muted mb-0">
-                    Enter supplier company and contact details below.
+                    Enter supplier or repair shop company and contact details below.
                 </p>
             </div>
             <a href="{% if not is_create and vendor %}{% url 'vendors:vendor_detail' vendor.pk %}{% else %}{% url 'vendors:vendor_list' %}{% endif %}" class="btn btn-outline-secondary">

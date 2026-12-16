@@ -85,6 +85,7 @@ class VendorPhase2CRUDTests(TestCase):
             {
                 "name": "Computer Source Ltd",
                 "vendor_code": "VND-CSL",
+                "vendor_type": Vendor.TYPE_SUPPLIER,
                 "contact_person": "Tariqul Islam",
                 "email": "info@csl.example.com",
                 "phone": "01711000000",
@@ -105,6 +106,7 @@ class VendorPhase2CRUDTests(TestCase):
             {
                 "name": "Another Vendor",
                 "vendor_code": "vnd-csl",
+                "vendor_type": Vendor.TYPE_SUPPLIER,
                 "is_active": "True",
             },
         )
@@ -121,6 +123,7 @@ class VendorPhase2CRUDTests(TestCase):
             {
                 "name": "Computer Source Ltd",
                 "vendor_code": "VND-CSL",
+                "vendor_type": Vendor.TYPE_BOTH,
                 "contact_person": "Tariqul Islam",
                 "email": "support@csl.example.com",
                 "phone": "01711000000",
@@ -130,6 +133,7 @@ class VendorPhase2CRUDTests(TestCase):
         )
         vendor.refresh_from_db()
         self.assertEqual(vendor.city, "Chattogram")
+        self.assertEqual(vendor.vendor_type, Vendor.TYPE_BOTH)
 
         self.client.post(reverse("vendors:vendor_toggle_status", args=[vendor.pk]))
         vendor.refresh_from_db()
@@ -405,3 +409,82 @@ class VendorReportsAndExportsPhase7And8Tests(TestCase):
             exp_resp = self.client.get(reverse(url_name))
             self.assertEqual(exp_resp.status_code, 200)
             self.assertEqual(exp_resp["Content-Type"], ctype)
+
+
+class VendorTypeSprint1Tests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="vt_admin",
+            email="vt_admin@example.com",
+            first_name="VT",
+            last_name="Admin",
+            password="pass",
+        )
+        self.supplier = Vendor.objects.create(
+            name="Tech Source BD",
+            vendor_code="V-SUP",
+            vendor_type=Vendor.TYPE_SUPPLIER,
+            is_active=True,
+        )
+        self.repair_shop = Vendor.objects.create(
+            name="Dhaka Care Center",
+            vendor_code="V-REP",
+            vendor_type=Vendor.TYPE_REPAIR_SHOP,
+            is_active=True,
+        )
+        self.both_vendor = Vendor.objects.create(
+            name="Smart Fix & Supply",
+            vendor_code="V-BOTH",
+            vendor_type=Vendor.TYPE_BOTH,
+            is_active=True,
+        )
+
+    def test_vendor_type_properties_and_filtering(self):
+        self.assertTrue(self.supplier.is_supplier)
+        self.assertFalse(self.supplier.is_repair_shop)
+        self.assertFalse(self.repair_shop.is_supplier)
+        self.assertTrue(self.repair_shop.is_repair_shop)
+        self.assertTrue(self.both_vendor.is_supplier)
+        self.assertTrue(self.both_vendor.is_repair_shop)
+
+        self.client.force_login(self.superuser)
+        resp = self.client.get(
+            reverse("vendors:vendor_list"),
+            {"vendor_type": Vendor.TYPE_REPAIR_SHOP},
+        )
+        self.assertEqual(resp.status_code, 200)
+        names = [v.name for v in resp.context["vendors"]]
+        self.assertEqual(names, ["Dhaka Care Center"])
+
+        invalid_resp = self.client.get(
+            reverse("vendors:vendor_list"),
+            {"vendor_type": "invalid_type"},
+        )
+        self.assertEqual(invalid_resp.status_code, 200)
+        self.assertEqual(len(invalid_resp.context["vendors"]), 3)
+
+    def test_purchase_restricts_to_active_suppliers(self):
+        self.client.force_login(self.superuser)
+        form_resp = self.client.get(reverse("vendors:purchase_create"))
+        vendor_ids = set(form_resp.context["form"].fields["vendor"].queryset.values_list("pk", flat=True))
+        self.assertIn(self.supplier.pk, vendor_ids)
+        self.assertIn(self.both_vendor.pk, vendor_ids)
+        self.assertNotIn(self.repair_shop.pk, vendor_ids)
+
+        bad_post = self.client.post(
+            reverse("vendors:purchase_create"),
+            {
+                "vendor": self.repair_shop.pk,
+                "invoice_number": "INV-BAD-REP",
+                "purchase_date": "2026-12-10",
+            },
+        )
+        self.assertEqual(bad_post.status_code, 200)
+        self.assertTrue(bad_post.context["form"].errors.get("vendor"))
+        self.assertFalse(Purchase.objects.filter(invoice_number="INV-BAD-REP").exists())
+
+        detail_resp = self.client.get(
+            reverse("vendors:vendor_detail", args=[self.repair_shop.pk])
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertNotContains(detail_resp, "Record Purchase")

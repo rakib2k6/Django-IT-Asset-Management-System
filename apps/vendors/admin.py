@@ -8,6 +8,7 @@ class VendorAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "vendor_code",
+        "vendor_type",
         "contact_person",
         "email",
         "phone",
@@ -15,7 +16,7 @@ class VendorAdmin(admin.ModelAdmin):
         "is_active",
         "created_at",
     )
-    list_filter = ("is_active", "city")
+    list_filter = ("vendor_type", "is_active", "city")
     search_fields = ("name", "vendor_code", "contact_person", "email", "phone")
     ordering = ("name",)
 

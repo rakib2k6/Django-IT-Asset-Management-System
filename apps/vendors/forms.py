@@ -29,6 +29,7 @@ class VendorForm(forms.ModelForm):
         fields = [
             "name",
             "vendor_code",
+            "vendor_type",
             "contact_person",
             "email",
             "phone",
@@ -42,12 +43,13 @@ class VendorForm(forms.ModelForm):
         widgets = {
             "name": forms.TextInput(attrs={
                 "class": "form-control",
-                "placeholder": "Enter supplier / company name",
+                "placeholder": "Enter vendor / company name",
             }),
             "vendor_code": forms.TextInput(attrs={
                 "class": "form-control",
                 "placeholder": "e.g. VND-001 (optional)",
             }),
+            "vendor_type": forms.Select(attrs={"class": "form-select"}),
             "contact_person": forms.TextInput(attrs={
                 "class": "form-control",
                 "placeholder": "Primary contact name (optional)",
@@ -86,6 +88,7 @@ class VendorForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["vendor_type"].label = "Vendor Type"
         if self.instance and self.instance.pk:
             self.initial["is_active"] = "True" if self.instance.is_active else "False"
 
@@ -155,9 +158,10 @@ class PurchaseForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        supplier_q = Q(is_active=True, vendor_type__in=Vendor.SUPPLIER_TYPES)
         if self.instance and self.instance.pk:
             self.fields["vendor"].queryset = Vendor.objects.filter(
-                Q(is_active=True) | Q(pk=self.instance.vendor_id)
+                supplier_q | Q(pk=self.instance.vendor_id)
             ).order_by("name")
             self.fields["assets"].queryset = Asset.objects.filter(
                 Q(purchase__isnull=True) | Q(purchase=self.instance)
@@ -168,7 +172,7 @@ class PurchaseForm(forms.ModelForm):
                 )
         else:
             self.fields["vendor"].queryset = Vendor.objects.filter(
-                is_active=True
+                supplier_q
             ).order_by("name")
             self.fields["assets"].queryset = Asset.objects.filter(
                 purchase__isnull=True
@@ -176,9 +180,16 @@ class PurchaseForm(forms.ModelForm):
 
     def clean_vendor(self):
         vendor = self.cleaned_data.get("vendor")
-        if vendor and not vendor.is_active:
-            if not (self.instance and self.instance.pk and vendor.pk == self.instance.vendor_id):
+        if vendor:
+            is_unchanged = bool(
+                self.instance and self.instance.pk and vendor.pk == self.instance.vendor_id
+            )
+            if not vendor.is_active and not is_unchanged:
                 raise forms.ValidationError("Cannot record a purchase for an inactive supplier.")
+            if not vendor.is_supplier and not is_unchanged:
+                raise forms.ValidationError(
+                    "Selected vendor is a Repair Shop only. Choose an active Supplier for purchases."
+                )
         return vendor
 
     def clean_invoice_number(self):

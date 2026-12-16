@@ -22,6 +22,7 @@ from .models import Purchase, Vendor
 VENDOR_AUDIT_FIELDS = (
     "name",
     "vendor_code",
+    "vendor_type",
     "contact_person",
     "email",
     "phone",
@@ -76,8 +77,17 @@ def vendor_list(request):
     elif selected_status == "inactive":
         vendors = vendors.filter(is_active=False)
     elif selected_status:
-        messages.warning(request, "Invalid supplier status filter ignored.")
+        messages.warning(request, "Invalid vendor status filter ignored.")
         selected_status = ""
+
+    valid_vendor_types = {choice[0] for choice in Vendor.VENDOR_TYPE_CHOICES}
+    selected_vendor_type = (request.GET.get("vendor_type") or "").strip().lower()
+    if selected_vendor_type:
+        if selected_vendor_type in valid_vendor_types:
+            vendors = vendors.filter(vendor_type=selected_vendor_type)
+        else:
+            messages.warning(request, "Invalid vendor type filter ignored.")
+            selected_vendor_type = ""
 
     vendors = vendors.order_by("name")
 
@@ -85,6 +95,8 @@ def vendor_list(request):
         total=Count("id"),
         active=Count("id", filter=Q(is_active=True)),
         inactive=Count("id", filter=Q(is_active=False)),
+        suppliers=Count("id", filter=Q(vendor_type__in=Vendor.SUPPLIER_TYPES)),
+        repair_shops=Count("id", filter=Q(vendor_type__in=Vendor.REPAIR_SHOP_TYPES)),
     )
 
     paginator = Paginator(vendors, 15)
@@ -96,6 +108,8 @@ def vendor_list(request):
         "summary": summary,
         "search_query": search_query,
         "selected_status": selected_status,
+        "selected_vendor_type": selected_vendor_type,
+        "vendor_type_choices": Vendor.VENDOR_TYPE_CHOICES,
         "filter_querystring": _build_querystring(request.GET),
     }
     return render(request, "vendors/vendor_list.html", context)
@@ -406,7 +420,11 @@ def purchase_list(request):
         "purchases": page_obj.object_list,
         "page_obj": page_obj,
         "summary": summary,
-        "vendors": Vendor.objects.order_by("name"),
+        "vendors": Vendor.objects.filter(
+            Q(vendor_type__in=Vendor.SUPPLIER_TYPES) | Q(purchases__isnull=False)
+        )
+        .distinct()
+        .order_by("name"),
         "search_query": search_query,
         "selected_vendor": selected_vendor,
         "date_from": raw_from,
