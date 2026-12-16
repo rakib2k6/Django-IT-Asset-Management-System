@@ -62,7 +62,7 @@ def _sync_asset_for_repair(asset, repair, target_status):
         other_active_maint = MaintenanceRecord.objects.filter(
             asset=asset,
             status="in_progress",
-        ).exists()
+        ).exclude(repair_request_id=repair.pk).exists()
         if other_active_maint:
             raise ValidationError({
                 "asset": "An in-progress maintenance record already exists for this asset."
@@ -90,7 +90,7 @@ def _sync_asset_for_repair(asset, repair, target_status):
         has_other_maint = MaintenanceRecord.objects.filter(
             asset=asset,
             status="in_progress",
-        ).exists()
+        ).exclude(repair_request_id=repair.pk).exists()
 
         if (
             not has_active_assignment

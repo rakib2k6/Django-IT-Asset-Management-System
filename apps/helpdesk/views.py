@@ -10,6 +10,8 @@ from django.utils.dateparse import parse_date
 
 from apps.employees.models import Employee
 from apps.activity_logs.services import log_activity
+from apps.maintenance.models import MaintenanceRecord
+from apps.warranty_repairs.models import RepairRequest
 
 from .models import SupportTicket, TicketComment
 from .forms import SupportTicketForm, TicketCommentForm
@@ -53,21 +55,38 @@ def get_allowed_status_transitions(status):
 
 @login_required
 def ticket_create(request):
+    can_create_for_others = (
+        request.user.is_superuser
+        or request.user.has_perm("helpdesk.add_supportticket")
+        or request.user.has_perm("helpdesk.change_supportticket")
+    )
     try:
-        employee = request.user.employee_profile
+        own_employee = request.user.employee_profile
     except Employee.DoesNotExist:
+        own_employee = None
+
+    if not can_create_for_others and own_employee is None:
         messages.error(
             request,
             "Your account is not linked to an employee profile."
         )
         return redirect("dashboard")
 
+    initial = {}
+    if can_create_for_others and own_employee is not None:
+        initial["employee"] = own_employee.pk
+
     if request.method == "POST":
-        form = SupportTicketForm(request.POST)
+        form = SupportTicketForm(
+            request.POST,
+            can_select_employee=can_create_for_others,
+        )
 
         if form.is_valid():
             ticket = form.save(commit=False)
-            ticket.employee = employee
+            if not can_create_for_others:
+                ticket.employee = own_employee
+            ticket.created_by = request.user
             ticket.save()
 
             log_activity(
@@ -75,7 +94,7 @@ def ticket_create(request):
                 action="CREATE",
                 module="Helpdesk",
                 instance=ticket,
-                description=f"Created ticket {ticket.ticket_id}",
+                description=f"Created ticket {ticket.ticket_id} for {ticket.employee.employee_id}",
                 request=request,
             )
 
@@ -89,7 +108,10 @@ def ticket_create(request):
                 pk=ticket.pk
             )
     else:
-        form = SupportTicketForm()
+        form = SupportTicketForm(
+            initial=initial,
+            can_select_employee=can_create_for_others,
+        )
 
     return render(
         request,
@@ -227,6 +249,7 @@ def ticket_detail(request, pk):
     ticket = get_object_or_404(
         SupportTicket.objects.select_related(
             "employee",
+            "created_by",
             "assigned_to",
             "asset",
             "reopened_by",
@@ -369,6 +392,23 @@ def ticket_detail(request, pk):
                 messages.error(
                     request,
                     "Resolution notes are required before resolving a ticket."
+                )
+
+            elif (
+                new_status == SupportTicket.STATUS_RESOLVED
+                and (
+                    ticket.repair_requests.filter(
+                        status__in=RepairRequest.OPEN_STATUSES
+                    ).exists()
+                    or MaintenanceRecord.objects.filter(
+                        repair_request__ticket=ticket,
+                        status__in=MaintenanceRecord.OPEN_STATUSES,
+                    ).exists()
+                )
+            ):
+                messages.error(
+                    request,
+                    "Complete or cancel all linked repair and maintenance work before resolving this ticket."
                 )
 
             else:
@@ -534,6 +574,14 @@ def ticket_detail(request, pk):
         if value in allowed_status_values
     ]
 
+    linked_repairs = (
+        ticket.repair_requests.select_related("asset", "repair_shop").order_by(
+            "-reported_date", "-created_at"
+        )
+        if is_manager or request.user.has_perm("warranty_repairs.view_repairrequest")
+        else []
+    )
+
     return render(
         request,
         "helpdesk/ticket_detail.html",
@@ -549,5 +597,6 @@ def ticket_detail(request, pk):
             "can_reopen": can_reopen,
             "status_choices": allowed_status_choices,
             "priority_choices": SupportTicket.PRIORITY_CHOICES,
+            "linked_repairs": linked_repairs,
         }
     )

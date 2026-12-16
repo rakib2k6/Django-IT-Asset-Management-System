@@ -1,5 +1,6 @@
 
 from django import forms
+from apps.employees.models import Employee
 from .models import SupportTicket, TicketComment
 
 
@@ -7,6 +8,7 @@ class SupportTicketForm(forms.ModelForm):
     class Meta:
         model = SupportTicket
         fields = [
+            "employee",
             "asset",
             "category",
             "priority",
@@ -15,6 +17,9 @@ class SupportTicketForm(forms.ModelForm):
         ]
 
         widgets = {
+            "employee": forms.Select(attrs={
+                "class": "form-select",
+            }),
             "asset": forms.Select(attrs={
                 "class": "form-select",
             }),
@@ -34,6 +39,16 @@ class SupportTicketForm(forms.ModelForm):
                 "placeholder": "Describe your issue in detail",
             }),
         }
+
+    def __init__(self, *args, can_select_employee=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if can_select_employee:
+            self.fields["employee"].queryset = Employee.objects.filter(
+                status="active"
+            ).order_by("employee_id")
+            self.fields["employee"].empty_label = "Select affected employee"
+        else:
+            self.fields.pop("employee", None)
 
 
 class TicketCommentForm(forms.ModelForm):

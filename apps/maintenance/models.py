@@ -44,6 +44,13 @@ class MaintenanceRecord(models.Model):
         on_delete=models.PROTECT,
         related_name="maintenance_records",
     )
+    repair_request = models.ForeignKey(
+        "warranty_repairs.RepairRequest",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="maintenance_records",
+    )
     issue_title = models.CharField(max_length=150)
     description = models.TextField()
     maintenance_type = models.CharField(

@@ -15,11 +15,13 @@ from apps.activity_logs.services import (
 )
 from apps.assets.models import Asset
 from apps.assignments.models import Assignment
+from apps.warranty_repairs.models import RepairRequest
 
 from .models import MaintenanceRecord
 
 MAINTENANCE_AUDIT_FIELDS = (
     "asset",
+    "repair_request",
     "issue_title",
     "maintenance_type",
     "priority",
@@ -165,12 +167,25 @@ def create_maintenance_record_atomic(form, user, request=None):
                 "asset": "An open maintenance record already exists for this asset."
             })
 
-        if asset.status != "available":
+        linked_repair = form.cleaned_data.get("repair_request")
+        if linked_repair and linked_repair.asset_id != asset.pk:
+            raise ValidationError({"repair_request": "Selected repair request belongs to a different asset."})
+
+        allows_existing_maint = bool(
+            linked_repair
+            and linked_repair.status in RepairRequest.ACTIVE_EXECUTION_STATUSES
+            and asset.status == "maintenance"
+        )
+        if asset.status != "available" and not allows_existing_maint:
             raise ValidationError({"asset": "Only available assets can enter maintenance."})
 
         old_asset_status = asset.get_status_display()
         record = form.save(commit=False)
-        record.previous_asset_status = asset.status
+        record.previous_asset_status = (
+            linked_repair.previous_asset_status
+            if allows_existing_maint and linked_repair
+            else asset.status
+        )
         record.created_by = user
         if record.status == "in_progress" and not record.start_date:
             record.start_date = timezone.localdate()
@@ -230,7 +245,10 @@ def _apply_status_to_asset(asset, current_record, new_status):
             .exclude(pk=current_record.pk)
             .exists()
         )
-        if not has_active_assignment and not has_other_open:
+        has_active_repair = RepairRequest.objects.filter(
+            asset=asset, status__in=RepairRequest.ACTIVE_EXECUTION_STATUSES
+        ).exists()
+        if not has_active_assignment and not has_other_open and not has_active_repair:
             asset.status = "available"
             asset.save(update_fields=["status", "updated_at"])
         return
@@ -253,7 +271,10 @@ def _apply_status_to_asset(asset, current_record, new_status):
             .exclude(pk=current_record.pk)
             .exists()
         )
-        if not has_active_assignment and not has_other_open and asset.status == "maintenance":
+        has_active_repair = RepairRequest.objects.filter(
+            asset=asset, status__in=RepairRequest.ACTIVE_EXECUTION_STATUSES
+        ).exists()
+        if not has_active_assignment and not has_other_open and not has_active_repair and asset.status == "maintenance":
             asset.status = restore_status
             asset.save(update_fields=["status", "updated_at"])
 

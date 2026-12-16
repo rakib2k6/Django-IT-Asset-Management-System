@@ -87,6 +87,20 @@
                             <div class="text-muted small">Service Provider</div>
                             <div class="fw-semibold">{{ record.service_provider|default:"—" }}</div>
                         </div>
+                        {% if record.repair_request %}
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Repair Request</div>
+                            <div class="fw-semibold">
+                                {% if perms.warranty_repairs.view_repairrequest %}
+                                <a href="{% url 'warranty_repairs:repair_detail' record.repair_request.pk %}" class="text-decoration-none">
+                                    {{ record.repair_request.repair_number }}
+                                </a>
+                                {% else %}
+                                {{ record.repair_request.repair_number }}
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
                         <div class="col-sm-6 col-md-4">
                             <div class="text-muted small">Reported Date</div>
                             <div class="fw-semibold">{{ record.reported_date|date:"Y-m-d" }}</div>

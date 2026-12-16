@@ -1,8 +1,10 @@
 from django import forms
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.assets.models import Asset
 from apps.assignments.models import Assignment
+from apps.warranty_repairs.models import RepairRequest
 
 from .models import MaintenanceRecord
 
@@ -23,6 +25,7 @@ class MaintenanceCreateForm(forms.ModelForm):
         model = MaintenanceRecord
         fields = [
             "asset",
+            "repair_request",
             "issue_title",
             "description",
             "maintenance_type",
@@ -36,6 +39,7 @@ class MaintenanceCreateForm(forms.ModelForm):
         ]
         widgets = {
             "asset": forms.Select(attrs={"class": "form-select"}),
+            "repair_request": forms.Select(attrs={"class": "form-select"}),
             "issue_title": forms.TextInput(attrs={
                 "class": "form-control",
                 "placeholder": "Brief issue summary (e.g. Battery swelling, SSD failure)",
@@ -75,6 +79,11 @@ class MaintenanceCreateForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["asset"].queryset = Asset.objects.select_related("category").order_by("asset_tag")
+        self.fields["repair_request"].queryset = RepairRequest.objects.filter(
+            status__in=RepairRequest.OPEN_STATUSES
+        ).select_related("asset").order_by("-reported_date")
+        self.fields["repair_request"].required = False
+        self.fields["repair_request"].empty_label = "— Optional Repair Request —"
 
     def clean_asset(self):
         asset = self.cleaned_data.get("asset")
@@ -97,7 +106,7 @@ class MaintenanceCreateForm(forms.ModelForm):
                 "An open maintenance record already exists for this asset."
             )
 
-        if asset.status != "available":
+        if asset.status not in ("available", "maintenance"):
             raise forms.ValidationError(
                 "Only available assets can enter maintenance."
             )
@@ -112,9 +121,26 @@ class MaintenanceCreateForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        asset = cleaned_data.get("asset")
+        repair_request = cleaned_data.get("repair_request")
         reported_date = cleaned_data.get("reported_date")
         start_date = cleaned_data.get("start_date")
         status = cleaned_data.get("status")
+
+        if asset and repair_request and repair_request.asset_id != asset.pk:
+            self.add_error(
+                "repair_request",
+                "Selected repair request belongs to a different asset.",
+            )
+        elif asset and asset.status == "maintenance":
+            if not (
+                repair_request
+                and repair_request.status in RepairRequest.ACTIVE_EXECUTION_STATUSES
+            ):
+                self.add_error(
+                    "asset",
+                    "Only available assets (or assets under a linked active repair request) can enter maintenance.",
+                )
 
         if status == "in_progress" and not start_date:
             today = timezone.localdate()
@@ -133,6 +159,7 @@ class MaintenanceUpdateForm(forms.ModelForm):
     class Meta:
         model = MaintenanceRecord
         fields = [
+            "repair_request",
             "issue_title",
             "description",
             "maintenance_type",
@@ -146,6 +173,7 @@ class MaintenanceUpdateForm(forms.ModelForm):
             "resolution_notes",
         ]
         widgets = {
+            "repair_request": forms.Select(attrs={"class": "form-select"}),
             "issue_title": forms.TextInput(attrs={"class": "form-control"}),
             "description": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
             "maintenance_type": forms.Select(attrs={"class": "form-select"}),
@@ -171,6 +199,12 @@ class MaintenanceUpdateForm(forms.ModelForm):
                 for choice in MaintenanceRecord.STATUS_CHOICES
                 if choice[0] in allowed
             ]
+            rep_q = Q(asset_id=self.instance.asset_id, status__in=RepairRequest.OPEN_STATUSES)
+            if self.instance.repair_request_id:
+                rep_q |= Q(pk=self.instance.repair_request_id)
+            self.fields["repair_request"].queryset = RepairRequest.objects.filter(rep_q).order_by("-reported_date")
+        self.fields["repair_request"].required = False
+        self.fields["repair_request"].empty_label = "— Optional Repair Request —"
 
     def clean_cost(self):
         cost = self.cleaned_data.get("cost")

@@ -6,6 +6,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.assets.models import Asset
+from apps.warranty_repairs.models import RepairRequest
 
 from .forms import MaintenanceCreateForm, MaintenanceUpdateForm
 from .models import MaintenanceRecord
@@ -46,6 +47,20 @@ def maintenance_create(request):
     asset_param = request.GET.get("asset")
     if asset_param and asset_param.isdigit():
         initial["asset"] = int(asset_param)
+    repair_param = request.GET.get("repair_request")
+    if repair_param and repair_param.isdigit():
+        repair_obj = (
+            RepairRequest.objects.select_related("asset", "repair_shop")
+            .filter(pk=int(repair_param))
+            .first()
+        )
+        if repair_obj:
+            initial["repair_request"] = repair_obj.pk
+            initial["asset"] = repair_obj.asset_id
+            initial["issue_title"] = f"Repair {repair_obj.repair_number}"
+            initial["description"] = repair_obj.problem_description
+            if repair_obj.repair_shop_id:
+                initial["service_provider"] = repair_obj.repair_shop.name
 
     if request.method == "POST":
         form = MaintenanceCreateForm(request.POST)
@@ -78,7 +93,9 @@ def maintenance_create(request):
 @permission_required("maintenance.view_maintenancerecord", raise_exception=True)
 def maintenance_detail(request, pk):
     record = get_object_or_404(
-        MaintenanceRecord.objects.select_related("asset", "asset__category", "created_by"),
+        MaintenanceRecord.objects.select_related(
+            "asset", "asset__category", "repair_request", "created_by"
+        ),
         pk=pk,
     )
     allowed_next = [
@@ -97,7 +114,9 @@ def maintenance_detail(request, pk):
 @permission_required("maintenance.change_maintenancerecord", raise_exception=True)
 def maintenance_update(request, pk):
     record = get_object_or_404(
-        MaintenanceRecord.objects.select_related("asset", "asset__category", "created_by"),
+        MaintenanceRecord.objects.select_related(
+            "asset", "asset__category", "repair_request", "created_by"
+        ),
         pk=pk,
     )
 

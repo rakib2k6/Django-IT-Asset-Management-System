@@ -64,6 +64,11 @@
                         </div>
 
                         <div class="col-md-6">
+                            <strong>Reported By (User):</strong><br>
+                            {% if ticket.created_by %}{{ ticket.created_by.username }}{% else %}—{% endif %}
+                        </div>
+
+                        <div class="col-md-6">
                             <strong>Asset:</strong><br>
                             {{ ticket.asset|default:"Not specified" }}
                         </div>
@@ -153,6 +158,58 @@
 
                 </div>
             </div>
+
+            <!-- Linked Repair Requests -->
+            {% if can_manage or linked_repairs %}
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-semibold">
+                        <i class="bi bi-wrench-adjustable me-2 text-primary"></i>
+                        Linked Repair Requests
+                    </h5>
+                    {% if perms.warranty_repairs.add_repairrequest and ticket.status != 'resolved' and ticket.status != 'closed' %}
+                    <a href="{% url 'warranty_repairs:repair_create' %}?ticket={{ ticket.pk }}"
+                       class="btn btn-sm btn-primary">
+                        <i class="bi bi-plus-circle me-1"></i>Create Repair Request
+                    </a>
+                    {% endif %}
+                </div>
+                <div class="card-body p-0">
+                    {% if linked_repairs %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4">Repair #</th>
+                                    <th>Asset</th>
+                                    <th>Type / Shop</th>
+                                    <th>Status</th>
+                                    <th class="text-end pe-4">View</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for rep in linked_repairs %}
+                                <tr>
+                                    <td class="ps-4 fw-semibold">{{ rep.repair_number }}</td>
+                                    <td>{{ rep.asset.asset_tag }} - {{ rep.asset.name }}</td>
+                                    <td class="small">{{ rep.get_repair_type_display }}{% if rep.repair_shop %} &middot; {{ rep.repair_shop.name }}{% endif %}</td>
+                                    <td><span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ rep.get_status_display }}</span></td>
+                                    <td class="text-end pe-4">
+                                        <a href="{% url 'warranty_repairs:repair_detail' rep.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-center py-3 text-muted small">
+                        No repair requests linked to this ticket yet.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
 
             <!-- Comments and Updates -->
             <div class="card border-0 shadow-sm mb-4">
