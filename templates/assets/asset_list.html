@@ -181,9 +181,7 @@
                             <th>Serial Number</th>
                             <th>Purchase Price</th>
                             <th>Status</th>
-                            {% if perms.assets.change_asset or perms.assets.delete_asset or perms.maintenance.view_maintenancerecord %}
-                                <th class="text-center pe-4">Actions</th>
-                            {% endif %}
+                            <th class="text-center pe-4">Actions</th>
                         </tr>
                     </thead>
 
@@ -193,9 +191,9 @@
                         <tr>
 
                             <td class="ps-4">
-                                <span class="fw-bold text-primary">
+                                <a href="{% url 'asset_detail' asset.pk %}" class="fw-bold text-primary text-decoration-none">
                                     {{ asset.asset_tag }}
-                                </span>
+                                </a>
                             </td>
 
                             <td>
@@ -277,9 +275,14 @@
                                 {% endif %}
                             </td>
 
-                            {% if perms.assets.change_asset or perms.assets.delete_asset or perms.maintenance.view_maintenancerecord %}
                             <td class="text-center pe-4">
                                 <div class="d-flex justify-content-center gap-2">
+
+                                    <a href="{% url 'asset_detail' asset.pk %}"
+                                       class="btn btn-sm btn-outline-primary"
+                                       title="View Asset Lifecycle">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
 
                                     {% if perms.maintenance.view_maintenancerecord %}
                                     <a href="{% url 'maintenance:asset_history' asset.pk %}"
@@ -307,13 +310,12 @@
 
                                 </div>
                             </td>
-                            {% endif %}
 
                         </tr>
 
                         {% empty %}
                         <tr>
-                            <td colspan="{% if perms.assets.change_asset or perms.assets.delete_asset or perms.maintenance.view_maintenancerecord %}9{% else %}8{% endif %}" class="text-center py-5">
+                            <td colspan="9" class="text-center py-5">
 
                                 <div class="mb-3">
                                     <i class="bi bi-laptop text-secondary"

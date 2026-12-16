@@ -34,7 +34,11 @@ ALLOWED_HOSTS = [
     for host in os.getenv("ALLOWED_HOSTS", "").split(",")
     if host.strip()
 ]
-
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 # Application definition
 
 INSTALLED_APPS = [
@@ -53,7 +57,8 @@ INSTALLED_APPS = [
     "apps.maintenance.apps.MaintenanceConfig",
     "apps.activity_logs.apps.ActivityLogsConfig",
     "apps.vendors.apps.VendorsConfig",
-	"apps.helpdesk.apps.HelpdeskConfig",
+    "apps.helpdesk.apps.HelpdeskConfig",
+    "apps.warranty_repairs.apps.WarrantyRepairsConfig",
 
     
 ]
@@ -145,6 +150,9 @@ STATICFILES_DIRS =[
 ]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -193,6 +201,7 @@ JAZZMIN_SETTINGS = {
         "apps.maintenance": "fas fa-tools",
         "apps.activity_logs": "fas fa-history",
         "apps.vendors": "fas fa-truck",
+        "apps.warranty_repairs": "fas fa-shield-alt",
     },
 
     # UI settings

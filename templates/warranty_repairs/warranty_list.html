@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+
+{% block title %}Warranty Management | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Warranty &amp; Repair Management
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-shield-check me-2"></i>
+                Warranty Management
+            </h2>
+            <p class="text-muted mb-0">
+                Track manufacturer, seller, and extended IT asset warranties, expiry windows, and coverage documents.
+            </p>
+        </div>
+
+        {% if perms.warranty_repairs.add_assetwarranty %}
+        <a href="{% url 'warranty_repairs:warranty_create' %}" class="btn btn-primary px-3 py-2">
+            <i class="bi bi-plus-circle me-1"></i>
+            Add Warranty
+        </a>
+        {% endif %}
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3 me-3">
+                        <i class="bi bi-shield fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Total Warranties</div>
+                        <h3 class="fw-bold mb-0">{{ summary.total|default:0 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-success bg-opacity-10 text-success p-3 me-3">
+                        <i class="bi bi-shield-check fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Currently Active</div>
+                        <h3 class="fw-bold mb-0">{{ summary.active|default:0 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3 me-3">
+                        <i class="bi bi-hourglass-split fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Expiring (30 Days)</div>
+                        <h3 class="fw-bold mb-0">{{ summary.expiring_soon|default:0 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-danger bg-opacity-10 text-danger p-3 me-3">
+                        <i class="bi bi-shield-x fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Expired</div>
+                        <h3 class="fw-bold mb-0">{{ summary.expired|default:0 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filter -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom py-3">
+            <h5 class="fw-bold mb-1">
+                <i class="bi bi-funnel text-primary me-2"></i>
+                Search &amp; Filter Warranties
+            </h5>
+            <small class="text-muted">
+                Filter by expiry window, warranty status, type, asset, or reference number.
+            </small>
+        </div>
+
+        <div class="card-body p-4">
+            <form method="GET">
+                <div class="row g-3">
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label for="id_q" class="form-label fw-semibold">Search</label>
+                        <input
+                            id="id_q"
+                            type="text"
+                            name="q"
+                            class="form-control"
+                            placeholder="Asset tag, name, warranty #, provider..."
+                            value="{{ search_query }}"
+                        >
+                    </div>
+
+                    <div class="col-12 col-sm-6 col-md-3 col-lg-3">
+                        <label for="id_status" class="form-label fw-semibold">Status / Expiry</label>
+                        <select id="id_status" name="status" class="form-select">
+                            <option value="">All Warranties</option>
+                            <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active (Not Expired)</option>
+                            <option value="expiring_30" {% if selected_status == 'expiring_30' %}selected{% endif %}>Expiring in 30 Days</option>
+                            <option value="expiring_60" {% if selected_status == 'expiring_60' %}selected{% endif %}>Expiring in 60 Days</option>
+                            <option value="expiring_90" {% if selected_status == 'expiring_90' %}selected{% endif %}>Expiring in 90 Days</option>
+                            <option value="expired" {% if selected_status == 'expired' %}selected{% endif %}>Expired</option>
+                            <option value="claimed" {% if selected_status == 'claimed' %}selected{% endif %}>Claimed</option>
+                            <option value="cancelled" {% if selected_status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-sm-6 col-md-2 col-lg-2">
+                        <label for="id_warranty_type" class="form-label fw-semibold">Type</label>
+                        <select id="id_warranty_type" name="warranty_type" class="form-select">
+                            <option value="">All Types</option>
+                            {% for value, label in type_choices %}
+                            <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-3 col-lg-2">
+                        <label for="id_asset" class="form-label fw-semibold">Asset</label>
+                        <select id="id_asset" name="asset" class="form-select">
+                            <option value="">All Assets</option>
+                            {% for a in assets %}
+                            <option value="{{ a.pk }}" {% if selected_asset == a.pk|stringformat:"s" %}selected{% endif %}>
+                                {{ a.asset_tag }} - {{ a.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-lg-2 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="bi bi-search me-1"></i>Filter
+                        </button>
+                        <a href="{% url 'warranty_repairs:warranty_list' %}" class="btn btn-outline-secondary" title="Reset">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Warranty Table -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-table text-primary me-2"></i>
+                Warranty Records
+            </h5>
+            <span class="text-muted small">
+                Showing {{ page_obj.paginator.count }} record{{ page_obj.paginator.count|pluralize }}
+            </span>
+        </div>
+
+        <div class="card-body p-0">
+            {% if warranties %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Asset</th>
+                            <th>Reference / Type</th>
+                            <th>Provider</th>
+                            <th>Start Date</th>
+                            <th>End Date</th>
+                            <th>Status</th>
+                            <th>Document</th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for warranty in warranties %}
+                        <tr>
+                            <td class="ps-4">
+                                {% if perms.assets.view_asset %}
+                                <a href="{% url 'asset_detail' warranty.asset.pk %}" class="fw-bold text-primary text-decoration-none">
+                                    {{ warranty.asset.asset_tag }}
+                                </a>
+                                {% else %}
+                                <span class="fw-bold text-dark">{{ warranty.asset.asset_tag }}</span>
+                                {% endif %}
+                                <div class="small text-muted">{{ warranty.asset.name }}</div>
+                            </td>
+                            <td>
+                                <a href="{% url 'warranty_repairs:warranty_detail' warranty.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ warranty.warranty_number|default:"(No Ref #)" }}
+                                </a>
+                                <div class="small text-muted">{{ warranty.get_warranty_type_display }}</div>
+                            </td>
+                            <td class="small">
+                                {% if warranty.warranty_provider %}
+                                    {% if perms.vendors.view_vendor %}
+                                    <a href="{% url 'vendors:vendor_detail' warranty.warranty_provider.pk %}" class="text-decoration-none">
+                                        {{ warranty.warranty_provider.name }}
+                                    </a>
+                                    {% else %}
+                                    {{ warranty.warranty_provider.name }}
+                                    {% endif %}
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">{{ warranty.start_date|date:"Y-m-d" }}</td>
+                            <td class="small">
+                                <span class="fw-semibold">{{ warranty.end_date|date:"Y-m-d" }}</span>
+                                {% if warranty.is_expiring_soon %}
+                                <div class="small text-warning-emphasis">{{ warranty.days_remaining }} day{{ warranty.days_remaining|pluralize }} left</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if warranty.effective_status == 'active' %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">
+                                    <i class="bi bi-check-circle me-1"></i>Active
+                                </span>
+                                {% elif warranty.effective_status == 'expired' %}
+                                <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger">
+                                    <i class="bi bi-x-circle me-1"></i>Expired
+                                </span>
+                                {% elif warranty.effective_status == 'claimed' %}
+                                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">
+                                    <i class="bi bi-file-earmark-check me-1"></i>Claimed
+                                </span>
+                                {% else %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">
+                                    Cancelled
+                                </span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if warranty.document %}
+                                <a href="{% url 'warranty_repairs:warranty_document_download' warranty.pk %}" class="btn btn-sm btn-outline-secondary" title="Download Warranty Document">
+                                    <i class="bi bi-paperclip me-1"></i>File
+                                </a>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'warranty_repairs:warranty_detail' warranty.pk %}" class="btn btn-outline-primary" title="View Warranty">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    {% if perms.warranty_repairs.change_assetwarranty %}
+                                    <a href="{% url 'warranty_repairs:warranty_update' warranty.pk %}" class="btn btn-outline-warning" title="Edit Warranty">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    {% endif %}
+                                    {% if perms.warranty_repairs.delete_assetwarranty %}
+                                    <a href="{% url 'warranty_repairs:warranty_delete' warranty.pk %}" class="btn btn-outline-danger" title="Delete Warranty">
+                                        <i class="bi bi-trash"></i>
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if page_obj.has_other_pages %}
+            <div class="card-footer bg-white py-3">
+                <nav aria-label="Warranty pagination">
+                    <ul class="pagination pagination-sm justify-content-end mb-0">
+                        {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                        </li>
+                        {% endif %}
+                        <li class="page-item disabled">
+                            <span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                        </li>
+                        {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+
+            {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-shield display-5 d-block mb-2"></i>
+                <p class="mb-2">No warranty records matched your criteria.</p>
+                {% if perms.warranty_repairs.add_assetwarranty %}
+                <a href="{% url 'warranty_repairs:warranty_create' %}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-plus-circle me-1"></i>Register Warranty
+                </a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -112,12 +112,12 @@
                 {% if perms.assets.view_asset %}
                 <li>
                     <a href="{% url 'asset_list' %}"
-                       class="sidebar-link {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' %}active{% endif %}"
+                       class="sidebar-link {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_detail' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' %}active{% endif %}"
                        title="Assets"
                        data-bs-toggle="tooltip"
                        data-bs-placement="right"
                        data-bs-title="Assets"
-                       {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' %}aria-current="page"{% endif %}>
+                       {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_detail' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' %}aria-current="page"{% endif %}>
                         <i class="bi bi-laptop" aria-hidden="true"></i>
                         <span class="sidebar-link-text">Assets</span>
                     </a>
@@ -167,6 +167,32 @@
                         <i class="bi bi-tools" aria-hidden="true"></i>
                         <span class="sidebar-link-text">Maintenance</span>
                     </a>
+                </li>
+                {% endif %}
+
+                {% if perms.warranty_repairs.view_assetwarranty %}
+                <li>
+                    <button type="button"
+                            class="sidebar-link sidebar-dropdown-toggle w-100 border-0 text-start {% if app_name == 'warranty_repairs' %}active{% endif %}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#warrantyRepairsSubmenu"
+                            aria-expanded="{% if app_name == 'warranty_repairs' %}true{% else %}false{% endif %}"
+                            aria-controls="warrantyRepairsSubmenu"
+                            title="Warranty &amp; Repairs">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                        <span class="sidebar-link-text flex-grow-1">Warranty &amp; Repairs</span>
+                        <i class="bi bi-chevron-down sidebar-chevron" aria-hidden="true"></i>
+                    </button>
+                    <ul class="sidebar-submenu collapse {% if app_name == 'warranty_repairs' %}show{% endif %}"
+                        id="warrantyRepairsSubmenu">
+                        <li>
+                            <a href="{% url 'warranty_repairs:warranty_list' %}"
+                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' %}active{% endif %}">
+                                <i class="bi bi-shield" aria-hidden="true"></i>
+                                <span>Warranty Management</span>
+                            </a>
+                        </li>
+                    </ul>
                 </li>
                 {% endif %}
 

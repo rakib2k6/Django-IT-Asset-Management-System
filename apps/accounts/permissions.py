@@ -76,6 +76,19 @@ MODULE_PERMISSION_CONFIG = [
         },
     },
     {
+        "key": "asset_warranties",
+        "label": "Warranty Management",
+        "description": "Manage asset warranties, expiry dates, and coverage documents.",
+        "icon": "bi-shield-check",
+        "app_label": "warranty_repairs",
+        "actions": {
+            "view": "view_assetwarranty",
+            "add": "add_assetwarranty",
+            "edit": "change_assetwarranty",
+            "delete": "delete_assetwarranty",
+        },
+    },
+    {
         "key": "vendors",
         "label": "Vendors / Suppliers",
         "description": "View, create, update, and manage IT equipment suppliers.",
@@ -252,6 +265,9 @@ def get_user_landing_url(user):
 
     if user.has_perm("maintenance.view_maintenancerecord"):
         return reverse("maintenance:maintenance_list")
+
+    if user.has_perm("warranty_repairs.view_assetwarranty"):
+        return reverse("warranty_repairs:warranty_list")
 
     if user.has_perm("vendors.view_vendor"):
         return reverse("vendors:vendor_list")

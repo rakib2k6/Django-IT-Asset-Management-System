@@ -219,3 +219,38 @@ def asset_delete(request, pk):
 
     return render(request, "assets/asset_confirm_delete.html", context)
 
+
+@login_required
+@permission_required("assets.view_asset", raise_exception=True)
+def asset_detail(request, pk):
+    asset = get_object_or_404(
+        Asset.objects.select_related("category", "purchase", "purchase__vendor"),
+        pk=pk,
+    )
+    can_view_warranties = request.user.has_perm("warranty_repairs.view_assetwarranty")
+    can_view_assignments = request.user.has_perm("assignments.view_assignment")
+
+    warranties = (
+        asset.warranties.select_related("warranty_provider").order_by("-end_date", "-created_at")
+        if can_view_warranties
+        else []
+    )
+    assignments = (
+        asset.assignments.select_related("employee").order_by("-assigned_date", "-created_at")
+        if can_view_assignments
+        else []
+    )
+
+    return render(
+        request,
+        "assets/asset_detail.html",
+        {
+            "asset": asset,
+            "can_view_warranties": can_view_warranties,
+            "can_view_assignments": can_view_assignments,
+            "warranties": warranties,
+            "assignments": assignments,
+        },
+    )
+
+

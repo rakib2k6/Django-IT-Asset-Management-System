@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+
+{% block title %}{{ asset.asset_tag }} - Asset Lifecycle | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Asset Lifecycle Record
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-laptop me-2"></i>
+                {{ asset.asset_tag }} &mdash; {{ asset.name }}
+            </h2>
+            <p class="text-muted mb-0">
+                {{ asset.category.name }} &middot;
+                {% if asset.status == "available" %}
+                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">Available</span>
+                {% elif asset.status == "assigned" %}
+                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">Assigned</span>
+                {% elif asset.status == "maintenance" %}
+                <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis">Maintenance</span>
+                {% else %}
+                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">Retired</span>
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'asset_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>
+                All Assets
+            </a>
+            {% if perms.warranty_repairs.add_assetwarranty %}
+            <a href="{% url 'warranty_repairs:warranty_create' %}?asset={{ asset.pk }}" class="btn btn-outline-primary">
+                <i class="bi bi-shield-plus me-1"></i>
+                Add Warranty
+            </a>
+            {% endif %}
+            {% if perms.assets.change_asset %}
+            <a href="{% url 'asset_update' asset.pk %}" class="btn btn-warning">
+                <i class="bi bi-pencil me-1"></i>
+                Edit Asset
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Asset Specifications & Purchase -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-cpu text-primary me-2"></i>
+                        Asset Details
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-4 text-muted small">Asset Tag</dt>
+                        <dd class="col-8 fw-semibold">{{ asset.asset_tag }}</dd>
+
+                        <dt class="col-4 text-muted small">Category</dt>
+                        <dd class="col-8">{{ asset.category.name }}</dd>
+
+                        <dt class="col-4 text-muted small">Brand / Model</dt>
+                        <dd class="col-8">{{ asset.brand|default:"—" }} / {{ asset.model_number|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">Serial Number</dt>
+                        <dd class="col-8">{{ asset.serial_number|default:"—" }}</dd>
+
+                        <dt class="col-4 text-muted small">Description</dt>
+                        <dd class="col-8">{{ asset.description|default:"—"|linebreaksbr }}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-receipt text-primary me-2"></i>
+                        Purchase &amp; Supplier
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-4 text-muted small">Supplier</dt>
+                        <dd class="col-8">
+                            {% if asset.purchase %}
+                                {% if perms.vendors.view_vendor %}
+                                <a href="{% url 'vendors:vendor_detail' asset.purchase.vendor.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ asset.purchase.vendor.name }}
+                                </a>
+                                {% else %}
+                                {{ asset.purchase.vendor.name }}
+                                {% endif %}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Invoice Number</dt>
+                        <dd class="col-8">
+                            {% if asset.purchase %}
+                                {% if perms.vendors.view_purchase %}
+                                <a href="{% url 'vendors:purchase_detail' asset.purchase.pk %}" class="text-decoration-none">
+                                    {{ asset.purchase.invoice_number }}
+                                </a>
+                                {% else %}
+                                {{ asset.purchase.invoice_number }}
+                                {% endif %}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Purchase Date</dt>
+                        <dd class="col-8">{% if asset.purchase %}{{ asset.purchase.purchase_date|date:"Y-m-d" }}{% else %}—{% endif %}</dd>
+
+                        <dt class="col-4 text-muted small">Purchase Price</dt>
+                        <dd class="col-8">{% if asset.purchase_price is not None %}{{ asset.purchase_price|floatformat:2 }}{% else %}—{% endif %}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Warranty History -->
+    {% if can_view_warranties %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-shield-check text-primary me-2"></i>
+                Warranty History
+            </h5>
+            {% if perms.warranty_repairs.add_assetwarranty %}
+            <a href="{% url 'warranty_repairs:warranty_create' %}?asset={{ asset.pk }}" class="btn btn-sm btn-primary">
+                <i class="bi bi-plus-circle me-1"></i>Add Warranty
+            </a>
+            {% endif %}
+        </div>
+        <div class="card-body p-0">
+            {% if warranties %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Warranty #</th>
+                            <th>Type</th>
+                            <th>Provider</th>
+                            <th>Start</th>
+                            <th>End</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for w in warranties %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ w.warranty_number|default:"(No Ref #)" }}</td>
+                            <td class="small">{{ w.get_warranty_type_display }}</td>
+                            <td class="small">{% if w.warranty_provider %}{{ w.warranty_provider.name }}{% else %}—{% endif %}</td>
+                            <td class="small text-muted">{{ w.start_date|date:"Y-m-d" }}</td>
+                            <td class="small fw-semibold">{{ w.end_date|date:"Y-m-d" }}</td>
+                            <td>
+                                <span class="badge rounded-pill {% if w.effective_status == 'active' %}bg-success bg-opacity-10 text-success{% elif w.effective_status == 'expired' %}bg-danger bg-opacity-10 text-danger{% else %}bg-secondary bg-opacity-10 text-secondary{% endif %}">
+                                    {{ w.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'warranty_repairs:warranty_detail' w.pk %}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No warranty records registered for this asset yet.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Assignment History -->
+    {% if can_view_assignments %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-arrow-left-right text-primary me-2"></i>
+                Assignment History
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            {% if assignments %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Employee</th>
+                            <th>Department</th>
+                            <th>Assigned Date</th>
+                            <th>Return Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for assign in assignments %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ assign.employee }}</td>
+                            <td class="small text-muted">{{ assign.employee.department }}</td>
+                            <td class="small">{{ assign.assigned_date|date:"Y-m-d" }}</td>
+                            <td class="small">{{ assign.return_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td>
+                                {% if assign.return_date %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">Returned</span>
+                                {% else %}
+                                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">Active</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No assignment history for this asset yet.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}

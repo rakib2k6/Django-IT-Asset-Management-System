@@ -21,4 +21,5 @@ urlpatterns = [
     path("vendors/", include("apps.vendors.urls")),
     path("activity-logs/", include("apps.activity_logs.urls")),
     path("helpdesk/", include("apps.helpdesk.urls")),
+    path("warranty-repairs/", include("apps.warranty_repairs.urls")),
 ]
