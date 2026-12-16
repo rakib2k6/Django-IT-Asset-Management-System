@@ -89,6 +89,18 @@ MODULE_PERMISSION_CONFIG = [
         },
     },
     {
+        "key": "warranty_claims",
+        "label": "Warranty Claims",
+        "description": "File, review, approve, reject, and complete warranty claims.",
+        "icon": "bi-file-earmark-medical",
+        "app_label": "warranty_repairs",
+        "actions": {
+            "view": "view_warrantyclaim",
+            "add": "add_warrantyclaim",
+            "edit": "change_warrantyclaim",
+        },
+    },
+    {
         "key": "vendors",
         "label": "Vendors / Suppliers",
         "description": "View, create, update, and manage IT equipment suppliers.",
@@ -268,6 +280,9 @@ def get_user_landing_url(user):
 
     if user.has_perm("warranty_repairs.view_assetwarranty"):
         return reverse("warranty_repairs:warranty_list")
+
+    if user.has_perm("warranty_repairs.view_warrantyclaim"):
+        return reverse("warranty_repairs:claim_list")
 
     if user.has_perm("vendors.view_vendor"):
         return reverse("vendors:vendor_list")

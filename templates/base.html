@@ -170,7 +170,7 @@
                 </li>
                 {% endif %}
 
-                {% if perms.warranty_repairs.view_assetwarranty %}
+                {% if perms.warranty_repairs.view_assetwarranty or perms.warranty_repairs.view_warrantyclaim %}
                 <li>
                     <button type="button"
                             class="sidebar-link sidebar-dropdown-toggle w-100 border-0 text-start {% if app_name == 'warranty_repairs' %}active{% endif %}"
@@ -185,6 +185,7 @@
                     </button>
                     <ul class="sidebar-submenu collapse {% if app_name == 'warranty_repairs' %}show{% endif %}"
                         id="warrantyRepairsSubmenu">
+                        {% if perms.warranty_repairs.view_assetwarranty %}
                         <li>
                             <a href="{% url 'warranty_repairs:warranty_list' %}"
                                class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' %}active{% endif %}">
@@ -192,6 +193,16 @@
                                 <span>Warranty Management</span>
                             </a>
                         </li>
+                        {% endif %}
+                        {% if perms.warranty_repairs.view_warrantyclaim %}
+                        <li>
+                            <a href="{% url 'warranty_repairs:claim_list' %}"
+                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'claim_list' or app_name == 'warranty_repairs' and url_name == 'claim_create' or app_name == 'warranty_repairs' and url_name == 'claim_detail' or app_name == 'warranty_repairs' and url_name == 'claim_update' %}active{% endif %}">
+                                <i class="bi bi-file-earmark-medical" aria-hidden="true"></i>
+                                <span>Warranty Claims</span>
+                            </a>
+                        </li>
+                        {% endif %}
                     </ul>
                 </li>
                 {% endif %}

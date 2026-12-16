@@ -13,7 +13,7 @@ from apps.activity_logs.models import AuditLog
 from apps.assets.models import Asset, AssetCategory
 from apps.vendors.models import Purchase, Vendor
 
-from .models import AssetWarranty
+from .models import AssetWarranty, WarrantyClaim
 
 User = get_user_model()
 
@@ -189,3 +189,119 @@ class WarrantyManagementSprint2Tests(TestCase):
             self.assertContains(asset_resp, "WRN-MFG-001")
             self.assertContains(asset_resp, "WRN-EXT-002")
             self.assertContains(asset_resp, "INV-WR-101")
+
+
+class WarrantyClaimSprint3Tests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="clm_admin",
+            email="clm_admin@example.com",
+            first_name="CLM",
+            last_name="Admin",
+            password="pass",
+        )
+        self.blocked = User.objects.create_user(
+            username="clm_blocked",
+            email="clm_blocked@example.com",
+            first_name="CLM",
+            last_name="Blocked",
+            password="pass",
+        )
+        self.category = AssetCategory.objects.create(name="Monitors")
+        self.vendor = Vendor.objects.create(
+            name="LG Care BD",
+            vendor_code="V-LG",
+            vendor_type=Vendor.TYPE_SUPPLIER,
+            is_active=True,
+        )
+        self.asset = Asset.objects.create(
+            asset_tag="MON-CLM-01",
+            name="LG UltraSharp",
+            category=self.category,
+            status="available",
+        )
+        today = timezone.localdate()
+        self.active_warranty = AssetWarranty.objects.create(
+            asset=self.asset,
+            warranty_provider=self.vendor,
+            warranty_number="WRN-LG-1",
+            warranty_type=AssetWarranty.TYPE_MANUFACTURER,
+            start_date=today - timedelta(days=30),
+            end_date=today + timedelta(days=300),
+            status=AssetWarranty.STATUS_ACTIVE,
+            created_by=self.superuser,
+        )
+        self.expired_warranty = AssetWarranty.objects.create(
+            asset=self.asset,
+            warranty_provider=self.vendor,
+            warranty_number="WRN-LG-OLD",
+            warranty_type=AssetWarranty.TYPE_SELLER,
+            start_date=today - timedelta(days=400),
+            end_date=today - timedelta(days=10),
+            status=AssetWarranty.STATUS_EXPIRED,
+            created_by=self.superuser,
+        )
+
+    def test_claim_lifecycle_validation_and_permissions(self):
+        today = timezone.localdate()
+        self.client.force_login(self.blocked)
+        self.assertEqual(self.client.get(reverse("warranty_repairs:claim_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("warranty_repairs:claim_create")).status_code, 403)
+
+        self.client.force_login(self.superuser)
+        # Cannot file against expired warranty
+        expired_resp = self.client.post(
+            reverse("warranty_repairs:claim_create"),
+            {
+                "warranty": self.expired_warranty.pk,
+                "claim_date": today.isoformat(),
+                "claim_status": WarrantyClaim.STATUS_SUBMITTED,
+                "description": "Screen flicker",
+            },
+        )
+        self.assertEqual(expired_resp.status_code, 200)
+        self.assertTrue(expired_resp.context["form"].errors.get("warranty"))
+
+        # File valid claim against active warranty
+        create_resp = self.client.post(
+            reverse("warranty_repairs:claim_create"),
+            {
+                "warranty": self.active_warranty.pk,
+                "claim_date": today.isoformat(),
+                "claim_status": WarrantyClaim.STATUS_SUBMITTED,
+                "claim_amount": "150.00",
+                "description": "Display dead pixels",
+            },
+        )
+        claim = WarrantyClaim.objects.get(warranty=self.active_warranty)
+        self.assertTrue(claim.claim_number.startswith("CLM-"))
+        self.assertEqual(claim.vendor, self.vendor)
+        self.assertRedirects(create_resp, reverse("warranty_repairs:claim_detail", args=[claim.pk]))
+
+        # Invalid jump submitted -> completed blocked
+        bad_trans = self.client.post(
+            reverse("warranty_repairs:claim_detail", args=[claim.pk]),
+            {"target_status": WarrantyClaim.STATUS_COMPLETED},
+        )
+        self.assertEqual(bad_trans.status_code, 200)
+        claim.refresh_from_db()
+        self.assertEqual(claim.claim_status, WarrantyClaim.STATUS_SUBMITTED)
+
+        # Valid transitions: submitted -> under_review -> approved -> completed
+        for next_st in (
+            WarrantyClaim.STATUS_UNDER_REVIEW,
+            WarrantyClaim.STATUS_APPROVED,
+            WarrantyClaim.STATUS_COMPLETED,
+        ):
+            self.client.post(
+                reverse("warranty_repairs:claim_detail", args=[claim.pk]),
+                {"target_status": next_st, "resolution_notes": f"Moved to {next_st}"},
+            )
+        claim.refresh_from_db()
+        self.assertEqual(claim.claim_status, WarrantyClaim.STATUS_COMPLETED)
+        self.assertIsNotNone(claim.resolved_date)
+        self.assertEqual(
+            AuditLog.objects.filter(module="WarrantyClaim").count(),
+            4,
+        )
+

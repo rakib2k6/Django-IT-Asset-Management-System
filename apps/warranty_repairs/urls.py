@@ -15,4 +15,8 @@ urlpatterns = [
         views.warranty_document_download,
         name="warranty_document_download",
     ),
+    path("claims/", views.claim_list, name="claim_list"),
+    path("claims/create/", views.claim_create, name="claim_create"),
+    path("claims/<int:pk>/", views.claim_detail, name="claim_detail"),
+    path("claims/<int:pk>/edit/", views.claim_update, name="claim_update"),
 ]

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AssetWarranty
+from .models import AssetWarranty, WarrantyClaim
 
 
 @admin.register(AssetWarranty)
@@ -25,6 +25,33 @@ class AssetWarrantyAdmin(admin.ModelAdmin):
     )
     readonly_fields = ("created_by", "created_at", "updated_at")
     ordering = ("-end_date", "-created_at")
+
+    def save_model(self, request, obj, form, change):
+        if not change and not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(WarrantyClaim)
+class WarrantyClaimAdmin(admin.ModelAdmin):
+    list_display = (
+        "claim_number",
+        "warranty",
+        "vendor",
+        "claim_date",
+        "claim_status",
+        "claim_amount",
+        "resolved_date",
+    )
+    list_filter = ("claim_status", "claim_date")
+    search_fields = (
+        "claim_number",
+        "warranty__asset__asset_tag",
+        "warranty__warranty_number",
+        "vendor__name",
+    )
+    readonly_fields = ("claim_number", "created_by", "created_at", "updated_at")
+    ordering = ("-claim_date", "-created_at")
 
     def save_model(self, request, obj, form, change):
         if not change and not obj.created_by_id:
