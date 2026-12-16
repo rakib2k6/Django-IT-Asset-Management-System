@@ -189,3 +189,32 @@ class TicketComment(models.Model):
 
     def __str__(self):
         return f"{self.ticket.ticket_id} - {self.author.username}"
+
+
+def get_helpdesk_technicians():
+    """Return active users eligible to handle Helpdesk tickets (Superusers or permitted Normal Users)."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+
+    User = get_user_model()
+    helpdesk_codenames = (
+        "change_supportticket",
+        "assign_supportticket",
+        "resolve_supportticket",
+    )
+    return (
+        User.objects.filter(is_active=True)
+        .filter(
+            Q(is_superuser=True)
+            | Q(
+                user_permissions__content_type__app_label="helpdesk",
+                user_permissions__codename__in=helpdesk_codenames,
+            )
+            | Q(
+                groups__permissions__content_type__app_label="helpdesk",
+                groups__permissions__codename__in=helpdesk_codenames,
+            )
+        )
+        .distinct()
+        .order_by("username")
+    )

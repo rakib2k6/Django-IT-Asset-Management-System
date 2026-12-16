@@ -291,10 +291,10 @@
         <!-- Right Column -->
         <div class="col-lg-4">
 
-            {% if can_manage %}
+            {% if can_manage or can_assign %}
 
                 <!-- Assign Technician -->
-                {% if ticket.status == "open" or ticket.status == "reopened" %}
+                {% if can_assign and ticket.status == "open" or can_assign and ticket.status == "reopened" %}
                     <div class="card border-0 shadow-sm mb-4">
 
                         <div class="card-header bg-white py-3">
@@ -330,7 +330,7 @@
 
                                 {% if not technicians %}
                                     <small class="text-danger d-block mt-2">
-                                        No active staff users are available.
+                                        No eligible active technicians are available.
                                     </small>
                                 {% endif %}
 
@@ -349,7 +349,7 @@
                 {% endif %}
 
                 <!-- Update Status -->
-                {% if status_choices %}
+                {% if can_manage and status_choices %}
                     <div class="card border-0 shadow-sm">
 
                         <div class="card-header bg-white py-3">

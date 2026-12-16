@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.activity_logs.models import AuditLog
 from apps.assets.models import Asset, AssetCategory
 from apps.employees.models import Employee
 from apps.maintenance.models import MaintenanceRecord
@@ -160,3 +161,77 @@ class HelpdeskWarrantyRepairSprint5Tests(TestCase):
         )
         ticket.refresh_from_db()
         self.assertEqual(ticket.status, SupportTicket.STATUS_RESOLVED)
+
+
+class HelpdeskNormalUserAndAuditTests(TestCase):
+    def setUp(self):
+        self.normal_tech = User.objects.create_user(
+            username="normal_tech",
+            email="normaltech@example.com",
+            password="pass",
+            is_staff=False,
+            is_superuser=False,
+        )
+        self.normal_tech.user_permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="helpdesk",
+                codename__in=("view_supportticket", "add_supportticket", "change_supportticket"),
+            )
+        )
+        self.plain_user = User.objects.create_user(
+            username="plain_user",
+            email="plain@example.com",
+            password="pass",
+            is_staff=False,
+            is_superuser=False,
+        )
+        self.employee = Employee.objects.create(
+            employee_id="EMP-HD-02",
+            first_name="Sadia",
+            last_name="Rahman",
+            email="sadia@example.com",
+            department="HR",
+            status="active",
+        )
+        self.ticket = SupportTicket.objects.create(
+            employee=self.employee,
+            created_by=self.normal_tech,
+            category="software",
+            priority="medium",
+            title="VPN client error",
+            description="Cannot connect to corporate VPN.",
+        )
+
+    def test_ticket_list_has_no_raw_markdown_fences_and_lists_normal_user_technician(self):
+        self.client.force_login(self.normal_tech)
+        resp = self.client.get(reverse("helpdesk:ticket_list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "```django")
+        self.assertNotContains(resp, "```")
+        self.assertIn(self.normal_tech, resp.context["technicians"])
+        self.assertNotIn(self.plain_user, resp.context["technicians"])
+
+    def test_normal_user_technician_can_be_assigned_and_logs_structured_changes(self):
+        self.client.force_login(self.normal_tech)
+        resp = self.client.post(
+            reverse("helpdesk:ticket_detail", args=[self.ticket.pk]),
+            {"action": "assign", "assigned_to": self.normal_tech.pk},
+        )
+        self.assertRedirects(resp, reverse("helpdesk:ticket_detail", args=[self.ticket.pk]))
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.assigned_to, self.normal_tech)
+        self.assertEqual(self.ticket.status, SupportTicket.STATUS_ASSIGNED)
+
+        log_entry = AuditLog.objects.filter(module="Helpdesk", action="UPDATE").latest("id")
+        self.assertIn("assigned_to", log_entry.changes)
+        self.assertIn("status", log_entry.changes)
+        self.assertEqual(log_entry.changes["status"]["new"], "Assigned")
+
+    def test_unauthorized_user_without_employee_profile_gets_403(self):
+        self.client.force_login(self.plain_user)
+        self.assertEqual(self.client.get(reverse("helpdesk:ticket_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("helpdesk:ticket_create")).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("helpdesk:ticket_detail", args=[self.ticket.pk])).status_code,
+            403,
+        )

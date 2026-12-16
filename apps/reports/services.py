@@ -22,7 +22,7 @@ from django.utils.dateparse import parse_date
 from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
 from apps.employees.models import Employee
-from apps.helpdesk.models import SupportTicket
+from apps.helpdesk.models import SupportTicket, get_helpdesk_technicians
 from apps.vendors.models import Purchase, Vendor
 from apps.warranty_repairs.models import AssetWarranty, RepairRequest, WarrantyClaim
 
@@ -991,10 +991,8 @@ def get_helpdesk_report_data(params):
         try:
             technician_id = int(selected_technician)
 
-            technician_obj = User.objects.filter(
+            technician_obj = get_helpdesk_technicians().filter(
                 pk=technician_id,
-                is_active=True,
-                is_staff=True,
             ).first()
 
             if technician_obj is None:
@@ -1163,10 +1161,7 @@ def get_helpdesk_report_data(params):
         "category_breakdown": category_breakdown,
         "technician_breakdown": technician_breakdown,
         "monthly_breakdown": monthly_breakdown,
-        "technicians": User.objects.filter(
-            is_active=True,
-            is_staff=True,
-        ).order_by("username"),
+        "technicians": get_helpdesk_technicians(),
         "search_query": search_query,
         "selected_status": selected_status,
         "selected_priority": selected_priority,

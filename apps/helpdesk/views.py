@@ -2,27 +2,66 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.employees.models import Employee
-from apps.activity_logs.services import log_activity
+from apps.activity_logs.services import (
+    capture_model_snapshot,
+    compute_field_changes,
+    log_activity,
+)
 from apps.maintenance.models import MaintenanceRecord
 from apps.warranty_repairs.models import RepairRequest
 
-from .models import SupportTicket, TicketComment
+from .models import SupportTicket, TicketComment, get_helpdesk_technicians
 from .forms import SupportTicketForm, TicketCommentForm
 
-User = get_user_model()
+HELPDESK_AUDIT_FIELDS = [
+    "status",
+    "assigned_to",
+    "priority",
+    "category",
+    "asset",
+    "resolution_notes",
+    "reopen_reason",
+]
 
 
 def can_manage_tickets(user):
     return (
         user.is_superuser
         or user.has_perm("helpdesk.change_supportticket")
+        or user.has_perm("helpdesk.assign_supportticket")
+        or user.has_perm("helpdesk.resolve_supportticket")
+    )
+
+
+def can_assign_tickets(user):
+    return (
+        user.is_superuser
+        or user.has_perm("helpdesk.assign_supportticket")
+        or user.has_perm("helpdesk.change_supportticket")
+    )
+
+
+def can_resolve_tickets(user):
+    return (
+        user.is_superuser
+        or user.has_perm("helpdesk.resolve_supportticket")
+        or user.has_perm("helpdesk.change_supportticket")
+    )
+
+
+def can_view_all_tickets(user):
+    return (
+        user.is_superuser
+        or user.has_perm("helpdesk.view_supportticket")
+        or can_manage_tickets(user)
     )
 
 
@@ -66,11 +105,9 @@ def ticket_create(request):
         own_employee = None
 
     if not can_create_for_others and own_employee is None:
-        messages.error(
-            request,
-            "Your account is not linked to an employee profile."
+        raise PermissionDenied(
+            "Your account does not have permission or an employee profile to create support tickets."
         )
-        return redirect("dashboard")
 
     initial = {}
     if can_create_for_others and own_employee is not None:
@@ -83,20 +120,27 @@ def ticket_create(request):
         )
 
         if form.is_valid():
-            ticket = form.save(commit=False)
-            if not can_create_for_others:
-                ticket.employee = own_employee
-            ticket.created_by = request.user
-            ticket.save()
+            with transaction.atomic():
+                ticket = form.save(commit=False)
+                if not can_create_for_others:
+                    ticket.employee = own_employee
+                ticket.created_by = request.user
+                ticket.save()
 
-            log_activity(
-                user=request.user,
-                action="CREATE",
-                module="Helpdesk",
-                instance=ticket,
-                description=f"Created ticket {ticket.ticket_id} for {ticket.employee.employee_id}",
-                request=request,
-            )
+                log_activity(
+                    user=request.user,
+                    action="CREATE",
+                    module="Helpdesk",
+                    instance=ticket,
+                    description=f"Created ticket {ticket.ticket_id} for {ticket.employee.employee_id}",
+                    changes={
+                        "status": {"old": None, "new": ticket.get_status_display()},
+                        "priority": {"old": None, "new": ticket.get_priority_display()},
+                        "category": {"old": None, "new": ticket.get_category_display()},
+                        "employee": {"old": None, "new": str(ticket.employee)},
+                    },
+                    request=request,
+                )
 
             messages.success(
                 request,
@@ -129,14 +173,17 @@ def ticket_list(request):
     ).order_by("-created_at")
 
     is_manager = can_manage_tickets(request.user)
+    can_view_all = can_view_all_tickets(request.user)
 
-    # Employees can only view their own tickets.
-    if not is_manager:
+    # Employees without global Helpdesk permissions can only view their own tickets.
+    if not can_view_all:
         try:
             employee = request.user.employee_profile
             tickets = tickets.filter(employee=employee)
         except Employee.DoesNotExist:
-            tickets = tickets.none()
+            raise PermissionDenied(
+                "You do not have permission to view support tickets."
+            )
 
     # Search and filter parameters.
     query = request.GET.get("q", "").strip()
@@ -179,7 +226,7 @@ def ticket_list(request):
         category = ""
 
     # Technician filter.
-    if is_manager and technician:
+    if can_view_all and technician:
         if technician.isdigit():
             tickets = tickets.filter(
                 assigned_to_id=int(technician)
@@ -209,10 +256,7 @@ def ticket_list(request):
     else:
         date_to = ""
 
-    technicians = User.objects.filter(
-        is_active=True,
-        is_staff=True,
-    ).order_by("username")
+    technicians = get_helpdesk_technicians()
 
     # Pagination.
     paginator = Paginator(tickets, 10)
@@ -258,6 +302,9 @@ def ticket_detail(request, pk):
     )
 
     is_manager = can_manage_tickets(request.user)
+    can_view_all = can_view_all_tickets(request.user)
+    can_assign = can_assign_tickets(request.user)
+    can_resolve = can_resolve_tickets(request.user)
 
     try:
         employee = request.user.employee_profile
@@ -269,12 +316,10 @@ def ticket_detail(request, pk):
     can_act_as_owner = is_owner or request.user.is_superuser
 
     # Access control.
-    if not (is_manager or is_owner):
-        messages.error(
-            request,
+    if not (can_view_all or is_owner):
+        raise PermissionDenied(
             "You do not have permission to view this ticket."
         )
-        return redirect("helpdesk:ticket_list")
 
     if request.method == "POST":
 
@@ -282,24 +327,29 @@ def ticket_detail(request, pk):
 
         # Add Comment.
         if action == "comment":
+            if not (is_manager or is_owner):
+                raise PermissionDenied(
+                    "You do not have permission to comment on this ticket."
+                )
             comment_form = TicketCommentForm(request.POST)
 
             if comment_form.is_valid():
-                comment = comment_form.save(commit=False)
-                comment.ticket = ticket
-                comment.author = request.user
-                comment.save()
+                with transaction.atomic():
+                    comment = comment_form.save(commit=False)
+                    comment.ticket = ticket
+                    comment.author = request.user
+                    comment.save()
 
-                log_activity(
-                    user=request.user,
-                    action="OTHER",
-                    module="Helpdesk",
-                    instance=ticket,
-                    description=(
-                        f"Comment added to {ticket.ticket_id}"
-                    ),
-                    request=request,
-                )
+                    log_activity(
+                        user=request.user,
+                        action="OTHER",
+                        module="Helpdesk",
+                        instance=ticket,
+                        description=(
+                            f"Comment added to {ticket.ticket_id}"
+                        ),
+                        request=request,
+                    )
 
                 messages.success(
                     request,
@@ -317,15 +367,17 @@ def ticket_detail(request, pk):
             )
 
         # Assign Technician.
-        elif action == "assign" and is_manager:
+        elif action == "assign":
+            if not can_assign:
+                raise PermissionDenied(
+                    "You do not have permission to assign technicians to this ticket."
+                )
 
             assigned_user_id = request.POST.get("assigned_to")
 
             assigned_user = get_object_or_404(
-                User,
+                get_helpdesk_technicians(),
                 pk=assigned_user_id,
-                is_active=True,
-                is_staff=True,
             )
 
             if ticket.status not in (
@@ -338,21 +390,28 @@ def ticket_detail(request, pk):
                     "for the current ticket status."
                 )
             else:
-                ticket.assigned_to = assigned_user
-                ticket.status = SupportTicket.STATUS_ASSIGNED
-                ticket.save()
-
-                log_activity(
-                    user=request.user,
-                    action="UPDATE",
-                    module="Helpdesk",
-                    instance=ticket,
-                    description=(
-                        f"Assigned {ticket.ticket_id} "
-                        f"to {assigned_user.username}"
-                    ),
-                    request=request,
+                before_snapshot = capture_model_snapshot(
+                    ticket, HELPDESK_AUDIT_FIELDS
                 )
+                with transaction.atomic():
+                    ticket.assigned_to = assigned_user
+                    ticket.status = SupportTicket.STATUS_ASSIGNED
+                    ticket.save()
+
+                    log_activity(
+                        user=request.user,
+                        action="UPDATE",
+                        module="Helpdesk",
+                        instance=ticket,
+                        description=(
+                            f"Assigned {ticket.ticket_id} "
+                            f"to {assigned_user.username}"
+                        ),
+                        changes=compute_field_changes(
+                            before_snapshot, ticket, HELPDESK_AUDIT_FIELDS
+                        ),
+                        request=request,
+                    )
 
                 messages.success(
                     request,
@@ -365,7 +424,11 @@ def ticket_detail(request, pk):
                 )
 
         # Update Ticket Status.
-        elif action == "status" and is_manager:
+        elif action == "status":
+            if not is_manager:
+                raise PermissionDenied(
+                    "You do not have permission to update ticket status."
+                )
 
             new_status = request.POST.get("status")
 
@@ -377,6 +440,15 @@ def ticket_detail(request, pk):
             allowed_statuses = get_allowed_status_transitions(
                 ticket.status
             )
+            if not can_resolve:
+                allowed_statuses = [
+                    s for s in allowed_statuses if s != SupportTicket.STATUS_RESOLVED
+                ]
+
+            if new_status == SupportTicket.STATUS_RESOLVED and not can_resolve:
+                raise PermissionDenied(
+                    "You do not have permission to resolve support tickets."
+                )
 
             if new_status not in allowed_statuses:
                 messages.error(
@@ -413,24 +485,31 @@ def ticket_detail(request, pk):
 
             else:
                 old_status = ticket.status
-                ticket.status = new_status
-
-                if new_status == SupportTicket.STATUS_RESOLVED:
-                    ticket.resolution_notes = resolution_notes
-
-                ticket.save()
-
-                log_activity(
-                    user=request.user,
-                    action="UPDATE",
-                    module="Helpdesk",
-                    instance=ticket,
-                    description=(
-                        f"Updated {ticket.ticket_id} status "
-                        f"from {old_status} to {new_status}"
-                    ),
-                    request=request,
+                before_snapshot = capture_model_snapshot(
+                    ticket, HELPDESK_AUDIT_FIELDS
                 )
+                with transaction.atomic():
+                    ticket.status = new_status
+
+                    if new_status == SupportTicket.STATUS_RESOLVED:
+                        ticket.resolution_notes = resolution_notes
+
+                    ticket.save()
+
+                    log_activity(
+                        user=request.user,
+                        action="UPDATE",
+                        module="Helpdesk",
+                        instance=ticket,
+                        description=(
+                            f"Updated {ticket.ticket_id} status "
+                            f"from {old_status} to {new_status}"
+                        ),
+                        changes=compute_field_changes(
+                            before_snapshot, ticket, HELPDESK_AUDIT_FIELDS
+                        ),
+                        request=request,
+                    )
 
                 messages.success(
                     request,
@@ -443,23 +522,34 @@ def ticket_detail(request, pk):
                 )
 
         # Employee or Superuser closes resolved ticket.
-        elif action == "close" and can_act_as_owner:
+        elif action == "close":
+            if not can_act_as_owner:
+                raise PermissionDenied(
+                    "Only the ticket owner or Super Administrator can close this ticket."
+                )
 
             if ticket.status == SupportTicket.STATUS_RESOLVED:
-                ticket.status = SupportTicket.STATUS_CLOSED
-                ticket.save()
-
-                log_activity(
-                    user=request.user,
-                    action="UPDATE",
-                    module="Helpdesk",
-                    instance=ticket,
-                    description=(
-                        f"Ticket {ticket.ticket_id} closed by "
-                        f"{request.user.username}"
-                    ),
-                    request=request,
+                before_snapshot = capture_model_snapshot(
+                    ticket, HELPDESK_AUDIT_FIELDS
                 )
+                with transaction.atomic():
+                    ticket.status = SupportTicket.STATUS_CLOSED
+                    ticket.save()
+
+                    log_activity(
+                        user=request.user,
+                        action="UPDATE",
+                        module="Helpdesk",
+                        instance=ticket,
+                        description=(
+                            f"Ticket {ticket.ticket_id} closed by "
+                            f"{request.user.username}"
+                        ),
+                        changes=compute_field_changes(
+                            before_snapshot, ticket, HELPDESK_AUDIT_FIELDS
+                        ),
+                        request=request,
+                    )
 
                 messages.success(
                     request,
@@ -477,7 +567,11 @@ def ticket_detail(request, pk):
             )
 
         # Employee or Superuser reopens resolved or closed ticket.
-        elif action == "reopen" and can_act_as_owner:
+        elif action == "reopen":
+            if not can_act_as_owner:
+                raise PermissionDenied(
+                    "Only the ticket owner or Super Administrator can reopen this ticket."
+                )
 
             reopen_reason = request.POST.get(
                 "reopen_reason",
@@ -502,26 +596,32 @@ def ticket_detail(request, pk):
 
             else:
                 old_status = ticket.status
-
-                ticket.status = SupportTicket.STATUS_REOPENED
-                ticket.reopened_at = timezone.now()
-                ticket.reopened_by = request.user
-                ticket.reopen_reason = reopen_reason
-
-                ticket.save()
-
-                log_activity(
-                    user=request.user,
-                    action="UPDATE",
-                    module="Helpdesk",
-                    instance=ticket,
-                    description=(
-                        f"Reopened {ticket.ticket_id} "
-                        f"from {old_status}. "
-                        f"Reason: {reopen_reason}"
-                    ),
-                    request=request,
+                before_snapshot = capture_model_snapshot(
+                    ticket, HELPDESK_AUDIT_FIELDS
                 )
+                with transaction.atomic():
+                    ticket.status = SupportTicket.STATUS_REOPENED
+                    ticket.reopened_at = timezone.now()
+                    ticket.reopened_by = request.user
+                    ticket.reopen_reason = reopen_reason
+
+                    ticket.save()
+
+                    log_activity(
+                        user=request.user,
+                        action="UPDATE",
+                        module="Helpdesk",
+                        instance=ticket,
+                        description=(
+                            f"Reopened {ticket.ticket_id} "
+                            f"from {old_status}. "
+                            f"Reason: {reopen_reason}"
+                        ),
+                        changes=compute_field_changes(
+                            before_snapshot, ticket, HELPDESK_AUDIT_FIELDS
+                        ),
+                        request=request,
+                    )
 
                 messages.success(
                     request,
@@ -534,18 +634,14 @@ def ticket_detail(request, pk):
                 )
 
         else:
-            messages.error(
-                request,
+            raise PermissionDenied(
                 "You do not have permission to perform this action."
             )
 
     # Page context.
     comment_form = TicketCommentForm()
 
-    technicians = User.objects.filter(
-        is_active=True,
-        is_staff=True,
-    ).order_by("username")
+    technicians = get_helpdesk_technicians()
 
     # Employee owner or Superuser can close resolved tickets.
     can_close = (
@@ -567,6 +663,10 @@ def ticket_detail(request, pk):
         if is_manager
         else []
     )
+    if not can_resolve:
+        allowed_status_values = [
+            s for s in allowed_status_values if s != SupportTicket.STATUS_RESOLVED
+        ]
 
     allowed_status_choices = [
         (value, label)
@@ -591,6 +691,8 @@ def ticket_detail(request, pk):
             "comment_form": comment_form,
             "technicians": technicians,
             "can_manage": is_manager,
+            "can_assign": can_assign,
+            "can_resolve": can_resolve,
             "can_comment": is_manager or is_owner,
             "is_owner": is_owner,
             "can_close": can_close,
