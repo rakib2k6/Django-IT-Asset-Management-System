@@ -347,6 +347,61 @@
     </div>
     {% endif %}
 
+    {% if can_view_repairs %}
+    {% if vendor.is_repair_shop or repair_requests %}
+    <!-- Repair Shop History -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-wrench-adjustable text-primary me-2"></i>
+                External Repair History
+            </h5>
+            <a href="{% url 'warranty_repairs:repair_list' %}?repair_shop={{ vendor.pk }}" class="btn btn-sm btn-outline-primary">
+                Open in Repair Queue
+            </a>
+        </div>
+        <div class="card-body p-0">
+            {% if repair_requests %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Repair #</th>
+                            <th>Asset</th>
+                            <th>Reported</th>
+                            <th>Expected / Actual Return</th>
+                            <th class="text-end">Actual Cost</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rep in repair_requests %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ rep.repair_number }}</td>
+                            <td>{{ rep.asset.asset_tag }} - {{ rep.asset.name }}</td>
+                            <td class="small text-muted">{{ rep.reported_date|date:"Y-m-d" }}</td>
+                            <td class="small text-muted">{{ rep.actual_return_date|default:rep.expected_return_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td class="text-end small">{% if rep.actual_cost is not None %}{{ rep.actual_cost|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td><span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ rep.get_status_display }}</span></td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'warranty_repairs:repair_detail' rep.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No external repair requests recorded for this repair shop yet.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
     <!-- 5. Notes -->
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white py-3">

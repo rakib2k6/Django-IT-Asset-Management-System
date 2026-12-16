@@ -56,6 +56,17 @@
                             </a>
                         </dd>
 
+                        <dt class="col-4 text-muted small">Linked Repair</dt>
+                        <dd class="col-8">
+                            {% if claim.repair_request %}
+                            <a href="{% url 'warranty_repairs:repair_detail' claim.repair_request.pk %}" class="text-decoration-none fw-semibold">
+                                {{ claim.repair_request.repair_number }} ({{ claim.repair_request.get_status_display }})
+                            </a>
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
                         <dt class="col-4 text-muted small">Vendor / Provider</dt>
                         <dd class="col-8">{% if claim.vendor %}{{ claim.vendor.name }}{% else %}—{% endif %}</dd>
 

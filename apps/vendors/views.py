@@ -15,6 +15,7 @@ from apps.activity_logs.services import (
     log_activity,
 )
 from apps.assets.models import Asset, AssetCategory
+from apps.warranty_repairs.models import RepairRequest
 
 from .forms import PurchaseForm, VendorForm
 from .models import Purchase, Vendor
@@ -162,6 +163,7 @@ def vendor_detail(request, pk):
 
     can_view_purchases = request.user.has_perm("vendors.view_purchase")
     can_view_assets = request.user.has_perm("assets.view_asset")
+    can_view_repairs = request.user.has_perm("warranty_repairs.view_repairrequest")
 
     purchases = []
     total_spend = None
@@ -212,10 +214,20 @@ def vendor_detail(request, pk):
         asset_paginator = Paginator(assets_qs, 10)
         asset_page_obj = asset_paginator.get_page(request.GET.get("page"))
 
+    repair_requests = []
+    if can_view_repairs and (vendor.is_repair_shop or vendor.repair_requests.exists()):
+        repair_requests = list(
+            vendor.repair_requests.select_related("asset").order_by(
+                "-reported_date", "-created_at"
+            )[:25]
+        )
+
     context = {
         "vendor": vendor,
         "can_view_purchases": can_view_purchases,
         "can_view_assets": can_view_assets,
+        "can_view_repairs": can_view_repairs,
+        "repair_requests": repair_requests,
         "purchases": purchases,
         "total_spend": total_spend,
         "asset_page_obj": asset_page_obj,

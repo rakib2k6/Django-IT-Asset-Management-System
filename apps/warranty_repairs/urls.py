@@ -19,4 +19,10 @@ urlpatterns = [
     path("claims/create/", views.claim_create, name="claim_create"),
     path("claims/<int:pk>/", views.claim_detail, name="claim_detail"),
     path("claims/<int:pk>/edit/", views.claim_update, name="claim_update"),
+    path("repairs/", views.repair_list, name="repair_list"),
+    path("repairs/create/", views.repair_create, name="repair_create"),
+    path("repairs/<int:pk>/", views.repair_detail, name="repair_detail"),
+    path("repairs/<int:pk>/edit/", views.repair_update, name="repair_update"),
+    path("repairs/<int:pk>/delete/", views.repair_delete, name="repair_delete"),
+    path("history/", views.repair_history, name="repair_history"),
 ]

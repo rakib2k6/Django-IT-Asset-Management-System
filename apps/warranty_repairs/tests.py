@@ -1,3 +1,4 @@
+from decimal import Decimal
 import shutil
 import tempfile
 from datetime import timedelta
@@ -13,7 +14,7 @@ from apps.activity_logs.models import AuditLog
 from apps.assets.models import Asset, AssetCategory
 from apps.vendors.models import Purchase, Vendor
 
-from .models import AssetWarranty, WarrantyClaim
+from .models import AssetWarranty, RepairRequest, WarrantyClaim
 
 User = get_user_model()
 
@@ -304,4 +305,137 @@ class WarrantyClaimSprint3Tests(TestCase):
             AuditLog.objects.filter(module="WarrantyClaim").count(),
             4,
         )
+
+
+class RepairManagementSprint4Tests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="rep_admin",
+            email="rep_admin@example.com",
+            first_name="Rep",
+            last_name="Admin",
+            password="pass",
+        )
+        self.blocked = User.objects.create_user(
+            username="rep_blocked",
+            email="rep_blocked@example.com",
+            first_name="Rep",
+            last_name="Blocked",
+            password="pass",
+        )
+        self.category = AssetCategory.objects.create(name="Printers")
+        self.supplier_only = Vendor.objects.create(
+            name="Only Supplier Co",
+            vendor_type=Vendor.TYPE_SUPPLIER,
+            is_active=True,
+        )
+        self.repair_shop = Vendor.objects.create(
+            name="QuickFix Workshop",
+            vendor_type=Vendor.TYPE_REPAIR_SHOP,
+            is_active=True,
+        )
+        self.inactive_shop = Vendor.objects.create(
+            name="Old Repair Shop",
+            vendor_type=Vendor.TYPE_REPAIR_SHOP,
+            is_active=False,
+        )
+        self.asset = Asset.objects.create(
+            asset_tag="PRT-REP-01",
+            name="HP LaserJet Pro",
+            category=self.category,
+            status="available",
+        )
+
+    def test_internal_and_external_repair_validation_and_workflow(self):
+        today = timezone.localdate()
+        self.client.force_login(self.blocked)
+        self.assertEqual(self.client.get(reverse("warranty_repairs:repair_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("warranty_repairs:repair_history")).status_code, 403)
+
+        self.client.force_login(self.superuser)
+        # External without repair shop -> rejected
+        missing_shop = self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.asset.pk,
+                "repair_type": RepairRequest.TYPE_EXTERNAL,
+                "status": RepairRequest.STATUS_REQUESTED,
+                "reported_date": today.isoformat(),
+                "problem_description": "Paper jam sensor broken",
+            },
+        )
+        self.assertEqual(missing_shop.status_code, 200)
+        self.assertTrue(missing_shop.context["form"].errors.get("repair_shop"))
+
+        # External with supplier-only or inactive shop -> rejected
+        bad_shop = self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.asset.pk,
+                "repair_type": RepairRequest.TYPE_EXTERNAL,
+                "repair_shop": self.supplier_only.pk,
+                "status": RepairRequest.STATUS_REQUESTED,
+                "reported_date": today.isoformat(),
+                "problem_description": "Sensor broken",
+            },
+        )
+        self.assertEqual(bad_shop.status_code, 200)
+        self.assertTrue(bad_shop.context["form"].errors.get("repair_shop"))
+
+        # Valid external repair sent to shop -> sets Asset to maintenance
+        ext_resp = self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.asset.pk,
+                "repair_type": RepairRequest.TYPE_EXTERNAL,
+                "repair_shop": self.repair_shop.pk,
+                "status": RepairRequest.STATUS_SENT_TO_SHOP,
+                "reported_date": today.isoformat(),
+                "expected_return_date": (today + timedelta(days=5)).isoformat(),
+                "estimated_cost": "120.00",
+                "problem_description": "Fuser assembly replacement",
+            },
+        )
+        repair = RepairRequest.objects.get(asset=self.asset)
+        self.assertTrue(repair.repair_number.startswith("RPR-"))
+        self.assertRedirects(ext_resp, reverse("warranty_repairs:repair_detail", args=[repair.pk]))
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.status, "maintenance")
+        self.assertEqual(repair.sent_date, today)
+
+        # Complete repair -> sets actual_return_date, actual_cost, restores Asset to available
+        self.client.post(
+            reverse("warranty_repairs:repair_detail", args=[repair.pk]),
+            {
+                "target_status": RepairRequest.STATUS_COMPLETED,
+                "actual_cost": "135.50",
+                "resolution_notes": "Replaced fuser and tested 20 pages.",
+            },
+        )
+        repair.refresh_from_db()
+        self.asset.refresh_from_db()
+        self.assertEqual(repair.status, RepairRequest.STATUS_COMPLETED)
+        self.assertEqual(repair.actual_cost, Decimal("135.50"))
+        self.assertEqual(repair.actual_return_date, today)
+        self.assertEqual(self.asset.status, "available")
+
+        # Internal repair does not require repair shop
+        int_resp = self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.asset.pk,
+                "repair_type": RepairRequest.TYPE_INTERNAL,
+                "status": RepairRequest.STATUS_REQUESTED,
+                "reported_date": today.isoformat(),
+                "problem_description": "Firmware update and cleaning",
+            },
+        )
+        int_rep = RepairRequest.objects.exclude(pk=repair.pk).get(asset=self.asset)
+        self.assertRedirects(int_resp, reverse("warranty_repairs:repair_detail", args=[int_rep.pk]))
+        self.assertIsNone(int_rep.repair_shop)
+
+        hist_resp = self.client.get(reverse("warranty_repairs:repair_history"))
+        self.assertEqual(hist_resp.status_code, 200)
+        self.assertContains(hist_resp, repair.repair_number)
+
 

@@ -101,6 +101,19 @@ MODULE_PERMISSION_CONFIG = [
         },
     },
     {
+        "key": "repair_requests",
+        "label": "Repair Management",
+        "description": "Manage internal/external repairs, repair shop dispatches, and repair history.",
+        "icon": "bi-wrench-adjustable",
+        "app_label": "warranty_repairs",
+        "actions": {
+            "view": "view_repairrequest",
+            "add": "add_repairrequest",
+            "edit": "change_repairrequest",
+            "delete": "delete_repairrequest",
+        },
+    },
+    {
         "key": "vendors",
         "label": "Vendors / Suppliers",
         "description": "View, create, update, and manage IT equipment suppliers.",
@@ -283,6 +296,9 @@ def get_user_landing_url(user):
 
     if user.has_perm("warranty_repairs.view_warrantyclaim"):
         return reverse("warranty_repairs:claim_list")
+
+    if user.has_perm("warranty_repairs.view_repairrequest"):
+        return reverse("warranty_repairs:repair_list")
 
     if user.has_perm("vendors.view_vendor"):
         return reverse("vendors:vendor_list")

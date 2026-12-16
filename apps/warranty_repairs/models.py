@@ -171,6 +171,13 @@ class WarrantyClaim(models.Model):
         on_delete=models.PROTECT,
         related_name="claims",
     )
+    repair_request = models.ForeignKey(
+        "RepairRequest",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="warranty_claims",
+    )
     claim_number = models.CharField(
         max_length=50,
         unique=True,
@@ -262,3 +269,280 @@ class WarrantyClaim(models.Model):
 
     def __str__(self):
         return f"{self.claim_number} ({self.warranty.asset.asset_tag})"
+
+
+class RepairRequest(models.Model):
+    """Coordinates internal and external IT asset repair workflows and costs."""
+
+    TYPE_INTERNAL = "internal"
+    TYPE_EXTERNAL = "external"
+
+    TYPE_CHOICES = [
+        (TYPE_INTERNAL, "Internal"),
+        (TYPE_EXTERNAL, "External"),
+    ]
+
+    STATUS_REQUESTED = "requested"
+    STATUS_DIAGNOSING = "diagnosing"
+    STATUS_WAITING_APPROVAL = "waiting_approval"
+    STATUS_APPROVED = "approved"
+    STATUS_IN_PROGRESS = "in_progress"
+    STATUS_WAITING_PARTS = "waiting_parts"
+    STATUS_SENT_TO_SHOP = "sent_to_shop"
+    STATUS_RETURNED_FROM_SHOP = "returned_from_shop"
+    STATUS_COMPLETED = "completed"
+    STATUS_CANCELLED = "cancelled"
+
+    STATUS_CHOICES = [
+        (STATUS_REQUESTED, "Requested"),
+        (STATUS_DIAGNOSING, "Diagnosing"),
+        (STATUS_WAITING_APPROVAL, "Waiting for Approval"),
+        (STATUS_APPROVED, "Approved"),
+        (STATUS_IN_PROGRESS, "In Progress"),
+        (STATUS_WAITING_PARTS, "Waiting for Parts"),
+        (STATUS_SENT_TO_SHOP, "Sent to Repair Shop"),
+        (STATUS_RETURNED_FROM_SHOP, "Returned from Repair Shop"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_CANCELLED, "Cancelled"),
+    ]
+
+    CLOSED_STATUSES = (STATUS_COMPLETED, STATUS_CANCELLED)
+    OPEN_STATUSES = (
+        STATUS_REQUESTED,
+        STATUS_DIAGNOSING,
+        STATUS_WAITING_APPROVAL,
+        STATUS_APPROVED,
+        STATUS_IN_PROGRESS,
+        STATUS_WAITING_PARTS,
+        STATUS_SENT_TO_SHOP,
+        STATUS_RETURNED_FROM_SHOP,
+    )
+    ACTIVE_EXECUTION_STATUSES = (
+        STATUS_IN_PROGRESS,
+        STATUS_WAITING_PARTS,
+        STATUS_SENT_TO_SHOP,
+        STATUS_RETURNED_FROM_SHOP,
+    )
+
+    ALLOWED_TRANSITIONS = {
+        STATUS_REQUESTED: {
+            STATUS_REQUESTED,
+            STATUS_DIAGNOSING,
+            STATUS_WAITING_APPROVAL,
+            STATUS_APPROVED,
+            STATUS_IN_PROGRESS,
+            STATUS_SENT_TO_SHOP,
+            STATUS_CANCELLED,
+        },
+        STATUS_DIAGNOSING: {
+            STATUS_DIAGNOSING,
+            STATUS_WAITING_APPROVAL,
+            STATUS_APPROVED,
+            STATUS_IN_PROGRESS,
+            STATUS_WAITING_PARTS,
+            STATUS_SENT_TO_SHOP,
+            STATUS_CANCELLED,
+        },
+        STATUS_WAITING_APPROVAL: {
+            STATUS_WAITING_APPROVAL,
+            STATUS_APPROVED,
+            STATUS_CANCELLED,
+        },
+        STATUS_APPROVED: {
+            STATUS_APPROVED,
+            STATUS_IN_PROGRESS,
+            STATUS_WAITING_PARTS,
+            STATUS_SENT_TO_SHOP,
+            STATUS_CANCELLED,
+        },
+        STATUS_IN_PROGRESS: {
+            STATUS_IN_PROGRESS,
+            STATUS_WAITING_PARTS,
+            STATUS_SENT_TO_SHOP,
+            STATUS_COMPLETED,
+            STATUS_CANCELLED,
+        },
+        STATUS_WAITING_PARTS: {
+            STATUS_WAITING_PARTS,
+            STATUS_IN_PROGRESS,
+            STATUS_SENT_TO_SHOP,
+            STATUS_COMPLETED,
+            STATUS_CANCELLED,
+        },
+        STATUS_SENT_TO_SHOP: {
+            STATUS_SENT_TO_SHOP,
+            STATUS_RETURNED_FROM_SHOP,
+            STATUS_COMPLETED,
+            STATUS_CANCELLED,
+        },
+        STATUS_RETURNED_FROM_SHOP: {
+            STATUS_RETURNED_FROM_SHOP,
+            STATUS_IN_PROGRESS,
+            STATUS_COMPLETED,
+            STATUS_CANCELLED,
+        },
+        STATUS_COMPLETED: {STATUS_COMPLETED},
+        STATUS_CANCELLED: {STATUS_CANCELLED},
+    }
+
+    repair_number = models.CharField(
+        max_length=50,
+        unique=True,
+        editable=False,
+        blank=True,
+    )
+    asset = models.ForeignKey(
+        "assets.Asset",
+        on_delete=models.PROTECT,
+        related_name="repair_requests",
+    )
+    employee = models.ForeignKey(
+        "employees.Employee",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="repair_requests",
+    )
+    ticket = models.ForeignKey(
+        "helpdesk.SupportTicket",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="repair_requests",
+    )
+    repair_type = models.CharField(
+        max_length=20,
+        choices=TYPE_CHOICES,
+        default=TYPE_INTERNAL,
+        db_index=True,
+    )
+    repair_shop = models.ForeignKey(
+        "vendors.Vendor",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="repair_requests",
+    )
+    reported_date = models.DateField(default=timezone.localdate)
+    sent_date = models.DateField(null=True, blank=True)
+    expected_return_date = models.DateField(null=True, blank=True)
+    actual_return_date = models.DateField(null=True, blank=True)
+    estimated_cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    actual_cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    status = models.CharField(
+        max_length=25,
+        choices=STATUS_CHOICES,
+        default=STATUS_REQUESTED,
+        db_index=True,
+    )
+    previous_asset_status = models.CharField(
+        max_length=20,
+        blank=True,
+        default="available",
+    )
+    problem_description = models.TextField()
+    resolution_notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_repair_requests",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-reported_date", "-created_at"]
+        verbose_name = "Repair Request"
+        verbose_name_plural = "Repair Requests"
+        indexes = [
+            models.Index(fields=["status", "reported_date"], name="idx_repair_status_date"),
+            models.Index(fields=["asset", "status"], name="idx_repair_asset_status"),
+        ]
+
+    @property
+    def is_open(self):
+        return self.status in self.OPEN_STATUSES
+
+    @property
+    def is_closed(self):
+        return self.status in self.CLOSED_STATUSES
+
+    @property
+    def downtime_days(self):
+        start = self.sent_date or self.reported_date
+        if not start:
+            return None
+        end = self.actual_return_date
+        if not end:
+            if self.status == self.STATUS_COMPLETED:
+                end = self.updated_at.date() if self.updated_at else timezone.localdate()
+            elif self.is_open and self.status in self.ACTIVE_EXECUTION_STATUSES:
+                end = timezone.localdate()
+            else:
+                return 0
+        return max((end - start).days, 0)
+
+    def clean(self):
+        errors = {}
+        if self.repair_type == self.TYPE_INTERNAL:
+            self.repair_shop = None
+            if self.status in (self.STATUS_SENT_TO_SHOP, self.STATUS_RETURNED_FROM_SHOP):
+                errors["status"] = "Shop dispatch statuses apply only to External repairs."
+        elif self.repair_type == self.TYPE_EXTERNAL:
+            if not self.repair_shop_id:
+                errors["repair_shop"] = "External repair requires selecting an active Repair Shop."
+            elif not self.repair_shop.is_repair_shop:
+                errors["repair_shop"] = "Selected vendor is not marked as a Repair Shop."
+            elif not self.repair_shop.is_active and not self.pk:
+                errors["repair_shop"] = "Selected Repair Shop is inactive."
+
+        if self.estimated_cost is not None and self.estimated_cost < 0:
+            errors["estimated_cost"] = "Estimated cost cannot be negative."
+        if self.actual_cost is not None and self.actual_cost < 0:
+            errors["actual_cost"] = "Actual cost cannot be negative."
+
+        if self.sent_date and self.reported_date and self.sent_date < self.reported_date:
+            errors["sent_date"] = "Sent date cannot be earlier than reported date."
+        if self.expected_return_date and self.sent_date and self.expected_return_date < self.sent_date:
+            errors["expected_return_date"] = "Expected return date cannot be earlier than sent date."
+        elif self.expected_return_date and self.reported_date and self.expected_return_date < self.reported_date:
+            errors["expected_return_date"] = "Expected return date cannot be earlier than reported date."
+
+        if self.actual_return_date and self.sent_date and self.actual_return_date < self.sent_date:
+            errors["actual_return_date"] = "Actual return date cannot be earlier than sent date."
+        elif self.actual_return_date and self.reported_date and self.actual_return_date < self.reported_date:
+            errors["actual_return_date"] = "Actual return date cannot be earlier than reported date."
+
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.repair_number:
+            return super().save(*args, **kwargs)
+
+        current_year = timezone.now().year
+        if self.pk:
+            self.repair_number = f"RPR-{current_year}-{self.pk:04d}"
+            return super().save(*args, **kwargs)
+
+        with transaction.atomic():
+            self.repair_number = f"RPR-{current_year}-TMP-{uuid.uuid4().hex}"
+            super().save(*args, **kwargs)
+            final_number = f"RPR-{current_year}-{self.pk:04d}"
+            type(self).objects.filter(pk=self.pk).update(repair_number=final_number)
+            self.repair_number = final_number
+
+    def __str__(self):
+        return f"{self.repair_number} - {self.asset.asset_tag}"

@@ -1,12 +1,14 @@
+from decimal import Decimal, InvalidOperation
 import os
 from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, ProtectedError, Q
+from django.db.models import Count, ProtectedError, Q, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -18,13 +20,23 @@ from apps.activity_logs.services import (
     log_activity,
 )
 from apps.assets.models import Asset
+from apps.helpdesk.models import SupportTicket
+from apps.maintenance.models import MaintenanceRecord
+from apps.vendors.models import Vendor
 
 from .forms import (
     AssetWarrantyForm,
+    RepairRequestForm,
     WarrantyClaimCreateForm,
     WarrantyClaimUpdateForm,
 )
-from .models import AssetWarranty, WarrantyClaim
+from .models import AssetWarranty, RepairRequest, WarrantyClaim
+from .services import (
+    REPAIR_AUDIT_FIELDS,
+    create_repair_request_atomic,
+    transition_repair_status_atomic,
+    update_repair_request_atomic,
+)
 
 WARRANTY_AUDIT_FIELDS = (
     "asset",
@@ -41,6 +53,7 @@ WARRANTY_AUDIT_FIELDS = (
 CLAIM_AUDIT_FIELDS = (
     "claim_number",
     "warranty",
+    "repair_request",
     "vendor",
     "claim_date",
     "claim_status",
@@ -642,4 +655,414 @@ def claim_update(request, pk):
             "is_create": False,
         },
     )
+
+
+# ==========================================================
+# REPAIR MANAGEMENT & REPAIR HISTORY (Sprint 4)
+# ==========================================================
+
+
+@login_required
+@permission_required("warranty_repairs.view_repairrequest", raise_exception=True)
+def repair_list(request):
+    repairs = RepairRequest.objects.select_related(
+        "asset",
+        "asset__category",
+        "employee",
+        "ticket",
+        "repair_shop",
+        "created_by",
+    ).all()
+
+    search_query = (request.GET.get("q") or "").strip()
+    if search_query:
+        repairs = repairs.filter(
+            Q(repair_number__icontains=search_query)
+            | Q(asset__asset_tag__icontains=search_query)
+            | Q(asset__name__icontains=search_query)
+            | Q(repair_shop__name__icontains=search_query)
+            | Q(ticket__ticket_id__icontains=search_query)
+            | Q(problem_description__icontains=search_query)
+        )
+
+    selected_status = (request.GET.get("status") or "").strip().lower()
+    valid_statuses = {c[0] for c in RepairRequest.STATUS_CHOICES}
+    if selected_status:
+        if selected_status in valid_statuses:
+            repairs = repairs.filter(status=selected_status)
+        else:
+            messages.warning(request, "Invalid repair status filter ignored.")
+            selected_status = ""
+
+    selected_type = (request.GET.get("repair_type") or "").strip().lower()
+    valid_types = {c[0] for c in RepairRequest.TYPE_CHOICES}
+    if selected_type:
+        if selected_type in valid_types:
+            repairs = repairs.filter(repair_type=selected_type)
+        else:
+            messages.warning(request, "Invalid repair type filter ignored.")
+            selected_type = ""
+
+    selected_shop = (request.GET.get("repair_shop") or "").strip()
+    if selected_shop:
+        if selected_shop.isdigit():
+            repairs = repairs.filter(repair_shop_id=int(selected_shop))
+        else:
+            messages.warning(request, "Invalid repair shop filter ignored.")
+            selected_shop = ""
+
+    repairs = repairs.order_by("-reported_date", "-created_at")
+
+    summary = RepairRequest.objects.aggregate(
+        total=Count("id"),
+        open_count=Count("id", filter=Q(status__in=RepairRequest.OPEN_STATUSES)),
+        completed=Count("id", filter=Q(status=RepairRequest.STATUS_COMPLETED)),
+        cancelled=Count("id", filter=Q(status=RepairRequest.STATUS_CANCELLED)),
+        total_actual_cost=Sum("actual_cost"),
+    )
+
+    paginator = Paginator(repairs, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "warranty_repairs/repair_list.html",
+        {
+            "repairs": page_obj.object_list,
+            "page_obj": page_obj,
+            "summary": summary,
+            "status_choices": RepairRequest.STATUS_CHOICES,
+            "type_choices": RepairRequest.TYPE_CHOICES,
+            "repair_shops": Vendor.objects.filter(
+                vendor_type__in=Vendor.REPAIR_SHOP_TYPES
+            ).order_by("name"),
+            "search_query": search_query,
+            "selected_status": selected_status,
+            "selected_type": selected_type,
+            "selected_shop": selected_shop,
+            "filter_querystring": _build_querystring(request.GET),
+        },
+    )
+
+
+@login_required
+@permission_required("warranty_repairs.add_repairrequest", raise_exception=True)
+def repair_create(request):
+    initial = {}
+    asset_param = request.GET.get("asset")
+    ticket_param = request.GET.get("ticket")
+
+    if asset_param and asset_param.isdigit():
+        asset_obj = Asset.objects.filter(pk=int(asset_param)).first()
+        if asset_obj:
+            initial["asset"] = asset_obj.pk
+
+    if ticket_param and ticket_param.isdigit():
+        ticket_obj = (
+            SupportTicket.objects.select_related("asset", "employee")
+            .filter(pk=int(ticket_param))
+            .first()
+        )
+        if ticket_obj:
+            initial["ticket"] = ticket_obj.pk
+            initial["employee"] = ticket_obj.employee_id
+            if ticket_obj.asset_id:
+                initial["asset"] = ticket_obj.asset_id
+            initial["problem_description"] = f"{ticket_obj.title}\n\n{ticket_obj.description}".strip()
+
+    if request.method == "POST":
+        form = RepairRequestForm(request.POST)
+        if form.is_valid():
+            try:
+                repair = create_repair_request_atomic(
+                    form, user=request.user, request=request
+                )
+            except ValidationError as exc:
+                if hasattr(exc, "message_dict"):
+                    for field, msgs in exc.message_dict.items():
+                        for msg in msgs:
+                            form.add_error(field if field in form.fields else None, msg)
+                else:
+                    form.add_error(None, exc.messages)
+            else:
+                messages.success(
+                    request,
+                    f"Repair request {repair.repair_number} created for '{repair.asset.asset_tag}'.",
+                )
+                return redirect("warranty_repairs:repair_detail", pk=repair.pk)
+    else:
+        form = RepairRequestForm(initial=initial)
+
+    return render(
+        request,
+        "warranty_repairs/repair_form.html",
+        {
+            "form": form,
+            "title": "Create Repair Request",
+            "submit_label": "Save Repair Request",
+            "is_create": True,
+        },
+    )
+
+
+@login_required
+@permission_required("warranty_repairs.view_repairrequest", raise_exception=True)
+def repair_detail(request, pk):
+    repair = get_object_or_404(
+        RepairRequest.objects.select_related(
+            "asset",
+            "asset__category",
+            "employee",
+            "ticket",
+            "repair_shop",
+            "created_by",
+        ),
+        pk=pk,
+    )
+
+    if request.method == "POST" and request.user.has_perm("warranty_repairs.change_repairrequest"):
+        target_status = (request.POST.get("target_status") or "").strip().lower()
+        notes_input = (request.POST.get("resolution_notes") or "").strip()
+        raw_cost = (request.POST.get("actual_cost") or "").strip()
+        parsed_cost = None
+        cost_error = None
+        if raw_cost:
+            try:
+                parsed_cost = Decimal(raw_cost)
+                if parsed_cost < 0:
+                    cost_error = "Actual cost cannot be negative."
+            except (InvalidOperation, ValueError):
+                cost_error = "Enter a valid numeric actual cost."
+
+        if cost_error:
+            messages.error(request, cost_error)
+        else:
+            try:
+                updated = transition_repair_status_atomic(
+                    repair.pk,
+                    target_status,
+                    resolution_notes=notes_input,
+                    actual_cost=parsed_cost,
+                    user=request.user,
+                    request=request,
+                )
+            except ValidationError as exc:
+                messages.error(request, "; ".join(exc.messages))
+            else:
+                messages.success(
+                    request,
+                    f"Repair {updated.repair_number} marked as {updated.get_status_display()}.",
+                )
+                return redirect("warranty_repairs:repair_detail", pk=repair.pk)
+
+    allowed_values = RepairRequest.ALLOWED_TRANSITIONS.get(repair.status, set())
+    if repair.repair_type == RepairRequest.TYPE_INTERNAL:
+        allowed_values = allowed_values - {
+            RepairRequest.STATUS_SENT_TO_SHOP,
+            RepairRequest.STATUS_RETURNED_FROM_SHOP,
+        }
+    allowed_targets = [
+        (val, label)
+        for val, label in RepairRequest.STATUS_CHOICES
+        if val in allowed_values and val != repair.status
+    ]
+    linked_claims = (
+        repair.warranty_claims.select_related("warranty", "vendor").order_by("-claim_date")
+        if request.user.has_perm("warranty_repairs.view_warrantyclaim")
+        else []
+    )
+    linked_maintenance = (
+        repair.maintenance_records.select_related("created_by").order_by("-reported_date")
+        if hasattr(repair, "maintenance_records") and request.user.has_perm("maintenance.view_maintenancerecord")
+        else []
+    )
+
+    return render(
+        request,
+        "warranty_repairs/repair_detail.html",
+        {
+            "repair": repair,
+            "allowed_targets": allowed_targets,
+            "linked_claims": linked_claims,
+            "linked_maintenance": linked_maintenance,
+        },
+    )
+
+
+@login_required
+@permission_required("warranty_repairs.change_repairrequest", raise_exception=True)
+def repair_update(request, pk):
+    repair = get_object_or_404(
+        RepairRequest.objects.select_related("asset", "repair_shop", "ticket"),
+        pk=pk,
+    )
+    if repair.is_closed:
+        messages.error(
+            request,
+            f"Repair {repair.repair_number} is {repair.get_status_display()} and cannot be edited.",
+        )
+        return redirect("warranty_repairs:repair_detail", pk=repair.pk)
+
+    if request.method == "POST":
+        form = RepairRequestForm(request.POST, instance=repair)
+        if form.is_valid():
+            try:
+                updated = update_repair_request_atomic(
+                    repair.pk, form, user=request.user, request=request
+                )
+            except ValidationError as exc:
+                if hasattr(exc, "message_dict"):
+                    for field, msgs in exc.message_dict.items():
+                        for msg in msgs:
+                            form.add_error(field if field in form.fields else None, msg)
+                else:
+                    form.add_error(None, exc.messages)
+            else:
+                messages.success(
+                    request,
+                    f"Repair request {updated.repair_number} updated successfully.",
+                )
+                return redirect("warranty_repairs:repair_detail", pk=updated.pk)
+    else:
+        form = RepairRequestForm(instance=repair)
+
+    return render(
+        request,
+        "warranty_repairs/repair_form.html",
+        {
+            "form": form,
+            "repair": repair,
+            "title": f"Edit Repair: {repair.repair_number}",
+            "submit_label": "Save Changes",
+            "is_create": False,
+        },
+    )
+
+
+@login_required
+@permission_required("warranty_repairs.delete_repairrequest", raise_exception=True)
+def repair_delete(request, pk):
+    repair = get_object_or_404(
+        RepairRequest.objects.select_related("asset", "repair_shop"),
+        pk=pk,
+    )
+
+    if request.method == "POST":
+        if repair.status in RepairRequest.ACTIVE_EXECUTION_STATUSES:
+            messages.error(
+                request,
+                f"Cancel or complete active repair {repair.repair_number} before deleting.",
+            )
+            return redirect("warranty_repairs:repair_detail", pk=repair.pk)
+
+        r_repr = str(repair)
+        r_pk = repair.pk
+        deleted_snapshot = {
+            field: {"old": value, "new": None}
+            for field, value in capture_model_snapshot(
+                repair, REPAIR_AUDIT_FIELDS
+            ).items()
+            if value not in (None, "")
+        }
+        with transaction.atomic():
+            repair.delete()
+            log_activity(
+                user=request.user,
+                action=AuditLog.ACTION_DELETE,
+                module="RepairRequest",
+                instance=repair,
+                object_id=r_pk,
+                object_repr=r_repr,
+                description=f"Deleted repair request '{r_repr}'.",
+                changes=deleted_snapshot,
+                request=request,
+            )
+        messages.success(request, f"Repair request '{r_repr}' deleted.")
+        return redirect("warranty_repairs:repair_list")
+
+    return render(
+        request,
+        "warranty_repairs/repair_confirm_delete.html",
+        {"repair": repair},
+    )
+
+
+@login_required
+@permission_required("warranty_repairs.view_repairrequest", raise_exception=True)
+def repair_history(request):
+    """Unified Repair History assembled dynamically from RepairRequest, MaintenanceRecord, and AuditLog."""
+    search_query = (request.GET.get("q") or "").strip()
+    selected_asset = (request.GET.get("asset") or "").strip()
+    selected_shop = (request.GET.get("repair_shop") or "").strip()
+
+    repairs = RepairRequest.objects.select_related(
+        "asset", "repair_shop", "ticket", "employee"
+    ).order_by("-reported_date", "-created_at")
+
+    maintenance_records = (
+        MaintenanceRecord.objects.select_related("asset", "created_by").order_by(
+            "-reported_date", "-created_at"
+        )
+        if request.user.has_perm("maintenance.view_maintenancerecord")
+        else MaintenanceRecord.objects.none()
+    )
+
+    audit_entries = (
+        AuditLog.objects.filter(
+            module__in=("RepairRequest", "Maintenance", "WarrantyClaim")
+        )
+        .select_related("user")
+        .order_by("-created_at")[:25]
+        if request.user.has_perm("activity_logs.view_auditlog")
+        else []
+    )
+
+    if selected_asset:
+        if selected_asset.isdigit():
+            repairs = repairs.filter(asset_id=int(selected_asset))
+            maintenance_records = maintenance_records.filter(asset_id=int(selected_asset))
+        else:
+            messages.warning(request, "Invalid asset filter ignored.")
+            selected_asset = ""
+
+    if selected_shop:
+        if selected_shop.isdigit():
+            repairs = repairs.filter(repair_shop_id=int(selected_shop))
+        else:
+            messages.warning(request, "Invalid repair shop filter ignored.")
+            selected_shop = ""
+
+    if search_query:
+        repairs = repairs.filter(
+            Q(repair_number__icontains=search_query)
+            | Q(asset__asset_tag__icontains=search_query)
+            | Q(asset__name__icontains=search_query)
+            | Q(repair_shop__name__icontains=search_query)
+            | Q(problem_description__icontains=search_query)
+            | Q(resolution_notes__icontains=search_query)
+        )
+        maintenance_records = maintenance_records.filter(
+            Q(asset__asset_tag__icontains=search_query)
+            | Q(asset__name__icontains=search_query)
+            | Q(issue_title__icontains=search_query)
+            | Q(service_provider__icontains=search_query)
+        )
+
+    return render(
+        request,
+        "warranty_repairs/repair_history.html",
+        {
+            "repairs": repairs[:50],
+            "maintenance_records": maintenance_records[:50],
+            "audit_entries": audit_entries,
+            "assets": Asset.objects.order_by("asset_tag"),
+            "repair_shops": Vendor.objects.filter(
+                vendor_type__in=Vendor.REPAIR_SHOP_TYPES
+            ).order_by("name"),
+            "search_query": search_query,
+            "selected_asset": selected_asset,
+            "selected_shop": selected_shop,
+        },
+    )
+
 

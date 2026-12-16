@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+
+{% block title %}Repair Management | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Warranty &amp; Repair Management
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-wrench-adjustable me-2"></i>
+                Repair Management
+            </h2>
+            <p class="text-muted mb-0">
+                Coordinate internal repairs and external repair shop dispatches, track costs, and monitor asset return dates.
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'warranty_repairs:repair_history' %}" class="btn btn-outline-secondary px-3 py-2">
+                <i class="bi bi-clock-history me-1"></i>Repair History
+            </a>
+            {% if perms.warranty_repairs.add_repairrequest %}
+            <a href="{% url 'warranty_repairs:repair_create' %}" class="btn btn-primary px-3 py-2">
+                <i class="bi bi-plus-circle me-1"></i>New Repair Request
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3 me-3">
+                        <i class="bi bi-tools fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Total Repairs</div>
+                        <h3 class="fw-bold mb-0">{{ summary.total|default:0 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3 me-3">
+                        <i class="bi bi-hourglass-split fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Open Repairs</div>
+                        <h3 class="fw-bold mb-0">{{ summary.open_count|default:0 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-success bg-opacity-10 text-success p-3 me-3">
+                        <i class="bi bi-check-circle fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Completed</div>
+                        <h3 class="fw-bold mb-0">{{ summary.completed|default:0 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex align-items-center p-4">
+                    <div class="rounded-3 bg-info bg-opacity-10 text-info-emphasis p-3 me-3">
+                        <i class="bi bi-currency-dollar fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">Total Actual Cost</div>
+                        <h3 class="fw-bold mb-0">{{ summary.total_actual_cost|default:0|floatformat:2 }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filter -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body p-4">
+            <form method="GET">
+                <div class="row g-3">
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label for="id_q" class="form-label fw-semibold">Search</label>
+                        <input id="id_q" type="text" name="q" class="form-control"
+                               placeholder="Repair #, asset, shop, ticket..."
+                               value="{{ search_query }}">
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 col-lg-2">
+                        <label for="id_repair_type" class="form-label fw-semibold">Type</label>
+                        <select id="id_repair_type" name="repair_type" class="form-select">
+                            <option value="">All Types</option>
+                            {% for value, label in type_choices %}
+                            <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 col-lg-3">
+                        <label for="id_status" class="form-label fw-semibold">Status</label>
+                        <select id="id_status" name="status" class="form-select">
+                            <option value="">All Statuses</option>
+                            {% for value, label in status_choices %}
+                            <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4 col-lg-2">
+                        <label for="id_repair_shop" class="form-label fw-semibold">Repair Shop</label>
+                        <select id="id_repair_shop" name="repair_shop" class="form-select">
+                            <option value="">All Shops</option>
+                            {% for shop in repair_shops %}
+                            <option value="{{ shop.pk }}" {% if selected_shop == shop.pk|stringformat:"s" %}selected{% endif %}>{{ shop.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-2 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="bi bi-search me-1"></i>Filter
+                        </button>
+                        <a href="{% url 'warranty_repairs:repair_list' %}" class="btn btn-outline-secondary">Reset</a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Repair Requests Table -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-table text-primary me-2"></i>Repair Queue
+            </h5>
+            <span class="text-muted small">{{ page_obj.paginator.count }} record{{ page_obj.paginator.count|pluralize }}</span>
+        </div>
+
+        <div class="card-body p-0">
+            {% if repairs %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Repair #</th>
+                            <th>Asset</th>
+                            <th>Type / Shop</th>
+                            <th>Reported</th>
+                            <th>Expected Return</th>
+                            <th class="text-end">Actual Cost</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for repair in repairs %}
+                        <tr>
+                            <td class="ps-4">
+                                <a href="{% url 'warranty_repairs:repair_detail' repair.pk %}" class="fw-bold text-primary text-decoration-none">
+                                    {{ repair.repair_number }}
+                                </a>
+                                {% if repair.ticket %}
+                                <div class="small text-muted">{{ repair.ticket.ticket_id }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if perms.assets.view_asset %}
+                                <a href="{% url 'asset_detail' repair.asset.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ repair.asset.asset_tag }}
+                                </a>
+                                {% else %}
+                                <span class="fw-semibold">{{ repair.asset.asset_tag }}</span>
+                                {% endif %}
+                                <div class="small text-muted">{{ repair.asset.name }}</div>
+                            </td>
+                            <td class="small">
+                                <span class="badge rounded-pill {% if repair.repair_type == 'external' %}bg-warning bg-opacity-10 text-warning-emphasis{% else %}bg-primary bg-opacity-10 text-primary{% endif %}">
+                                    {{ repair.get_repair_type_display }}
+                                </span>
+                                {% if repair.repair_shop %}
+                                <div class="text-muted mt-1">{{ repair.repair_shop.name }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">{{ repair.reported_date|date:"Y-m-d" }}</td>
+                            <td class="small text-muted">{{ repair.expected_return_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td class="text-end small fw-semibold">
+                                {% if repair.actual_cost is not None %}{{ repair.actual_cost|floatformat:2 }}{% else %}—{% endif %}
+                            </td>
+                            <td>
+                                {% if repair.status == 'completed' %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">{{ repair.get_status_display }}</span>
+                                {% elif repair.status == 'cancelled' %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">{{ repair.get_status_display }}</span>
+                                {% elif repair.status == 'sent_to_shop' or repair.status == 'in_progress' %}
+                                <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis">{{ repair.get_status_display }}</span>
+                                {% else %}
+                                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ repair.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'warranty_repairs:repair_detail' repair.pk %}" class="btn btn-outline-primary" title="View Repair">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    {% if perms.warranty_repairs.change_repairrequest and not repair.is_closed %}
+                                    <a href="{% url 'warranty_repairs:repair_update' repair.pk %}" class="btn btn-outline-warning" title="Edit Repair">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    {% endif %}
+                                    {% if perms.warranty_repairs.delete_repairrequest %}
+                                    <a href="{% url 'warranty_repairs:repair_delete' repair.pk %}" class="btn btn-outline-danger" title="Delete Repair">
+                                        <i class="bi bi-trash"></i>
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if page_obj.has_other_pages %}
+            <div class="card-footer bg-white py-3">
+                <nav aria-label="Repair pagination">
+                    <ul class="pagination pagination-sm justify-content-end mb-0">
+                        {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                        </li>
+                        {% endif %}
+                        <li class="page-item disabled">
+                            <span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                        </li>
+                        {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+            {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-wrench-adjustable display-5 d-block mb-2"></i>
+                <p class="mb-0">No repair requests matched your filters.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+</div>
+{% endblock %}

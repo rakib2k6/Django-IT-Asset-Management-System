@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+
+{% block title %}{{ repair.repair_number }} | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Repair Request Detail
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1">
+                <i class="bi bi-wrench-adjustable me-2"></i>
+                {{ repair.repair_number }} &mdash; {{ repair.asset.asset_tag }}
+            </h2>
+            <p class="text-muted mb-0">
+                {{ repair.asset.name }} &middot;
+                <span class="badge rounded-pill {% if repair.repair_type == 'external' %}bg-warning bg-opacity-10 text-warning-emphasis{% else %}bg-primary bg-opacity-10 text-primary{% endif %} me-1">
+                    {{ repair.get_repair_type_display }}
+                </span>
+                <span class="badge rounded-pill {% if repair.status == 'completed' %}bg-success bg-opacity-10 text-success{% elif repair.status == 'cancelled' %}bg-secondary bg-opacity-10 text-secondary{% else %}bg-primary bg-opacity-10 text-primary{% endif %}">
+                    {{ repair.get_status_display }}
+                </span>
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'warranty_repairs:repair_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>All Repairs
+            </a>
+            {% if perms.assets.view_asset %}
+            <a href="{% url 'asset_detail' repair.asset.pk %}" class="btn btn-outline-primary">
+                <i class="bi bi-laptop me-1"></i>Asset Lifecycle
+            </a>
+            {% endif %}
+            {% if perms.warranty_repairs.change_repairrequest and not repair.is_closed %}
+            <a href="{% url 'warranty_repairs:repair_update' repair.pk %}" class="btn btn-warning">
+                <i class="bi bi-pencil me-1"></i>Edit
+            </a>
+            {% endif %}
+            {% if perms.warranty_repairs.delete_repairrequest %}
+            <a href="{% url 'warranty_repairs:repair_delete' repair.pk %}" class="btn btn-outline-danger">
+                <i class="bi bi-trash me-1"></i>Delete
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">Repair Specifications &amp; Costs</h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-4 text-muted small">Asset</dt>
+                        <dd class="col-8 fw-semibold">{{ repair.asset.asset_tag }} - {{ repair.asset.name }}</dd>
+
+                        <dt class="col-4 text-muted small">Repair Type</dt>
+                        <dd class="col-8">{{ repair.get_repair_type_display }}</dd>
+
+                        <dt class="col-4 text-muted small">Repair Shop</dt>
+                        <dd class="col-8">
+                            {% if repair.repair_shop %}
+                                {% if perms.vendors.view_vendor %}
+                                <a href="{% url 'vendors:vendor_detail' repair.repair_shop.pk %}" class="text-decoration-none fw-semibold">
+                                    {{ repair.repair_shop.name }}
+                                </a>
+                                {% else %}
+                                {{ repair.repair_shop.name }}
+                                {% endif %}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Affected Employee</dt>
+                        <dd class="col-8">{% if repair.employee %}{{ repair.employee }}{% else %}—{% endif %}</dd>
+
+                        <dt class="col-4 text-muted small">Helpdesk Ticket</dt>
+                        <dd class="col-8">
+                            {% if repair.ticket %}
+                            <a href="{% url 'helpdesk:ticket_detail' repair.ticket.pk %}" class="text-decoration-none fw-semibold">
+                                {{ repair.ticket.ticket_id }} - {{ repair.ticket.title }}
+                            </a>
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Dates</dt>
+                        <dd class="col-8 small">
+                            Reported: <strong>{{ repair.reported_date|date:"Y-m-d" }}</strong><br>
+                            Sent: {{ repair.sent_date|date:"Y-m-d"|default:"—" }} &middot;
+                            Expected Return: {{ repair.expected_return_date|date:"Y-m-d"|default:"—" }} &middot;
+                            Actual Return: {{ repair.actual_return_date|date:"Y-m-d"|default:"—" }}
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Costs</dt>
+                        <dd class="col-8">
+                            Estimated: <strong>{% if repair.estimated_cost is not None %}{{ repair.estimated_cost|floatformat:2 }}{% else %}—{% endif %}</strong> &middot;
+                            Actual: <strong>{% if repair.actual_cost is not None %}{{ repair.actual_cost|floatformat:2 }}{% else %}—{% endif %}</strong>
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Downtime</dt>
+                        <dd class="col-8">{{ repair.downtime_days|default:0 }} day{{ repair.downtime_days|default:0|pluralize }}</dd>
+
+                        <dt class="col-4 text-muted small">Problem Description</dt>
+                        <dd class="col-8">{{ repair.problem_description|linebreaksbr }}</dd>
+
+                        <dt class="col-4 text-muted small">Resolution Notes</dt>
+                        <dd class="col-8">{{ repair.resolution_notes|default:"—"|linebreaksbr }}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">Repair Workflow</h5>
+                </div>
+                <div class="card-body p-4">
+                    {% if perms.warranty_repairs.change_repairrequest and allowed_targets %}
+                    <form method="POST">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label for="id_actual_cost_quick" class="form-label fw-semibold small">Actual Cost (Optional)</label>
+                            <input id="id_actual_cost_quick" type="number" step="0.01" min="0"
+                                   name="actual_cost" class="form-control"
+                                   value="{% if repair.actual_cost is not None %}{{ repair.actual_cost }}{% endif %}"
+                                   placeholder="0.00">
+                        </div>
+                        <div class="mb-3">
+                            <label for="id_res_notes_quick" class="form-label fw-semibold small">Resolution / Dispatch Notes</label>
+                            <textarea id="id_res_notes_quick" name="resolution_notes" rows="3" class="form-control"
+                                      placeholder="Optional notes...">{{ repair.resolution_notes }}</textarea>
+                        </div>
+                        <div class="d-grid gap-2">
+                            {% for target_val, target_label in allowed_targets %}
+                            <button type="submit" name="target_status" value="{{ target_val }}"
+                                    class="btn {% if target_val == 'completed' %}btn-success{% elif target_val == 'cancelled' %}btn-outline-danger{% else %}btn-primary{% endif %} btn-sm">
+                                Mark as {{ target_label }}
+                            </button>
+                            {% endfor %}
+                        </div>
+                    </form>
+                    {% elif repair.is_closed %}
+                    <p class="text-muted small mb-0">
+                        This repair request is <strong>{{ repair.get_status_display }}</strong> and preserved in history.
+                    </p>
+                    {% else %}
+                    <p class="text-muted small mb-0">
+                        You do not have permission to advance repair workflow status.
+                    </p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if perms.warranty_repairs.view_warrantyclaim and linked_claims %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-bold mb-0">Linked Warranty Claims</h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Claim #</th>
+                            <th>Date</th>
+                            <th>Vendor</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in linked_claims %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ c.claim_number }}</td>
+                            <td class="small">{{ c.claim_date|date:"Y-m-d" }}</td>
+                            <td class="small">{% if c.vendor %}{{ c.vendor.name }}{% else %}—{% endif %}</td>
+                            <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ c.get_claim_status_display }}</span></td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'warranty_repairs:claim_detail' c.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}

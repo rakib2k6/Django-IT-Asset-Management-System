@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} | ITAMS{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10 col-xl-9">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <div>
+                <h2 class="fw-bold mb-1">
+                    <i class="bi bi-wrench-adjustable text-primary me-2"></i>
+                    {{ title }}
+                </h2>
+                <p class="text-muted mb-0">
+                    Record internal IT team repairs or external repair shop dispatches with dates and cost estimates.
+                </p>
+            </div>
+            <a href="{% if not is_create and repair %}{% url 'warranty_repairs:repair_detail' repair.pk %}{% else %}{% url 'warranty_repairs:repair_list' %}{% endif %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Back
+            </a>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {% for error in form.non_field_errors %}
+                        <div><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="row">
+                        {% for field in form %}
+                        <div class="{% if field.name == 'problem_description' or field.name == 'resolution_notes' %}col-12{% else %}col-md-6{% endif %} mb-3"
+                             {% if field.name == 'repair_shop' %}id="repairShopFieldWrapper"{% endif %}>
+                            <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
+                                {{ field.label }}
+                                {% if field.field.required %}
+                                <span class="text-danger">*</span>
+                                {% endif %}
+                            </label>
+                            {{ field }}
+                            {% for error in field.errors %}
+                            <div class="text-danger small mt-1">
+                                <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-2">
+                        <a href="{% if not is_create and repair %}{% url 'warranty_repairs:repair_detail' repair.pk %}{% else %}{% url 'warranty_repairs:repair_list' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-check-lg me-1"></i>{{ submit_label }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const typeSelect = document.getElementById("id_repair_type");
+    const shopSelect = document.getElementById("id_repair_shop");
+    const shopWrapper = document.getElementById("repairShopFieldWrapper");
+    function toggleShopField() {
+        if (!typeSelect || !shopWrapper) return;
+        const isExternal = typeSelect.value === "external";
+        shopWrapper.style.opacity = isExternal ? "1" : "0.65";
+        if (!isExternal && shopSelect) {
+            shopSelect.value = "";
+        }
+    }
+    if (typeSelect) {
+        toggleShopField();
+        typeSelect.addEventListener("change", toggleShopField);
+    }
+});
+</script>
+{% endblock %}

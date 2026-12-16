@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AssetWarranty, WarrantyClaim
+from .models import AssetWarranty, RepairRequest, WarrantyClaim
 
 
 @admin.register(AssetWarranty)
@@ -37,6 +37,7 @@ class WarrantyClaimAdmin(admin.ModelAdmin):
     list_display = (
         "claim_number",
         "warranty",
+        "repair_request",
         "vendor",
         "claim_date",
         "claim_status",
@@ -48,10 +49,41 @@ class WarrantyClaimAdmin(admin.ModelAdmin):
         "claim_number",
         "warranty__asset__asset_tag",
         "warranty__warranty_number",
+        "repair_request__repair_number",
         "vendor__name",
     )
     readonly_fields = ("claim_number", "created_by", "created_at", "updated_at")
     ordering = ("-claim_date", "-created_at")
+
+    def save_model(self, request, obj, form, change):
+        if not change and not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(RepairRequest)
+class RepairRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        "repair_number",
+        "asset",
+        "repair_type",
+        "repair_shop",
+        "status",
+        "reported_date",
+        "estimated_cost",
+        "actual_cost",
+    )
+    list_filter = ("repair_type", "status", "reported_date")
+    search_fields = (
+        "repair_number",
+        "asset__asset_tag",
+        "asset__name",
+        "repair_shop__name",
+        "ticket__ticket_id",
+        "problem_description",
+    )
+    readonly_fields = ("repair_number", "created_by", "created_at", "updated_at")
+    ordering = ("-reported_date", "-created_at")
 
     def save_model(self, request, obj, form, change):
         if not change and not obj.created_by_id:
