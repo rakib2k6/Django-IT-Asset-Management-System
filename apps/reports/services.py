@@ -1,3 +1,4 @@
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
@@ -15,6 +16,7 @@ from django.db.models import (
     Value,
 )
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.assets.models import Asset, AssetCategory
@@ -22,6 +24,7 @@ from apps.assignments.models import Assignment
 from apps.employees.models import Employee
 from apps.helpdesk.models import SupportTicket
 from apps.vendors.models import Purchase, Vendor
+from apps.warranty_repairs.models import AssetWarranty, RepairRequest, WarrantyClaim
 
 
 User = get_user_model()
@@ -1174,6 +1177,288 @@ def get_helpdesk_report_data(params):
         "status_choices": SupportTicket.STATUS_CHOICES,
         "priority_choices": SupportTicket.PRIORITY_CHOICES,
         "category_choices": SupportTicket.CATEGORY_CHOICES,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
+def get_warranty_report_data(params):
+    """Filter and summarize AssetWarranty overview & 30/60/90 day expiry report."""
+    today = timezone.localdate()
+    in_30 = today + timedelta(days=30)
+    in_60 = today + timedelta(days=60)
+    in_90 = today + timedelta(days=90)
+    validation_errors = []
+
+    search_query = (params.get("q") or "").strip()
+    selected_status = (params.get("status") or "").strip().lower()
+    selected_type = (params.get("warranty_type") or "").strip().lower()
+
+    valid_statuses = {
+        "active",
+        "expiring_30",
+        "expiring_60",
+        "expiring_90",
+        "expired",
+        "claimed",
+        "cancelled",
+    }
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid warranty status filter ignored.")
+        selected_status = ""
+
+    valid_types = {c[0] for c in AssetWarranty.TYPE_CHOICES}
+    if selected_type and selected_type not in valid_types:
+        validation_errors.append("Invalid warranty type filter ignored.")
+        selected_type = ""
+
+    queryset = AssetWarranty.objects.select_related(
+        "asset", "asset__category", "warranty_provider"
+    ).all()
+
+    if search_query:
+        queryset = queryset.filter(
+            Q(asset__asset_tag__icontains=search_query)
+            | Q(asset__name__icontains=search_query)
+            | Q(warranty_number__icontains=search_query)
+            | Q(warranty_provider__name__icontains=search_query)
+        )
+
+    if selected_status == "active":
+        queryset = queryset.filter(status=AssetWarranty.STATUS_ACTIVE, end_date__gte=today)
+    elif selected_status == "expiring_30":
+        queryset = queryset.filter(status=AssetWarranty.STATUS_ACTIVE, end_date__range=(today, in_30))
+    elif selected_status == "expiring_60":
+        queryset = queryset.filter(status=AssetWarranty.STATUS_ACTIVE, end_date__range=(today, in_60))
+    elif selected_status == "expiring_90":
+        queryset = queryset.filter(status=AssetWarranty.STATUS_ACTIVE, end_date__range=(today, in_90))
+    elif selected_status == "expired":
+        queryset = queryset.filter(
+            Q(status=AssetWarranty.STATUS_EXPIRED)
+            | Q(status=AssetWarranty.STATUS_ACTIVE, end_date__lt=today)
+        )
+    elif selected_status:
+        queryset = queryset.filter(status=selected_status)
+
+    if selected_type:
+        queryset = queryset.filter(warranty_type=selected_type)
+
+    queryset = queryset.order_by("end_date", "-created_at")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(status=AssetWarranty.STATUS_ACTIVE, end_date__gte=today)),
+        expiring_30=Count("id", filter=Q(status=AssetWarranty.STATUS_ACTIVE, end_date__range=(today, in_30))),
+        expiring_60=Count("id", filter=Q(status=AssetWarranty.STATUS_ACTIVE, end_date__range=(today, in_60))),
+        expiring_90=Count("id", filter=Q(status=AssetWarranty.STATUS_ACTIVE, end_date__range=(today, in_90))),
+        expired=Count(
+            "id",
+            filter=Q(status=AssetWarranty.STATUS_EXPIRED)
+            | Q(status=AssetWarranty.STATUS_ACTIVE, end_date__lt=today),
+        ),
+    )
+
+    filter_summary = []
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.replace('_', ' ').title()}")
+    if selected_type:
+        filter_summary.append(f"Type: {selected_type.title()}")
+
+    return {
+        "queryset": queryset,
+        "summary": summary,
+        "type_choices": AssetWarranty.TYPE_CHOICES,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_type": selected_type,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
+def get_warranty_claim_report_data(params):
+    """Filter and summarize WarrantyClaim report data."""
+    validation_errors = []
+    search_query = (params.get("q") or "").strip()
+    selected_status = (params.get("claim_status") or "").strip().lower()
+
+    valid_statuses = {c[0] for c in WarrantyClaim.STATUS_CHOICES}
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid claim status filter ignored.")
+        selected_status = ""
+
+    date_from_str, date_to_str, date_from, date_to, has_date_err = _parse_date_range(
+        params, "date_from", "date_to", "Claim Date", validation_errors
+    )
+
+    queryset = WarrantyClaim.objects.select_related(
+        "warranty", "warranty__asset", "vendor", "repair_request"
+    ).all()
+
+    if has_date_err:
+        queryset = queryset.none()
+    else:
+        if search_query:
+            queryset = queryset.filter(
+                Q(claim_number__icontains=search_query)
+                | Q(warranty__asset__asset_tag__icontains=search_query)
+                | Q(warranty__asset__name__icontains=search_query)
+                | Q(vendor__name__icontains=search_query)
+            )
+        if selected_status:
+            queryset = queryset.filter(claim_status=selected_status)
+        if date_from:
+            queryset = queryset.filter(claim_date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(claim_date__lte=date_to)
+
+    queryset = queryset.order_by("-claim_date", "-created_at")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        pending=Count("id", filter=Q(claim_status__in=WarrantyClaim.PENDING_STATUSES)),
+        approved=Count("id", filter=Q(claim_status__in=(WarrantyClaim.STATUS_APPROVED, WarrantyClaim.STATUS_COMPLETED))),
+        rejected=Count("id", filter=Q(claim_status=WarrantyClaim.STATUS_REJECTED)),
+        total_amount=Sum("claim_amount"),
+    )
+
+    filter_summary = []
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.replace('_', ' ').title()}")
+    if date_from_str or date_to_str:
+        filter_summary.append(f"Claim Date: {date_from_str or '...'} to {date_to_str or '...'}")
+
+    return {
+        "queryset": queryset,
+        "summary": summary,
+        "status_choices": WarrantyClaim.STATUS_CHOICES,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "date_from": date_from_str,
+        "date_to": date_to_str,
+        "validation_errors": validation_errors,
+        "filter_summary": filter_summary,
+    }
+
+
+def get_repair_report_data(params):
+    """Filter and summarize RepairRequest overview, costs, shop performance, and asset downtime."""
+    validation_errors = []
+    search_query = (params.get("q") or "").strip()
+    selected_status = (params.get("status") or "").strip().lower()
+    selected_type = (params.get("repair_type") or "").strip().lower()
+
+    valid_statuses = {c[0] for c in RepairRequest.STATUS_CHOICES}
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid repair status filter ignored.")
+        selected_status = ""
+
+    valid_types = {c[0] for c in RepairRequest.TYPE_CHOICES}
+    if selected_type and selected_type not in valid_types:
+        validation_errors.append("Invalid repair type filter ignored.")
+        selected_type = ""
+
+    selected_shop, selected_shop_obj = _parse_model_pk_filter(
+        params.get("repair_shop"), Vendor, "repair shop", validation_errors
+    )
+
+    date_from_str, date_to_str, date_from, date_to, has_date_err = _parse_date_range(
+        params, "date_from", "date_to", "Reported Date", validation_errors
+    )
+
+    queryset = RepairRequest.objects.select_related(
+        "asset", "asset__category", "repair_shop", "employee", "ticket"
+    ).all()
+
+    if has_date_err:
+        queryset = queryset.none()
+    else:
+        if search_query:
+            queryset = queryset.filter(
+                Q(repair_number__icontains=search_query)
+                | Q(asset__asset_tag__icontains=search_query)
+                | Q(asset__name__icontains=search_query)
+                | Q(repair_shop__name__icontains=search_query)
+                | Q(ticket__ticket_id__icontains=search_query)
+            )
+        if selected_status:
+            queryset = queryset.filter(status=selected_status)
+        if selected_type:
+            queryset = queryset.filter(repair_type=selected_type)
+        if selected_shop_obj:
+            queryset = queryset.filter(repair_shop=selected_shop_obj)
+        if date_from:
+            queryset = queryset.filter(reported_date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(reported_date__lte=date_to)
+
+    queryset = queryset.order_by("-reported_date", "-created_at")
+
+    summary = queryset.aggregate(
+        total=Count("id"),
+        open_count=Count("id", filter=Q(status__in=RepairRequest.OPEN_STATUSES)),
+        completed=Count("id", filter=Q(status=RepairRequest.STATUS_COMPLETED)),
+        cancelled=Count("id", filter=Q(status=RepairRequest.STATUS_CANCELLED)),
+        total_estimated_cost=Sum("estimated_cost"),
+        total_actual_cost=Sum("actual_cost"),
+    )
+
+    asset_breakdown = list(
+        queryset.values("asset__id", "asset__asset_tag", "asset__name")
+        .annotate(
+            repair_count=Count("id"),
+            completed_count=Count("id", filter=Q(status=RepairRequest.STATUS_COMPLETED)),
+            total_cost=Sum("actual_cost"),
+        )
+        .order_by("-repair_count", "asset__asset_tag")
+    )
+
+    shop_breakdown = list(
+        queryset.filter(repair_shop__isnull=False)
+        .values("repair_shop__id", "repair_shop__name")
+        .annotate(
+            total_repairs=Count("id"),
+            open_repairs=Count("id", filter=Q(status__in=RepairRequest.OPEN_STATUSES)),
+            completed_repairs=Count("id", filter=Q(status=RepairRequest.STATUS_COMPLETED)),
+            total_cost=Sum("actual_cost"),
+        )
+        .order_by("-total_repairs", "repair_shop__name")
+    )
+
+    filter_summary = []
+    if search_query:
+        filter_summary.append(f"Search: {search_query}")
+    if selected_type:
+        filter_summary.append(f"Type: {selected_type.title()}")
+    if selected_status:
+        filter_summary.append(f"Status: {selected_status.replace('_', ' ').title()}")
+    if selected_shop_obj:
+        filter_summary.append(f"Repair Shop: {selected_shop_obj.name}")
+    if date_from_str or date_to_str:
+        filter_summary.append(f"Reported: {date_from_str or '...'} to {date_to_str or '...'}")
+
+    return {
+        "queryset": queryset,
+        "summary": summary,
+        "asset_breakdown": asset_breakdown,
+        "shop_breakdown": shop_breakdown,
+        "status_choices": RepairRequest.STATUS_CHOICES,
+        "type_choices": RepairRequest.TYPE_CHOICES,
+        "repair_shops": Vendor.objects.filter(
+            Q(vendor_type__in=Vendor.REPAIR_SHOP_TYPES) | Q(repair_requests__isnull=False)
+        )
+        .distinct()
+        .order_by("name"),
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_type": selected_type,
+        "selected_shop": selected_shop,
+        "date_from": date_from_str,
+        "date_to": date_to_str,
         "validation_errors": validation_errors,
         "filter_summary": filter_summary,
     }

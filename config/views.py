@@ -1,10 +1,14 @@
 
+from datetime import timedelta
+
 from django.shortcuts import render
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
+from django.utils import timezone
 
 from apps.employees.models import Employee
 from apps.assets.models import Asset
 from apps.assignments.models import Assignment
+from apps.warranty_repairs.models import AssetWarranty, RepairRequest, WarrantyClaim
 from django.contrib.auth.decorators import login_required, permission_required
 
 @login_required
@@ -76,6 +80,38 @@ def dashboard(request):
         .order_by("-assigned_date", "-created_at")[:5]
     )
 
+    today = timezone.localdate()
+    in_30_days = today + timedelta(days=30)
+    can_view_warranties = request.user.has_perm("warranty_repairs.view_assetwarranty")
+    can_view_claims = request.user.has_perm("warranty_repairs.view_warrantyclaim")
+    can_view_repairs = request.user.has_perm("warranty_repairs.view_repairrequest")
+
+    warranty_kpis = None
+    if can_view_warranties:
+        warranty_kpis = AssetWarranty.objects.aggregate(
+            active=Count("id", filter=Q(status=AssetWarranty.STATUS_ACTIVE, end_date__gte=today)),
+            expiring_30=Count(
+                "id",
+                filter=Q(
+                    status=AssetWarranty.STATUS_ACTIVE,
+                    end_date__range=(today, in_30_days),
+                ),
+            ),
+        )
+
+    claim_kpis = None
+    if can_view_claims:
+        claim_kpis = WarrantyClaim.objects.aggregate(
+            pending=Count("id", filter=Q(claim_status__in=WarrantyClaim.PENDING_STATUSES)),
+        )
+
+    repair_kpis = None
+    if can_view_repairs:
+        repair_kpis = RepairRequest.objects.aggregate(
+            open_repairs=Count("id", filter=Q(status__in=RepairRequest.OPEN_STATUSES)),
+            total_cost=Sum("actual_cost"),
+        )
+
     context = {
         "total_employees": total_employees,
 
@@ -93,6 +129,12 @@ def dashboard(request):
         "returned_assignments": assignment_stats["returned_assignments"],
 
         "recent_assignments": recent_assignments,
+        "can_view_warranties": can_view_warranties,
+        "can_view_claims": can_view_claims,
+        "can_view_repairs": can_view_repairs,
+        "warranty_kpis": warranty_kpis,
+        "claim_kpis": claim_kpis,
+        "repair_kpis": repair_kpis,
     }
 
     return render(request, "dashboard.html", context)

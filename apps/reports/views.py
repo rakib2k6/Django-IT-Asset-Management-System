@@ -15,7 +15,10 @@ from .services import (
     get_helpdesk_report_data,
     get_permitted_summary_data,
     get_purchase_report_data,
+    get_repair_report_data,
     get_vendor_report_data,
+    get_warranty_claim_report_data,
+    get_warranty_report_data,
     paginate_queryset,
 )
 
@@ -407,4 +410,245 @@ def helpdesk_report(request):
         request,
         "reports/helpdesk_report.html",
         context,
+    )
+
+
+@login_required
+@permission_required(
+    ["reports.view_reports", "warranty_repairs.view_assetwarranty"],
+    raise_exception=True,
+)
+def warranty_report(request):
+    report_data = get_warranty_report_data(request.GET)
+    page_obj = paginate_queryset(request, report_data["queryset"], per_page=15)
+    filter_querystring = build_filter_querystring(request.GET)
+
+    return render(
+        request,
+        "reports/warranty_report.html",
+        {
+            **report_data,
+            "page_obj": page_obj,
+            "warranties": page_obj.object_list,
+            "filter_querystring": filter_querystring,
+        },
+    )
+
+
+@login_required
+@permission_required(
+    ["reports.view_reports", "warranty_repairs.view_assetwarranty"],
+    raise_exception=True,
+)
+def warranty_report_export(request, export_format):
+    _validate_export_format(export_format)
+    report_data = get_warranty_report_data(request.GET)
+    headers = [
+        "Asset Tag",
+        "Asset Name",
+        "Warranty Number",
+        "Type",
+        "Provider",
+        "Start Date",
+        "End Date",
+        "Days Remaining",
+        "Effective Status",
+    ]
+    rows = [
+        [
+            w.asset.asset_tag,
+            w.asset.name,
+            w.warranty_number or "",
+            w.get_warranty_type_display(),
+            w.warranty_provider.name if w.warranty_provider else "",
+            w.start_date,
+            w.end_date,
+            w.days_remaining if w.days_remaining is not None else "",
+            w.effective_status.title(),
+        ]
+        for w in report_data["queryset"]
+    ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Warranty Report ({export_format.upper()})",
+        description=f"Exported Warranty Overview & Expiry Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
+    return build_export_response(
+        export_format=export_format,
+        title="ITAMS Asset Warranty Overview & Expiry Report",
+        filename_prefix="itams_warranty_report",
+        headers=headers,
+        rows=rows,
+        filter_summary=report_data["filter_summary"],
+        sheet_name="Warranty Report",
+        pdf_col_widths=[12, 18, 13, 12, 16, 11, 11, 10, 11],
+    )
+
+
+@login_required
+@permission_required(
+    ["reports.view_reports", "warranty_repairs.view_warrantyclaim"],
+    raise_exception=True,
+)
+def warranty_claim_report(request):
+    report_data = get_warranty_claim_report_data(request.GET)
+    page_obj = paginate_queryset(request, report_data["queryset"], per_page=15)
+    filter_querystring = build_filter_querystring(request.GET)
+
+    return render(
+        request,
+        "reports/warranty_claim_report.html",
+        {
+            **report_data,
+            "page_obj": page_obj,
+            "claims": page_obj.object_list,
+            "filter_querystring": filter_querystring,
+        },
+    )
+
+
+@login_required
+@permission_required(
+    ["reports.view_reports", "warranty_repairs.view_warrantyclaim"],
+    raise_exception=True,
+)
+def warranty_claim_report_export(request, export_format):
+    _validate_export_format(export_format)
+    report_data = get_warranty_claim_report_data(request.GET)
+    headers = [
+        "Claim Number",
+        "Asset Tag",
+        "Asset Name",
+        "Warranty Ref",
+        "Vendor",
+        "Claim Date",
+        "Claim Amount",
+        "Status",
+        "Resolved Date",
+    ]
+    rows = [
+        [
+            c.claim_number,
+            c.warranty.asset.asset_tag,
+            c.warranty.asset.name,
+            c.warranty.warranty_number or c.warranty.get_warranty_type_display(),
+            c.vendor.name if c.vendor else "",
+            c.claim_date,
+            c.claim_amount,
+            c.get_claim_status_display(),
+            c.resolved_date,
+        ]
+        for c in report_data["queryset"]
+    ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Warranty Claims Report ({export_format.upper()})",
+        description=f"Exported Warranty Claims Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
+    return build_export_response(
+        export_format=export_format,
+        title="ITAMS Warranty Claims Report",
+        filename_prefix="itams_warranty_claim_report",
+        headers=headers,
+        rows=rows,
+        filter_summary=report_data["filter_summary"],
+        sheet_name="Warranty Claims",
+        pdf_col_widths=[14, 12, 18, 13, 15, 11, 11, 12, 11],
+    )
+
+
+@login_required
+@permission_required(
+    ["reports.view_reports", "warranty_repairs.view_repairrequest"],
+    raise_exception=True,
+)
+def repair_report(request):
+    report_data = get_repair_report_data(request.GET)
+    page_obj = paginate_queryset(request, report_data["queryset"], per_page=15)
+    filter_querystring = build_filter_querystring(request.GET)
+
+    return render(
+        request,
+        "reports/repair_report.html",
+        {
+            **report_data,
+            "page_obj": page_obj,
+            "repairs": page_obj.object_list,
+            "filter_querystring": filter_querystring,
+        },
+    )
+
+
+@login_required
+@permission_required(
+    ["reports.view_reports", "warranty_repairs.view_repairrequest"],
+    raise_exception=True,
+)
+def repair_report_export(request, export_format):
+    _validate_export_format(export_format)
+    report_data = get_repair_report_data(request.GET)
+    headers = [
+        "Repair Number",
+        "Asset Tag",
+        "Asset Name",
+        "Repair Type",
+        "Repair Shop",
+        "Reported Date",
+        "Actual Return",
+        "Downtime (Days)",
+        "Estimated Cost",
+        "Actual Cost",
+        "Status",
+    ]
+    rows = [
+        [
+            r.repair_number,
+            r.asset.asset_tag,
+            r.asset.name,
+            r.get_repair_type_display(),
+            r.repair_shop.name if r.repair_shop else "",
+            r.reported_date,
+            r.actual_return_date,
+            r.downtime_days if r.downtime_days is not None else 0,
+            r.estimated_cost,
+            r.actual_cost,
+            r.get_status_display(),
+        ]
+        for r in report_data["queryset"]
+    ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Repair & Downtime Report ({export_format.upper()})",
+        description=f"Exported Repair & Shop Performance Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
+    return build_export_response(
+        export_format=export_format,
+        title="ITAMS Repair Cost, Shop Performance & Downtime Report",
+        filename_prefix="itams_repair_report",
+        headers=headers,
+        rows=rows,
+        filter_summary=report_data["filter_summary"],
+        sheet_name="Repair Report",
+        pdf_col_widths=[12, 10, 14, 9, 13, 10, 10, 9, 10, 10, 11],
     )

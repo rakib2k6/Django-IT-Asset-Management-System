@@ -566,4 +566,273 @@ class AssetAndAssignmentIntegrationSprint6Tests(TestCase):
         self.assertContains(detail_resp, repair.repair_number)
 
 
+class WarrantyRepairReportsPermissionsAndE2ESprint7To9Tests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username="e2e_super",
+            email="e2e_super@example.com",
+            first_name="E2E",
+            last_name="Admin",
+            password="pass",
+        )
+        self.operator = User.objects.create_user(
+            username="e2e_operator",
+            email="e2e_operator@example.com",
+            first_name="IT",
+            last_name="Support",
+            password="pass",
+            is_staff=True,
+        )
+        self.blocked = User.objects.create_user(
+            username="e2e_blocked",
+            email="e2e_blocked@example.com",
+            first_name="No",
+            last_name="Access",
+            password="pass",
+        )
+
+    def test_permissions_matrix_reports_exports_dashboard_and_full_e2e_lifecycle(self):
+        today = timezone.localdate()
+
+        # Assign granular permissions via Superadmin Permission Matrix
+        self.client.force_login(self.superadmin)
+        assign_perms = [
+            "accounts.view_dashboard",
+            "reports.view_reports",
+            "warranty_repairs.view_assetwarranty",
+            "warranty_repairs.add_assetwarranty",
+            "warranty_repairs.change_assetwarranty",
+            "warranty_repairs.view_warrantyclaim",
+            "warranty_repairs.add_warrantyclaim",
+            "warranty_repairs.change_warrantyclaim",
+            "warranty_repairs.view_repairrequest",
+            "warranty_repairs.add_repairrequest",
+            "warranty_repairs.change_repairrequest",
+        ]
+        perm_resp = self.client.post(
+            reverse("accounts:user_permissions", args=[self.operator.pk]),
+            {"permissions": assign_perms},
+        )
+        self.assertRedirects(perm_resp, reverse("accounts:user_list"))
+
+        # Add operational permissions needed for E2E flow
+        extra = Permission.objects.filter(
+            codename__in=(
+                "view_vendor", "add_vendor", "add_purchase", "view_purchase",
+                "view_asset", "add_asset",
+                "view_employee", "add_employee",
+                "view_assignment", "add_assignment", "change_assignment",
+                "view_supportticket", "add_supportticket", "change_supportticket",
+                "view_maintenancerecord", "add_maintenancerecord", "change_maintenancerecord",
+                "view_auditlog",
+            )
+        )
+        self.operator.user_permissions.add(*extra)
+
+        # Blocked user cannot access any report or export endpoints
+        self.client.force_login(self.blocked)
+        for url_name in (
+            "reports:warranty_report",
+            "reports:warranty_export_csv",
+            "reports:warranty_claim_report",
+            "reports:warranty_claim_export_excel",
+            "reports:repair_report",
+            "reports:repair_export_pdf",
+        ):
+            self.assertEqual(self.client.get(reverse(url_name)).status_code, 403)
+
+        # E2E Scenario executed by authorized operator
+        self.client.force_login(self.operator)
+
+        # 1. Supplier + Repair Shop + Purchase + Asset
+        supplier = Vendor.objects.create(
+            name="Global Suppliers Ltd",
+            vendor_type=Vendor.TYPE_SUPPLIER,
+            is_active=True,
+        )
+        repair_shop = Vendor.objects.create(
+            name="ProCare Repair Lab",
+            vendor_type=Vendor.TYPE_REPAIR_SHOP,
+            is_active=True,
+        )
+        cat = AssetCategory.objects.create(name="Workstations")
+        purchase = Purchase.objects.create(
+            vendor=supplier,
+            invoice_number="INV-E2E-2026",
+            purchase_date=today - timedelta(days=40),
+            total_amount=Decimal("1800.00"),
+            recorded_by=self.operator,
+        )
+        asset = Asset.objects.create(
+            asset_tag="WKS-E2E-01",
+            name="Dell Precision 3660",
+            category=cat,
+            purchase=purchase,
+            purchase_price=Decimal("1800.00"),
+            status="available",
+        )
+
+        # 2. Register Warranty expiring in 20 days
+        self.client.post(
+            reverse("warranty_repairs:warranty_create"),
+            {
+                "asset": asset.pk,
+                "warranty_provider": supplier.pk,
+                "warranty_number": "WRN-E2E-001",
+                "warranty_type": AssetWarranty.TYPE_MANUFACTURER,
+                "start_date": (today - timedelta(days=345)).isoformat(),
+                "end_date": (today + timedelta(days=20)).isoformat(),
+                "status": AssetWarranty.STATUS_ACTIVE,
+                "coverage_details": "3-year pro support",
+            },
+        )
+        warranty = AssetWarranty.objects.get(warranty_number="WRN-E2E-001")
+
+        # 3. Employee + Assignment + Return before repair
+        emp = Employee.objects.create(
+            employee_id="EMP-E2E-01",
+            first_name="Sadia",
+            last_name="Rahman",
+            email="sadia.e2e@example.com",
+            department="Engineering",
+            status="active",
+        )
+        self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": emp.pk,
+                "asset": asset.pk,
+                "assigned_date": (today - timedelta(days=10)).isoformat(),
+            },
+        )
+        assignment = Assignment.objects.get(asset=asset, return_date__isnull=True)
+
+        # 4. Staff creates Helpdesk Ticket on behalf of Employee (no user login)
+        self.client.post(
+            reverse("helpdesk:ticket_create"),
+            {
+                "employee": emp.pk,
+                "asset": asset.pk,
+                "category": "hardware",
+                "priority": "high",
+                "title": "Motherboard USB failure",
+                "description": "Front USB ports stopped responding.",
+            },
+        )
+        ticket = SupportTicket.objects.get(asset=asset)
+        self.client.post(
+            reverse("helpdesk:ticket_detail", args=[ticket.pk]),
+            {"action": "assign", "assigned_to": self.operator.pk},
+        )
+        self.client.post(
+            reverse("helpdesk:ticket_detail", args=[ticket.pk]),
+            {"action": "status", "status": SupportTicket.STATUS_IN_PROGRESS},
+        )
+
+        # Return asset before dispatching repair
+        self.client.post(reverse("assignment_return", args=[assignment.pk]))
+
+        # 5. Create External Repair Request + link Warranty Claim
+        self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": asset.pk,
+                "employee": emp.pk,
+                "ticket": ticket.pk,
+                "repair_type": RepairRequest.TYPE_EXTERNAL,
+                "repair_shop": repair_shop.pk,
+                "status": RepairRequest.STATUS_SENT_TO_SHOP,
+                "reported_date": today.isoformat(),
+                "expected_return_date": (today + timedelta(days=3)).isoformat(),
+                "estimated_cost": "200.00",
+                "problem_description": "Replace motherboard I/O controller.",
+            },
+        )
+        repair = RepairRequest.objects.get(ticket=ticket)
+
+        self.client.post(
+            reverse("warranty_repairs:claim_create"),
+            {
+                "warranty": warranty.pk,
+                "repair_request": repair.pk,
+                "claim_date": today.isoformat(),
+                "vendor": supplier.pk,
+                "claim_status": WarrantyClaim.STATUS_SUBMITTED,
+                "claim_amount": "200.00",
+                "description": "Covered motherboard warranty repair.",
+            },
+        )
+        claim = WarrantyClaim.objects.get(warranty=warranty)
+        self.assertEqual(claim.repair_request, repair)
+
+        # 6. Complete Repair, approve/complete Claim, resolve Ticket
+        self.client.post(
+            reverse("warranty_repairs:repair_detail", args=[repair.pk]),
+            {
+                "target_status": RepairRequest.STATUS_COMPLETED,
+                "actual_cost": "180.00",
+                "resolution_notes": "Controller replaced and verified.",
+            },
+        )
+        self.client.post(
+            reverse("warranty_repairs:claim_detail", args=[claim.pk]),
+            {"target_status": WarrantyClaim.STATUS_APPROVED},
+        )
+        self.client.post(
+            reverse("warranty_repairs:claim_detail", args=[claim.pk]),
+            {"target_status": WarrantyClaim.STATUS_COMPLETED},
+        )
+        self.client.post(
+            reverse("helpdesk:ticket_detail", args=[ticket.pk]),
+            {
+                "action": "status",
+                "status": SupportTicket.STATUS_RESOLVED,
+                "resolution_notes": "Returned from ProCare and verified working.",
+            },
+        )
+
+        # 7. Dashboard KPIs & Reports & Exports
+        dash_resp = self.client.get(reverse("dashboard"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, "Warranty &amp; Repair Operations")
+        self.assertEqual(dash_resp.context["warranty_kpis"]["active"], 1)
+        self.assertEqual(dash_resp.context["warranty_kpis"]["expiring_30"], 1)
+        self.assertEqual(dash_resp.context["repair_kpis"]["total_cost"], Decimal("180.00"))
+
+        w_rep = self.client.get(reverse("reports:warranty_report"), {"status": "expiring_30"})
+        self.assertEqual(w_rep.status_code, 200)
+        self.assertContains(w_rep, "WRN-E2E-001")
+
+        c_rep = self.client.get(reverse("reports:warranty_claim_report"))
+        self.assertEqual(c_rep.status_code, 200)
+        self.assertContains(c_rep, claim.claim_number)
+
+        r_rep = self.client.get(reverse("reports:repair_report"))
+        self.assertEqual(r_rep.status_code, 200)
+        self.assertContains(r_rep, repair.repair_number)
+        self.assertContains(r_rep, "ProCare Repair Lab")
+        self.assertEqual(r_rep.context["summary"]["total_actual_cost"], Decimal("180.00"))
+
+        for exp_url, ctype in (
+            ("reports:warranty_export_csv", "text/csv; charset=utf-8"),
+            ("reports:warranty_export_excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("reports:warranty_export_pdf", "application/pdf"),
+            ("reports:warranty_claim_export_csv", "text/csv; charset=utf-8"),
+            ("reports:warranty_claim_export_excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("reports:warranty_claim_export_pdf", "application/pdf"),
+            ("reports:repair_export_csv", "text/csv; charset=utf-8"),
+            ("reports:repair_export_excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("reports:repair_export_pdf", "application/pdf"),
+        ):
+            exp = self.client.get(reverse(exp_url))
+            self.assertEqual(exp.status_code, 200)
+            self.assertEqual(exp["Content-Type"], ctype)
+
+        # Verify AuditLogs captured Warranty, Claim, Repair, and Export
+        self.assertTrue(AuditLog.objects.filter(module="Warranty", action=AuditLog.ACTION_CREATE).exists())
+        self.assertTrue(AuditLog.objects.filter(module="WarrantyClaim", action=AuditLog.ACTION_CREATE).exists())
+        self.assertTrue(AuditLog.objects.filter(module="RepairRequest", action=AuditLog.ACTION_CREATE).exists())
+        self.assertGreaterEqual(AuditLog.objects.filter(module="Report", action=AuditLog.ACTION_EXPORT).count(), 9)
+
+
 

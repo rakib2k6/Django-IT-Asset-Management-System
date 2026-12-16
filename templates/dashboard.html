@@ -675,6 +675,79 @@
 
 </div>
 
+{% if can_view_warranties or can_view_claims or can_view_repairs %}
+<!-- Warranty & Repair Overview -->
+<div class="section-card mb-4">
+    <div class="section-heading d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h5>Warranty &amp; Repair Operations</h5>
+            <p>Active coverage, expiring warranties, pending claims, and repair workloads.</p>
+        </div>
+        {% if perms.reports.view_reports %}
+        <a href="{% url 'reports:dashboard' %}" class="view-all-link">
+            Open Reports Center <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+        {% endif %}
+    </div>
+
+    <div class="p-3">
+        <div class="row g-3">
+            {% if can_view_warranties and warranty_kpis %}
+            <div class="col-12 col-sm-6 col-xl-2">
+                <div class="assignment-stat-card">
+                    <div class="stat-label">Active Warranties</div>
+                    <div class="stat-number">{{ warranty_kpis.active|default:0 }}</div>
+                    <a href="{% url 'warranty_repairs:warranty_list' %}?status=active" class="stat-link mt-1">View active</a>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-2">
+                <div class="assignment-stat-card">
+                    <div class="stat-label">Expiring (30d)</div>
+                    <div class="stat-number text-warning-emphasis">{{ warranty_kpis.expiring_30|default:0 }}</div>
+                    <a href="{% url 'warranty_repairs:warranty_list' %}?status=expiring_30" class="stat-link mt-1">Review expiring</a>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if can_view_claims and claim_kpis %}
+            <div class="col-12 col-sm-6 col-xl-2">
+                <div class="assignment-stat-card">
+                    <div class="stat-label">Pending Claims</div>
+                    <div class="stat-number">{{ claim_kpis.pending|default:0 }}</div>
+                    <a href="{% url 'warranty_repairs:claim_list' %}" class="stat-link mt-1">Track claims</a>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if can_view_repairs and repair_kpis %}
+            <div class="col-12 col-sm-6 col-xl-2">
+                <div class="assignment-stat-card">
+                    <div class="stat-label">Open Repairs</div>
+                    <div class="stat-number">{{ repair_kpis.open_repairs|default:0 }}</div>
+                    <a href="{% url 'warranty_repairs:repair_list' %}" class="stat-link mt-1">Repair queue</a>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-2">
+                <div class="assignment-stat-card">
+                    <div class="stat-label">Total Repair Cost</div>
+                    <div class="stat-number">{{ repair_kpis.total_cost|default:0|floatformat:0 }}</div>
+                    <a href="{% url 'warranty_repairs:repair_history' %}" class="stat-link mt-1">Repair history</a>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-2">
+                <div class="assignment-stat-card">
+                    <div class="stat-label">Assets Under Repair</div>
+                    <div class="stat-number">{{ maintenance_assets }}</div>
+                    {% if perms.assets.view_asset %}
+                    <a href="{% url 'asset_list' %}?status=maintenance" class="stat-link mt-1">View assets</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
 
     <!-- Recent Assignments -->
     <div class="section-card mb-4">

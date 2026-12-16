@@ -533,6 +533,105 @@
         </div>
         {% endif %}
 
+        {% if perms.warranty_repairs.view_assetwarranty %}
+        <!-- Warranty Reports Card -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <span class="reports-kpi-icon reports-kpi-icon--blue">
+                            <i class="bi bi-shield-check" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 fw-bold mb-0">Warranty Reports</h3>
+                            <small class="text-muted">Overview &amp; Expiry Windows</small>
+                        </div>
+                    </div>
+                    <p class="report-dir-desc">
+                        Monitor active and expired warranties, upcoming 30/60/90 day expiries, and export coverage registers.
+                    </p>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:warranty_report' %}?status=expiring_30" class="report-preset-chip">30 Days</a>
+                        <a href="{% url 'reports:warranty_report' %}?status=expiring_60" class="report-preset-chip">60 Days</a>
+                        <a href="{% url 'reports:warranty_report' %}?status=expiring_90" class="report-preset-chip">90 Days</a>
+                        <a href="{% url 'reports:warranty_report' %}?status=expired" class="report-preset-chip">Expired</a>
+                    </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:warranty_report' %}" class="report-open-link">
+                        <span>Open Warranty Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if perms.warranty_repairs.view_warrantyclaim %}
+        <!-- Warranty Claims Report Card -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <span class="reports-kpi-icon reports-kpi-icon--amber">
+                            <i class="bi bi-file-earmark-medical" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 fw-bold mb-0">Warranty Claims Reports</h3>
+                            <small class="text-muted">Claims &amp; Outcomes</small>
+                        </div>
+                    </div>
+                    <p class="report-dir-desc">
+                        Review pending, approved, completed, and rejected warranty claims with claim amounts and exports.
+                    </p>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:warranty_claim_report' %}?claim_status=submitted" class="report-preset-chip">Submitted</a>
+                        <a href="{% url 'reports:warranty_claim_report' %}?claim_status=approved" class="report-preset-chip">Approved</a>
+                        <a href="{% url 'reports:warranty_claim_report' %}?claim_status=rejected" class="report-preset-chip">Rejected</a>
+                    </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:warranty_claim_report' %}" class="report-open-link">
+                        <span>Open Claims Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if perms.warranty_repairs.view_repairrequest %}
+        <!-- Repair & Shop Performance Card -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="report-dir-card">
+                <div class="report-dir-body">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <span class="reports-kpi-icon reports-kpi-icon--green">
+                            <i class="bi bi-wrench-adjustable" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 fw-bold mb-0">Repair &amp; Downtime Reports</h3>
+                            <small class="text-muted">Costs, Shops &amp; Downtime</small>
+                        </div>
+                    </div>
+                    <p class="report-dir-desc">
+                        Analyze repair costs, asset downtime days, repair shop performance, and export detailed logs.
+                    </p>
+                    <div class="report-preset-row">
+                        <a href="{% url 'reports:repair_report' %}?repair_type=external" class="report-preset-chip">External Shops</a>
+                        <a href="{% url 'reports:repair_report' %}?status=completed" class="report-preset-chip">Completed</a>
+                    </div>
+                </div>
+                <div class="report-dir-footer">
+                    <a href="{% url 'reports:repair_report' %}" class="report-open-link">
+                        <span>Open Repair Reports</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
     </div>
 
 </div>

@@ -160,6 +160,7 @@ django_itams/
 │   ├── maintenance/
 │   ├── vendors/
 │   ├── helpdesk/
+│   ├── warranty_repairs/
 │   ├── reports/
 │   └── activity_logs/
 │
@@ -178,6 +179,7 @@ django_itams/
 │   ├── maintenance/
 │   ├── vendors/
 │   ├── helpdesk/
+│   ├── warranty_repairs/
 │   └── reports/
 │
 ├── docs/
@@ -315,9 +317,13 @@ http://127.0.0.1:8000/admin/
 | Assets | `/assets/` | IT Asset Inventory |
 | Assignments | `/assignments/` | Asset Assignment and Return |
 | Maintenance | `/maintenance/` | Maintenance Management |
-| Vendors | `/vendors/` | Vendor Management |
+| Vendors | `/vendors/` | Vendor &amp; Repair Shop Management |
 | Purchase History | `/vendors/purchases/` | Purchase Records |
 | Helpdesk | `/helpdesk/` | Support Ticket Management |
+| Warranty Management | `/warranty-repairs/warranties/` | Asset Warranty Coverage &amp; Expiry |
+| Warranty Claims | `/warranty-repairs/claims/` | Warranty Claim Submission &amp; Outcomes |
+| Repair Management | `/warranty-repairs/repairs/` | Internal &amp; External Repair Workflows |
+| Repair History | `/warranty-repairs/history/` | Consolidated Repair &amp; Maintenance Log |
 | Activity Logs | `/activity-logs/` | Activity Tracking |
 | Reports | `/reports/` | Management Reports |
 | Reports Summary | `/reports/summary/` | Summary Information |
@@ -327,6 +333,9 @@ http://127.0.0.1:8000/admin/
 | Vendor Reports | `/reports/vendors/` | Vendor Reports |
 | Purchase Reports | `/reports/purchases/` | Purchase Reports |
 | Helpdesk Reports | `/reports/helpdesk/` | Ticket Reports |
+| Warranty Reports | `/reports/warranties/` | Warranty Overview &amp; 30/60/90-Day Expiry |
+| Warranty Claims Reports | `/reports/warranty-claims/` | Warranty Claims &amp; Outcomes |
+| Repair Reports | `/reports/repairs/` | Repair Costs, Shop Performance &amp; Downtime |
 | Admin | `/admin/` | Django Administration |
 
 *Some URLs require authentication and the appropriate permissions.*
