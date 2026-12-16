@@ -275,6 +275,8 @@
                             <th class="ps-4">Asset Tag</th>
                             <th>Asset Name</th>
                             <th>Category</th>
+                            <th>Supplier</th>
+                            <th>Invoice #</th>
                             <th>Brand</th>
                             <th>Model Number</th>
                             <th>Serial Number</th>
@@ -289,6 +291,20 @@
                             <td class="ps-4 fw-bold text-primary">{{ asset.asset_tag }}</td>
                             <td class="fw-semibold text-dark">{{ asset.name }}</td>
                             <td class="text-muted">{{ asset.category.name }}</td>
+                            <td>
+                                {% if asset.purchase %}
+                                    {{ asset.purchase.vendor.name }}
+                                {% else %}
+                                    &mdash;
+                                {% endif %}
+                            </td>
+                            <td class="text-muted">
+                                {% if asset.purchase %}
+                                    {{ asset.purchase.invoice_number }}
+                                {% else %}
+                                    &mdash;
+                                {% endif %}
+                            </td>
                             <td>{{ asset.brand|default:"—" }}</td>
                             <td class="text-muted">{{ asset.model_number|default:"—" }}</td>
                             <td class="text-muted">{{ asset.serial_number|default:"—" }}</td>
@@ -316,7 +332,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="9" class="text-center py-5">
+                            <td colspan="11" class="text-center py-5">
                                 <i class="bi bi-laptop text-secondary d-block mb-2" style="font-size: 2.75rem;"></i>
                                 <h5 class="fw-bold text-dark">No Matching Assets Found</h5>
                                 <p class="text-muted mb-3">

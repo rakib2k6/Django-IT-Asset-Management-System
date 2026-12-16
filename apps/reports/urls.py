@@ -10,6 +10,24 @@ urlpatterns = [
     path("employees/", views.employee_report, name="employee_report"),
     path("helpdesk/", views.helpdesk_report, name="helpdesk_report"),
     path(
+        "helpdesk/export/csv/",
+        views.helpdesk_report_export,
+        {"export_format": "csv"},
+        name="helpdesk_export_csv",
+    ),
+    path(
+        "helpdesk/export/excel/",
+        views.helpdesk_report_export,
+        {"export_format": "excel"},
+        name="helpdesk_export_excel",
+    ),
+    path(
+        "helpdesk/export/pdf/",
+        views.helpdesk_report_export,
+        {"export_format": "pdf"},
+        name="helpdesk_export_pdf",
+    ),
+    path(
         "employees/export/csv/",
         views.employee_report_export,
         {"export_format": "csv"},

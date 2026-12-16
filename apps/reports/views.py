@@ -155,6 +155,8 @@ def asset_report_export(request, export_format):
         "Serial Number",
         "Purchase Price",
         "Status",
+        "Supplier",
+        "Invoice Number",
         "Created At",
     ]
     rows = [
@@ -167,6 +169,8 @@ def asset_report_export(request, export_format):
             asset.serial_number or "",
             asset.purchase_price,
             asset.get_status_display(),
+            asset.purchase.vendor.name if asset.purchase else "",
+            asset.purchase.invoice_number if asset.purchase else "",
             asset.created_at,
         ]
         for asset in report_data["queryset"]
@@ -191,7 +195,7 @@ def asset_report_export(request, export_format):
         rows=rows,
         filter_summary=report_data["filter_summary"],
         sheet_name="Asset Report",
-        pdf_col_widths=[11, 16, 11, 10, 12, 13, 11, 10, 10],
+        pdf_col_widths=[9, 13, 9, 8, 9, 10, 9, 8, 12, 10, 9],
     )
 
 
@@ -410,6 +414,67 @@ def helpdesk_report(request):
         request,
         "reports/helpdesk_report.html",
         context,
+    )
+
+
+@login_required
+@permission_required(
+    ["reports.view_reports", "helpdesk.view_supportticket"],
+    raise_exception=True,
+)
+def helpdesk_report_export(request, export_format):
+    _validate_export_format(export_format)
+    report_data = get_helpdesk_report_data(request.GET)
+    headers = [
+        "Ticket ID",
+        "Title",
+        "Employee ID",
+        "Employee Name",
+        "Category",
+        "Priority",
+        "Technician",
+        "Status",
+        "Created At",
+    ]
+    rows = [
+        [
+            ticket.ticket_id,
+            ticket.title,
+            ticket.employee.employee_id,
+            f"{ticket.employee.first_name} {ticket.employee.last_name}".strip(),
+            ticket.get_category_display(),
+            ticket.get_priority_display(),
+            (
+                ticket.assigned_to.get_full_name() or ticket.assigned_to.username
+                if ticket.assigned_to
+                else "Unassigned"
+            ),
+            ticket.get_status_display(),
+            ticket.created_at,
+        ]
+        for ticket in report_data["queryset"]
+    ]
+    log_activity(
+        user=request.user,
+        action=AuditLog.ACTION_EXPORT,
+        module="Report",
+        object_repr=f"ITAMS Helpdesk Support Report ({export_format.upper()})",
+        description=f"Exported Helpdesk Support Report as {export_format.upper()} ({len(rows)} rows).",
+        changes={
+            "format": {"old": None, "new": export_format.upper()},
+            "rows": {"old": None, "new": len(rows)},
+        },
+        request=request,
+    )
+    return build_export_response(
+        export_format=export_format,
+        title="ITAMS Helpdesk Support Report",
+        filename_prefix="itams_helpdesk_report",
+        headers=headers,
+        rows=rows,
+        filter_summary=report_data["filter_summary"],
+        sheet_name="Helpdesk Report",
+        pdf_col_widths=[12, 22, 11, 14, 11, 9, 13, 10, 11],
     )
 
 

@@ -97,12 +97,12 @@
                 {% if perms.employees.view_employee %}
                 <li>
                     <a href="{% url 'employee_list' %}"
-                       class="sidebar-link {% if not app_name and url_name == 'employee_list' or not app_name and url_name == 'employee_create' or not app_name and url_name == 'employee_update' or not app_name and url_name == 'employee_delete' %}active{% endif %}"
+                       class="sidebar-link {% if not app_name and url_name == 'employee_list' or not app_name and url_name == 'employee_detail' or not app_name and url_name == 'employee_create' or not app_name and url_name == 'employee_update' or not app_name and url_name == 'employee_delete' %}active{% endif %}"
                        title="Employees"
                        data-bs-toggle="tooltip"
                        data-bs-placement="right"
                        data-bs-title="Employees"
-                       {% if not app_name and url_name == 'employee_list' or not app_name and url_name == 'employee_create' or not app_name and url_name == 'employee_update' or not app_name and url_name == 'employee_delete' %}aria-current="page"{% endif %}>
+                       {% if not app_name and url_name == 'employee_list' or not app_name and url_name == 'employee_detail' or not app_name and url_name == 'employee_create' or not app_name and url_name == 'employee_update' or not app_name and url_name == 'employee_delete' %}aria-current="page"{% endif %}>
                         <i class="bi bi-people" aria-hidden="true"></i>
                         <span class="sidebar-link-text">Employees</span>
                     </a>

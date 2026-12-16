@@ -1,7 +1,10 @@
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.contenttypes.models import ContentType
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.shortcuts import render, redirect, get_object_or_404
@@ -84,9 +87,19 @@ def asset_list(request):
     categories = AssetCategory.objects.all()
     vendors = Vendor.objects.order_by("name")
 
+    paginator = Paginator(assets, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    query_params = {}
+    for key in ("q", "status", "category", "vendor"):
+        val = request.GET.get(key, "").strip()
+        if val:
+            query_params[key] = val
+
     context = {
-        "assets": assets,
-        "total_assets": assets.count(),
+        "assets": page_obj,
+        "page_obj": page_obj,
+        "total_assets": paginator.count,
         "categories": categories,
         "vendors": vendors,
         "search_query": search_query,
@@ -94,6 +107,7 @@ def asset_list(request):
         "selected_category": selected_category,
         "selected_vendor": selected_vendor,
         "status_choices": Asset.STATUS_CHOICES,
+        "filter_querystring": urlencode(query_params),
     }
 
     return render(request, "assets/asset_list.html", context)

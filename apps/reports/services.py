@@ -23,6 +23,7 @@ from apps.assets.models import Asset, AssetCategory
 from apps.assignments.models import Assignment
 from apps.employees.models import Employee
 from apps.helpdesk.models import SupportTicket, get_helpdesk_technicians
+from apps.maintenance.models import MaintenanceRecord
 from apps.vendors.models import Purchase, Vendor
 from apps.warranty_repairs.models import AssetWarranty, RepairRequest, WarrantyClaim
 
@@ -55,19 +56,49 @@ def get_permitted_summary_data(user):
     can_view_employees = user.has_perm("employees.view_employee")
     can_view_assets = user.has_perm("assets.view_asset")
     can_view_assignments = user.has_perm("assignments.view_assignment")
+    can_view_vendors = user.has_perm("vendors.view_vendor")
+    can_view_purchases = user.has_perm("vendors.view_purchase")
+    can_view_helpdesk = user.has_perm("helpdesk.view_supportticket")
+    can_view_maintenance = user.has_perm("maintenance.view_maintenancerecord")
+    can_view_warranties = user.has_perm("warranty_repairs.view_assetwarranty")
+    can_view_claims = user.has_perm("warranty_repairs.view_warrantyclaim")
+    can_view_repairs = user.has_perm("warranty_repairs.view_repairrequest")
 
     data = {
         "can_view_employees": can_view_employees,
         "can_view_assets": can_view_assets,
         "can_view_assignments": can_view_assignments,
+        "can_view_vendors": can_view_vendors,
+        "can_view_purchases": can_view_purchases,
+        "can_view_helpdesk": can_view_helpdesk,
+        "can_view_maintenance": can_view_maintenance,
+        "can_view_warranties": can_view_warranties,
+        "can_view_claims": can_view_claims,
+        "can_view_repairs": can_view_repairs,
         "has_any_module_access": (
-            can_view_employees or can_view_assets or can_view_assignments
+            can_view_employees
+            or can_view_assets
+            or can_view_assignments
+            or can_view_vendors
+            or can_view_purchases
+            or can_view_helpdesk
+            or can_view_maintenance
+            or can_view_warranties
+            or can_view_claims
+            or can_view_repairs
         ),
         "employee_stats": None,
         "department_breakdown": [],
         "asset_stats": None,
         "category_breakdown": [],
         "assignment_stats": None,
+        "vendor_stats": None,
+        "purchase_stats": None,
+        "helpdesk_stats": None,
+        "maintenance_stats": None,
+        "warranty_stats": None,
+        "claim_stats": None,
+        "repair_stats": None,
         "chart_data": {},
     }
 
@@ -178,6 +209,54 @@ def get_permitted_summary_data(user):
                 assignment_stats["returned"],
             ],
         }
+
+    if can_view_vendors:
+        data["vendor_stats"] = Vendor.objects.aggregate(
+            total=Count("id"),
+            active=Count("id", filter=Q(is_active=True)),
+            inactive=Count("id", filter=Q(is_active=False)),
+        )
+
+    if can_view_purchases:
+        data["purchase_stats"] = Purchase.objects.aggregate(
+            total=Count("id"),
+            total_spend=Sum("total_amount"),
+        )
+
+    if can_view_helpdesk:
+        data["helpdesk_stats"] = SupportTicket.objects.aggregate(
+            total=Count("id"),
+            open_tickets=Count("id", filter=Q(status__in=[SupportTicket.STATUS_OPEN, SupportTicket.STATUS_ASSIGNED, SupportTicket.STATUS_IN_PROGRESS, SupportTicket.STATUS_PENDING, SupportTicket.STATUS_REOPENED])),
+            resolved=Count("id", filter=Q(status__in=[SupportTicket.STATUS_RESOLVED, SupportTicket.STATUS_CLOSED])),
+        )
+
+    if can_view_maintenance:
+        data["maintenance_stats"] = MaintenanceRecord.objects.aggregate(
+            total=Count("id"),
+            open_records=Count("id", filter=Q(status__in=MaintenanceRecord.OPEN_STATUSES)),
+            completed=Count("id", filter=Q(status="completed")),
+        )
+
+    if can_view_warranties:
+        today = timezone.localdate()
+        data["warranty_stats"] = AssetWarranty.objects.aggregate(
+            total=Count("id"),
+            active=Count("id", filter=Q(status__in=[AssetWarranty.STATUS_ACTIVE, AssetWarranty.STATUS_CLAIMED], end_date__gte=today)),
+            expiring_30=Count("id", filter=Q(status__in=[AssetWarranty.STATUS_ACTIVE, AssetWarranty.STATUS_CLAIMED], end_date__gte=today, end_date__lte=today + timedelta(days=30))),
+        )
+
+    if can_view_claims:
+        data["claim_stats"] = WarrantyClaim.objects.aggregate(
+            total=Count("id"),
+            open_claims=Count("id", filter=~Q(claim_status__in=WarrantyClaim.CLOSED_STATUSES)),
+        )
+
+    if can_view_repairs:
+        data["repair_stats"] = RepairRequest.objects.aggregate(
+            total=Count("id"),
+            open_repairs=Count("id", filter=Q(status__in=RepairRequest.OPEN_STATUSES)),
+            completed=Count("id", filter=Q(status=RepairRequest.STATUS_COMPLETED)),
+        )
 
     return data
 

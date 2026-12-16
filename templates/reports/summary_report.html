@@ -31,7 +31,7 @@
             <div>
                 <strong>No Module Data Available</strong>
                 <div class="small">
-                    You do not currently have View permission for Employees, Assets, or Assignments, so summary metrics and charts are omitted.
+                    You do not currently have View permission for any operational module, so summary metrics and charts are omitted.
                 </div>
             </div>
         </div>
@@ -241,6 +241,89 @@
                         <canvas id="assignmentStatusChart"></canvas>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_view_vendors or can_view_purchases or can_view_helpdesk or can_view_maintenance or can_view_warranties or can_view_claims or can_view_repairs %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-grid-1x2 text-primary me-2"></i>Extended Operations Summary
+            </h5>
+        </div>
+        <div class="card-body p-4">
+            <div class="row g-3">
+                {% if can_view_vendors and vendor_stats %}
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="bg-light rounded-3 p-3 h-100">
+                        <div class="text-muted small">Vendors</div>
+                        <h4 class="fw-bold mb-1">{{ vendor_stats.total }}</h4>
+                        <div class="small text-muted">{{ vendor_stats.active }} Active &middot; {{ vendor_stats.inactive }} Inactive</div>
+                        <a href="{% url 'reports:vendor_report' %}" class="small text-decoration-none mt-2 d-inline-block">Open Vendor Report</a>
+                    </div>
+                </div>
+                {% endif %}
+                {% if can_view_purchases and purchase_stats %}
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="bg-light rounded-3 p-3 h-100">
+                        <div class="text-muted small">Purchases</div>
+                        <h4 class="fw-bold mb-1">{{ purchase_stats.total }}</h4>
+                        <div class="small text-muted">Spend: {{ purchase_stats.total_spend|default:0|floatformat:2 }}</div>
+                        <a href="{% url 'reports:purchase_report' %}" class="small text-decoration-none mt-2 d-inline-block">Open Purchase Report</a>
+                    </div>
+                </div>
+                {% endif %}
+                {% if can_view_helpdesk and helpdesk_stats %}
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="bg-light rounded-3 p-3 h-100">
+                        <div class="text-muted small">Helpdesk Tickets</div>
+                        <h4 class="fw-bold mb-1">{{ helpdesk_stats.total }}</h4>
+                        <div class="small text-muted">{{ helpdesk_stats.open_tickets }} Open &middot; {{ helpdesk_stats.resolved }} Resolved/Closed</div>
+                        <a href="{% url 'reports:helpdesk_report' %}" class="small text-decoration-none mt-2 d-inline-block">Open Helpdesk Report</a>
+                    </div>
+                </div>
+                {% endif %}
+                {% if can_view_maintenance and maintenance_stats %}
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="bg-light rounded-3 p-3 h-100">
+                        <div class="text-muted small">Maintenance Records</div>
+                        <h4 class="fw-bold mb-1">{{ maintenance_stats.total }}</h4>
+                        <div class="small text-muted">{{ maintenance_stats.open_records }} Open &middot; {{ maintenance_stats.completed }} Completed</div>
+                    </div>
+                </div>
+                {% endif %}
+                {% if can_view_warranties and warranty_stats %}
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="bg-light rounded-3 p-3 h-100">
+                        <div class="text-muted small">Warranties</div>
+                        <h4 class="fw-bold mb-1">{{ warranty_stats.total }}</h4>
+                        <div class="small text-muted">{{ warranty_stats.active }} Active &middot; {{ warranty_stats.expiring_30 }} Expiring &le;30d</div>
+                        <a href="{% url 'reports:warranty_report' %}" class="small text-decoration-none mt-2 d-inline-block">Open Warranty Report</a>
+                    </div>
+                </div>
+                {% endif %}
+                {% if can_view_claims and claim_stats %}
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="bg-light rounded-3 p-3 h-100">
+                        <div class="text-muted small">Warranty Claims</div>
+                        <h4 class="fw-bold mb-1">{{ claim_stats.total }}</h4>
+                        <div class="small text-muted">{{ claim_stats.open_claims }} Open</div>
+                        <a href="{% url 'reports:warranty_claim_report' %}" class="small text-decoration-none mt-2 d-inline-block">Open Claims Report</a>
+                    </div>
+                </div>
+                {% endif %}
+                {% if can_view_repairs and repair_stats %}
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="bg-light rounded-3 p-3 h-100">
+                        <div class="text-muted small">Repair Requests</div>
+                        <h4 class="fw-bold mb-1">{{ repair_stats.total }}</h4>
+                        <div class="small text-muted">{{ repair_stats.open_repairs }} Open &middot; {{ repair_stats.completed }} Completed</div>
+                        <a href="{% url 'reports:repair_report' %}" class="small text-decoration-none mt-2 d-inline-block">Open Repair Report</a>
+                    </div>
+                </div>
+                {% endif %}
             </div>
         </div>
     </div>

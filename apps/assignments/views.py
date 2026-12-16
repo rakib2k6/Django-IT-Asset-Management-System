@@ -1,6 +1,9 @@
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import render, redirect, get_object_or_404
@@ -69,12 +72,23 @@ def assignment_list(request):
             messages.warning(request, "Invalid Assigned Date filter ignored. Use YYYY-MM-DD format.")
             assigned_date_filter = ""
 
+    paginator = Paginator(assignments, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    query_params = {}
+    for key in ("q", "status", "assigned_date"):
+        val = request.GET.get(key, "").strip()
+        if val:
+            query_params[key] = val
+
     context = {
-        "assignments": assignments,
-        "total_assignments": assignments.count(),
+        "assignments": page_obj,
+        "page_obj": page_obj,
+        "total_assignments": paginator.count,
         "search_query": search_query,
         "status_filter": status_filter,
         "assigned_date_filter": assigned_date_filter,
+        "filter_querystring": urlencode(query_params),
     }
 
     return render(

@@ -210,7 +210,7 @@
             <div>
                 <strong>Limited Report Access</strong>
                 <div class="small">
-                    You have access to the Reports section, but you do not currently have View permission for Employees, Assets, or Assignments.
+                    You have access to the Reports section, but you do not currently have View permission for any underlying ITAMS module.
                     Ask your Super Administrator to grant the required module permissions.
                 </div>
             </div>
@@ -282,6 +282,109 @@
                     </div>
                     <span class="reports-kpi-icon reports-kpi-icon--amber">
                         <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_vendors and vendor_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">Vendors</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ vendor_stats.total }}</div>
+                        <div class="small text-muted">
+                            <span class="text-success fw-semibold">{{ vendor_stats.active }} Active</span>
+                            &middot;
+                            <span class="text-secondary fw-semibold">{{ vendor_stats.inactive }} Inactive</span>
+                        </div>
+                    </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--slate">
+                        <i class="bi bi-building" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_purchases and purchase_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">Purchases</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ purchase_stats.total }}</div>
+                        <div class="small text-muted">
+                            Total Spend: <span class="fw-semibold text-dark">{{ purchase_stats.total_spend|default:0|floatformat:2 }}</span>
+                        </div>
+                    </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--blue">
+                        <i class="bi bi-receipt" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_helpdesk and helpdesk_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">Helpdesk Tickets</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ helpdesk_stats.total }}</div>
+                        <div class="small text-muted">
+                            <span class="text-primary fw-semibold">{{ helpdesk_stats.open_tickets }} Open</span>
+                            &middot;
+                            <span class="text-success fw-semibold">{{ helpdesk_stats.resolved }} Resolved/Closed</span>
+                        </div>
+                    </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--blue">
+                        <i class="bi bi-headset" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_warranties and warranty_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">Warranties</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ warranty_stats.total }}</div>
+                        <div class="small text-muted">
+                            <span class="text-success fw-semibold">{{ warranty_stats.active }} Active</span>
+                            &middot;
+                            <span class="text-warning-emphasis fw-semibold">{{ warranty_stats.expiring_30 }} Expiring &le;30d</span>
+                        </div>
+                    </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--green">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_view_repairs and repair_stats %}
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="reports-kpi-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-muted small fw-semibold">Repairs</div>
+                        <div class="fs-3 fw-bold text-dark my-1">{{ repair_stats.total }}</div>
+                        <div class="small text-muted">
+                            <span class="text-warning-emphasis fw-semibold">{{ repair_stats.open_repairs }} Open</span>
+                            &middot;
+                            <span class="text-success fw-semibold">{{ repair_stats.completed }} Completed</span>
+                        </div>
+                    </div>
+                    <span class="reports-kpi-icon reports-kpi-icon--amber">
+                        <i class="bi bi-wrench-adjustable" aria-hidden="true"></i>
                     </span>
                 </div>
             </div>

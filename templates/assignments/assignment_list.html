@@ -208,15 +208,21 @@
 
                             <!-- Serial Number -->
                             <td class="ps-4 text-muted">
-                                {{ forloop.counter }}
+                                {{ page_obj.start_index|add:forloop.counter0 }}
                             </td>
 
 
                             <!-- Employee ID -->
                             <td>
+                                {% if perms.employees.view_employee %}
+                                <a href="{% url 'employee_detail' assignment.employee.pk %}" class="fw-bold text-primary text-decoration-none">
+                                    {{ assignment.employee.employee_id }}
+                                </a>
+                                {% else %}
                                 <span class="fw-bold text-primary">
                                     {{ assignment.employee.employee_id }}
                                 </span>
+                                {% endif %}
                             </td>
 
 
@@ -231,9 +237,15 @@
 
                             <!-- Asset Tag -->
                             <td>
+                                {% if perms.assets.view_asset %}
+                                <a href="{% url 'asset_detail' assignment.asset.pk %}" class="fw-semibold text-primary text-decoration-none">
+                                    {{ assignment.asset.asset_tag }}
+                                </a>
+                                {% else %}
                                 <span class="fw-semibold text-dark">
                                     {{ assignment.asset.asset_tag }}
                                 </span>
+                                {% endif %}
                             </td>
 
 
@@ -384,11 +396,34 @@
 
 
         <!-- Footer -->
-        <div class="card-footer bg-white border-top py-3">
+        <div class="card-footer bg-white border-top py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <small class="text-muted">
                 <i class="bi bi-info-circle me-1"></i>
                 Showing {{ total_assignments }} assignment record(s).
             </small>
+            {% if page_obj.has_other_pages %}
+            <nav aria-label="Assignment list pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                    {% endif %}
+                    <li class="page-item disabled">
+                        <span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    </li>
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">Next</span></li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
         </div>
 
     </div>

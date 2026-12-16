@@ -691,3 +691,90 @@ class ReportsExportAndIntegrationPhaseTests(TestCase):
             resp,
             f"{reverse('reports:employee_export_pdf')}?{qs}",
         )
+
+    def test_asset_export_includes_supplier_and_invoice_columns(self):
+        from apps.vendors.models import Purchase, Vendor
+
+        vendor = Vendor.objects.create(
+            name="Acme Hardware",
+            vendor_code="ACME-1",
+            vendor_type=Vendor.TYPE_SUPPLIER,
+            is_active=True,
+        )
+        purchase = Purchase.objects.create(
+            vendor=vendor,
+            invoice_number="INV-ACME-42",
+            purchase_date=date(2026, 12, 5),
+        )
+        self.asset1.purchase = purchase
+        self.asset1.save(update_fields=["purchase"])
+
+        self.client.force_login(self.superadmin)
+        resp = self.client.get(reverse("reports:asset_export_csv"))
+        self.assertEqual(resp.status_code, 200)
+        rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8-sig"))))
+        self.assertEqual(rows[0][8], "Supplier")
+        self.assertEqual(rows[0][9], "Invoice Number")
+        self.assertEqual(rows[1][8], "Acme Hardware")
+        self.assertEqual(rows[1][9], "INV-ACME-42")
+
+    def test_helpdesk_report_exports_and_extended_summary_permissions(self):
+        from apps.helpdesk.models import SupportTicket
+
+        t1 = SupportTicket.objects.create(
+            employee=self.emp1,
+            created_by=self.superadmin,
+            category="hardware",
+            priority="high",
+            title="Screen flicker",
+            description="Flickering display.",
+        )
+
+        # Missing helpdesk.view_supportticket -> 403 on helpdesk exports
+        self.client.force_login(self.emp_exporter)
+        for name in (
+            "reports:helpdesk_export_csv",
+            "reports:helpdesk_export_excel",
+            "reports:helpdesk_export_pdf",
+        ):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+
+        # User with reports.view_reports + helpdesk.view_supportticket only
+        hd_user = User.objects.create_user(
+            username="hd_rep_user",
+            email="hd_rep@example.com",
+            password="Pass123!",
+        )
+        view_reports = Permission.objects.get(
+            content_type__app_label="reports", codename="view_reports"
+        )
+        view_hd = Permission.objects.get(
+            content_type__app_label="helpdesk", codename="view_supportticket"
+        )
+        hd_user.user_permissions.set([view_reports, view_hd])
+
+        self.client.force_login(hd_user)
+        dash = self.client.get(reverse("reports:dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertTrue(dash.context["has_any_module_access"])
+        self.assertNotContains(dash, "Limited Report Access")
+        self.assertNotContains(dash, "ThinkPad X1")
+
+        rep = self.client.get(reverse("reports:helpdesk_report"))
+        self.assertEqual(rep.status_code, 200)
+        self.assertContains(rep, reverse("reports:helpdesk_export_csv"))
+        self.assertContains(rep, reverse("reports:helpdesk_export_excel"))
+        self.assertContains(rep, reverse("reports:helpdesk_export_pdf"))
+
+        csv_resp = self.client.get(reverse("reports:helpdesk_export_csv"), {"priority": "high"})
+        self.assertEqual(csv_resp.status_code, 200)
+        csv_rows = list(csv.reader(io.StringIO(csv_resp.content.decode("utf-8-sig"))))
+        self.assertEqual(csv_rows[1][0], t1.ticket_id)
+
+        xlsx_resp = self.client.get(reverse("reports:helpdesk_export_excel"))
+        self.assertEqual(xlsx_resp.status_code, 200)
+        self.assertEqual(load_workbook(io.BytesIO(xlsx_resp.content)).active.title, "Helpdesk Report")
+
+        pdf_resp = self.client.get(reverse("reports:helpdesk_export_pdf"))
+        self.assertEqual(pdf_resp.status_code, 200)
+        self.assertTrue(pdf_resp.content.startswith(b"%PDF-"))

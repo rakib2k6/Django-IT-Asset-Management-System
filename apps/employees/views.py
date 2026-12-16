@@ -1,8 +1,11 @@
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q
 from django.shortcuts import render, redirect, get_object_or_404
 
 from apps.activity_logs.models import AuditLog
@@ -29,13 +32,101 @@ EMPLOYEE_AUDIT_FIELDS = (
 @login_required
 @permission_required("employees.view_employee", raise_exception=True)
 def employee_list(request):
-    employees = Employee.objects.all()
+    employees_qs = Employee.objects.select_related("user").all()
+
+    search_query = request.GET.get("q", "").strip()
+    if search_query:
+        employees_qs = employees_qs.filter(
+            Q(employee_id__icontains=search_query)
+            | Q(first_name__icontains=search_query)
+            | Q(last_name__icontains=search_query)
+            | Q(email__icontains=search_query)
+            | Q(phone__icontains=search_query)
+            | Q(department__icontains=search_query)
+        )
+
+    selected_status = request.GET.get("status", "").strip()
+    valid_statuses = {choice[0] for choice in Employee.STATUS_CHOICES}
+    if selected_status:
+        if selected_status in valid_statuses:
+            employees_qs = employees_qs.filter(status=selected_status)
+        else:
+            messages.warning(request, "Invalid employee status filter ignored.")
+            selected_status = ""
+
+    selected_department = request.GET.get("department", "").strip()
+    if selected_department:
+        employees_qs = employees_qs.filter(department__iexact=selected_department)
+
+    departments = (
+        Employee.objects.exclude(department="")
+        .values_list("department", flat=True)
+        .distinct()
+        .order_by("department")
+    )
+
+    paginator = Paginator(employees_qs, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    query_params = {}
+    for key in ("q", "status", "department"):
+        val = request.GET.get(key, "").strip()
+        if val:
+            query_params[key] = val
 
     context = {
-        "employees": employees,
+        "employees": page_obj,
+        "page_obj": page_obj,
+        "total_employees": paginator.count,
+        "active_count": employees_qs.filter(status="active").count(),
+        "departments": departments,
+        "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_department": selected_department,
+        "status_choices": Employee.STATUS_CHOICES,
+        "filter_querystring": urlencode(query_params),
     }
 
     return render(request, "employees/employee_list.html", context)
+
+
+@login_required
+@permission_required("employees.view_employee", raise_exception=True)
+def employee_detail(request, pk):
+    employee = get_object_or_404(Employee.objects.select_related("user"), pk=pk)
+
+    assignments = (
+        employee.assignments.select_related("asset", "asset__category").order_by(
+            "-assigned_date", "-created_at"
+        )
+        if request.user.is_superuser or request.user.has_perm("assignments.view_assignment")
+        else []
+    )
+    tickets = (
+        employee.support_tickets.select_related("asset", "assigned_to").order_by(
+            "-created_at"
+        )
+        if request.user.is_superuser or request.user.has_perm("helpdesk.view_supportticket")
+        else []
+    )
+    repairs = (
+        employee.repair_requests.select_related("asset", "repair_shop").order_by(
+            "-reported_date", "-created_at"
+        )
+        if request.user.is_superuser or request.user.has_perm("warranty_repairs.view_repairrequest")
+        else []
+    )
+
+    return render(
+        request,
+        "employees/employee_detail.html",
+        {
+            "employee": employee,
+            "assignments": assignments,
+            "tickets": tickets,
+            "repairs": repairs,
+        },
+    )
 
 
 @login_required
