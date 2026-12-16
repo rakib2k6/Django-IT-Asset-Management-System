@@ -139,14 +139,13 @@ def asset_create(request):
 @login_required
 @permission_required("assets.change_asset", raise_exception=True)
 def asset_update(request, pk):
-    asset = get_object_or_404(Asset, pk=pk)
-
     if request.method == "POST":
-        before_snapshot = capture_model_snapshot(asset, ASSET_AUDIT_FIELDS)
-        form = AssetForm(request.POST, instance=asset)
+        with transaction.atomic():
+            asset = get_object_or_404(Asset.objects.select_for_update(), pk=pk)
+            before_snapshot = capture_model_snapshot(asset, ASSET_AUDIT_FIELDS)
+            form = AssetForm(request.POST, instance=asset)
 
-        if form.is_valid():
-            with transaction.atomic():
+            if form.is_valid():
                 updated = form.save()
                 diff = compute_field_changes(
                     before_snapshot, updated, ASSET_AUDIT_FIELDS
@@ -160,9 +159,10 @@ def asset_update(request, pk):
                     changes=diff,
                     request=request,
                 )
-            messages.success(request, f"Asset '{updated.asset_tag}' updated successfully.")
-            return redirect("asset_list")
+                messages.success(request, f"Asset '{updated.asset_tag}' updated successfully.")
+                return redirect("asset_list")
     else:
+        asset = get_object_or_404(Asset, pk=pk)
         form = AssetForm(instance=asset)
 
     context = {

@@ -90,7 +90,7 @@ def _sync_asset_for_repair(asset, repair, target_status):
         has_other_maint = MaintenanceRecord.objects.filter(
             asset=asset,
             status="in_progress",
-        ).exclude(repair_request_id=repair.pk).exists()
+        ).exists()
 
         if (
             not has_active_assignment
@@ -175,10 +175,26 @@ def update_repair_request_atomic(repair_pk, form, user, request=None):
         if current.is_closed:
             raise ValidationError("Completed or cancelled repair requests cannot be modified.")
 
+        if target_status == RepairRequest.STATUS_COMPLETED and MaintenanceRecord.objects.filter(
+            repair_request=current,
+            status__in=MaintenanceRecord.OPEN_STATUSES,
+        ).exists():
+            raise ValidationError(
+                "Complete or cancel all linked maintenance records before completing this repair request."
+            )
+
         before_snapshot = capture_model_snapshot(current, REPAIR_AUDIT_FIELDS)
         old_asset_status = asset.get_status_display()
 
         updated = form.save(commit=False)
+        if updated.status == RepairRequest.STATUS_COMPLETED and MaintenanceRecord.objects.filter(
+            repair_request=current,
+            status__in=MaintenanceRecord.OPEN_STATUSES,
+        ).exists():
+            raise ValidationError(
+                "Complete or cancel all linked maintenance records before completing this repair request."
+            )
+
         today = timezone.localdate()
         if updated.status == RepairRequest.STATUS_SENT_TO_SHOP and not updated.sent_date:
             updated.sent_date = max(today, updated.reported_date)
@@ -241,6 +257,14 @@ def transition_repair_status_atomic(
             RepairRequest.STATUS_RETURNED_FROM_SHOP,
         ):
             raise ValidationError("Shop dispatch statuses apply only to External repairs.")
+
+        if target_status == RepairRequest.STATUS_COMPLETED and MaintenanceRecord.objects.filter(
+            repair_request=current,
+            status__in=MaintenanceRecord.OPEN_STATUSES,
+        ).exists():
+            raise ValidationError(
+                "Complete or cancel all linked maintenance records before completing this repair request."
+            )
 
         before_snapshot = capture_model_snapshot(current, REPAIR_AUDIT_FIELDS)
         old_asset_status = asset.get_status_display()

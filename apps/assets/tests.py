@@ -94,3 +94,87 @@ class AssetBugFixTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(Asset.objects.filter(pk=asset.pk).exists())
         self.assertContains(resp, "Cannot delete asset")
+
+    def test_manual_status_change_blocked_while_active_assignment_or_repair_exists(self):
+        employee = Employee.objects.create(
+            employee_id="EMP-903",
+            first_name="Nabil",
+            last_name="Karim",
+            email="nabil@example.com",
+            department="Finance",
+        )
+        asset = Asset.objects.create(
+            asset_tag="PER-LOCK",
+            name="Monitor",
+            category=self.category,
+            status="assigned",
+        )
+        Assignment.objects.create(
+            employee=employee,
+            asset=asset,
+            assigned_date=date.today(),
+        )
+
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("asset_update", args=[asset.pk]),
+            {
+                "asset_tag": asset.asset_tag,
+                "name": asset.name,
+                "category": self.category.pk,
+                "status": "available",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["form"].errors.get("status"))
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, "assigned")
+
+    def test_manual_assigned_status_without_assignment_rejected(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("asset_create"),
+            {
+                "asset_tag": "PER-NOASSIGN",
+                "name": "Headset",
+                "category": self.category.pk,
+                "status": "assigned",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["form"].errors.get("status"))
+        self.assertFalse(Asset.objects.filter(asset_tag="PER-NOASSIGN").exists())
+
+    def test_manual_status_change_blocked_while_open_maintenance_exists(self):
+        from apps.maintenance.models import MaintenanceRecord
+
+        asset = Asset.objects.create(
+            asset_tag="PER-MAINT",
+            name="Printer",
+            category=self.category,
+            status="maintenance",
+        )
+        MaintenanceRecord.objects.create(
+            asset=asset,
+            issue_title="Paper jam sensor",
+            description="Replacing sensor",
+            maintenance_type="repair",
+            priority="medium",
+            status="in_progress",
+            reported_date=date.today(),
+            created_by=self.superuser,
+        )
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("asset_update", args=[asset.pk]),
+            {
+                "asset_tag": asset.asset_tag,
+                "name": asset.name,
+                "category": self.category.pk,
+                "status": "available",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["form"].errors.get("status"))
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, "maintenance")

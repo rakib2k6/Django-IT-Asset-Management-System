@@ -835,4 +835,162 @@ class WarrantyRepairReportsPermissionsAndE2ESprint7To9Tests(TestCase):
         self.assertGreaterEqual(AuditLog.objects.filter(module="Report", action=AuditLog.ACTION_EXPORT).count(), 9)
 
 
+class CrossModuleIntegrityTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="integrity_admin",
+            email="integrity@example.com",
+            first_name="Int",
+            last_name="Admin",
+            password="pass",
+        )
+        self.category = AssetCategory.objects.create(name="Laptops")
+        self.asset_a = Asset.objects.create(
+            asset_tag="LAP-INT-A",
+            name="Asset A",
+            category=self.category,
+            status="available",
+        )
+        self.asset_b = Asset.objects.create(
+            asset_tag="LAP-INT-B",
+            name="Asset B",
+            category=self.category,
+            status="available",
+        )
+        self.employee = Employee.objects.create(
+            employee_id="EMP-INT-01",
+            first_name="Rafiq",
+            last_name="Mia",
+            email="rafiq@example.com",
+            department="IT",
+            status="active",
+        )
+        self.supplier = Vendor.objects.create(
+            name="TechVendor",
+            vendor_code="TV-01",
+            vendor_type=Vendor.TYPE_SUPPLIER,
+            is_active=True,
+        )
+
+    def test_cross_asset_claim_and_repair_ticket_links_rejected(self):
+        from django.core.exceptions import ValidationError
+
+        today = timezone.localdate()
+        warranty_a = AssetWarranty.objects.create(
+            asset=self.asset_a,
+            warranty_provider=self.supplier,
+            warranty_number="WRN-INT-A",
+            warranty_type=AssetWarranty.TYPE_MANUFACTURER,
+            start_date=today - timedelta(days=10),
+            end_date=today + timedelta(days=90),
+            status=AssetWarranty.STATUS_ACTIVE,
+        )
+        repair_b = RepairRequest.objects.create(
+            asset=self.asset_b,
+            repair_type=RepairRequest.TYPE_INTERNAL,
+            status=RepairRequest.STATUS_REQUESTED,
+            reported_date=today,
+            problem_description="Screen issue on B",
+        )
+        bad_claim = WarrantyClaim(
+            warranty=warranty_a,
+            repair_request=repair_b,
+            claim_date=today,
+            claim_status=WarrantyClaim.STATUS_DRAFT,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            bad_claim.full_clean()
+        self.assertIn("repair_request", ctx.exception.message_dict)
+
+        ticket_b = SupportTicket.objects.create(
+            employee=self.employee,
+            created_by=self.superuser,
+            asset=self.asset_b,
+            category="hardware",
+            priority="medium",
+            title="Battery issue on B",
+            description="Needs check",
+        )
+        bad_repair = RepairRequest(
+            asset=self.asset_a,
+            ticket=ticket_b,
+            repair_type=RepairRequest.TYPE_INTERNAL,
+            status=RepairRequest.STATUS_REQUESTED,
+            reported_date=today,
+            problem_description="Mismatch ticket test",
+        )
+        with self.assertRaises(ValidationError) as r_ctx:
+            bad_repair.full_clean()
+        self.assertIn("ticket", r_ctx.exception.message_dict)
+
+        generic_ticket = SupportTicket.objects.create(
+            employee=self.employee,
+            created_by=self.superuser,
+            asset=None,
+            category="other",
+            priority="low",
+            title="General issue",
+            description="No asset set on ticket initially",
+        )
+        ok_repair = RepairRequest(
+            asset=self.asset_a,
+            ticket=generic_ticket,
+            repair_type=RepairRequest.TYPE_INTERNAL,
+            status=RepairRequest.STATUS_REQUESTED,
+            reported_date=today,
+            problem_description="Allowed when ticket has no asset",
+        )
+        ok_repair.full_clean()
+
+    def test_repair_cannot_complete_while_linked_maintenance_is_open(self):
+        from apps.maintenance.models import MaintenanceRecord
+        from django.core.exceptions import ValidationError
+        from .services import transition_repair_status_atomic
+
+        today = timezone.localdate()
+        self.client.force_login(self.superuser)
+        self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.asset_a.pk,
+                "repair_type": RepairRequest.TYPE_INTERNAL,
+                "status": RepairRequest.STATUS_IN_PROGRESS,
+                "reported_date": today.isoformat(),
+                "problem_description": "Fan noise",
+            },
+        )
+        repair = RepairRequest.objects.get(asset=self.asset_a)
+        maint = MaintenanceRecord.objects.create(
+            asset=self.asset_a,
+            repair_request=repair,
+            issue_title="Clean cooling fan",
+            description="Reported maintenance task",
+            maintenance_type="servicing",
+            priority="medium",
+            status="reported",
+            reported_date=today,
+            created_by=self.superuser,
+        )
+
+        with self.assertRaises(ValidationError):
+            transition_repair_status_atomic(
+                repair_pk=repair.pk,
+                target_status=RepairRequest.STATUS_COMPLETED,
+                user=self.superuser,
+            )
+
+        maint.status = "completed"
+        maint.completion_date = today
+        maint.save()
+
+        completed = transition_repair_status_atomic(
+            repair_pk=repair.pk,
+            target_status=RepairRequest.STATUS_COMPLETED,
+            user=self.superuser,
+        )
+        self.assertEqual(completed.status, RepairRequest.STATUS_COMPLETED)
+        self.asset_a.refresh_from_db()
+        self.assertEqual(self.asset_a.status, "available")
+
+
 

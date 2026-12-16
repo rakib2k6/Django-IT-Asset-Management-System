@@ -245,6 +245,15 @@ class WarrantyClaim(models.Model):
             elif self.claim_date and self.warranty.end_date and self.claim_date > self.warranty.end_date:
                 errors["claim_date"] = "Claim date cannot be after the warranty end date."
 
+        if (
+            self.warranty_id
+            and self.repair_request_id
+            and self.repair_request.asset_id != self.warranty.asset_id
+        ):
+            errors["repair_request"] = (
+                "Selected repair request belongs to a different asset than the warranty."
+            )
+
         if errors:
             raise ValidationError(errors)
 
@@ -524,6 +533,14 @@ class RepairRequest(models.Model):
             errors["actual_return_date"] = "Actual return date cannot be earlier than sent date."
         elif self.actual_return_date and self.reported_date and self.actual_return_date < self.reported_date:
             errors["actual_return_date"] = "Actual return date cannot be earlier than reported date."
+
+        if (
+            self.ticket_id
+            and self.asset_id
+            and self.ticket.asset_id
+            and self.ticket.asset_id != self.asset_id
+        ):
+            errors["ticket"] = "Selected helpdesk ticket is linked to a different asset."
 
         if errors:
             raise ValidationError(errors)

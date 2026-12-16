@@ -100,11 +100,59 @@ class AssetForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._original_status = (
+            self.instance.status if (self.instance and self.instance.pk) else None
+        )
         self.fields["purchase"].required = False
         self.fields["purchase"].empty_label = "— No Purchase / Legacy Asset —"
         self.fields["purchase"].queryset = Purchase.objects.select_related("vendor").order_by(
             "-purchase_date", "invoice_number"
         )
+
+    def clean_status(self):
+        new_status = self.cleaned_data.get("status")
+        from apps.assignments.models import Assignment
+        from apps.maintenance.models import MaintenanceRecord
+        from apps.warranty_repairs.models import RepairRequest
+
+        if not self.instance or not self.instance.pk:
+            if new_status == "assigned":
+                raise forms.ValidationError(
+                    "Assigned status is managed automatically by the Assignment workflow."
+                )
+            return new_status
+
+        has_active_assignment = Assignment.objects.filter(
+            asset_id=self.instance.pk,
+            return_date__isnull=True,
+        ).exists()
+
+        if new_status == "assigned" and not has_active_assignment:
+            raise forms.ValidationError(
+                "Assigned status is managed automatically by the Assignment workflow."
+            )
+
+        if new_status != self._original_status:
+            if has_active_assignment:
+                raise forms.ValidationError(
+                    "Cannot change asset status while an active assignment exists. Return the assignment first."
+                )
+            if MaintenanceRecord.objects.filter(
+                asset_id=self.instance.pk,
+                status__in=MaintenanceRecord.OPEN_STATUSES,
+            ).exists():
+                raise forms.ValidationError(
+                    "Cannot change asset status while an open maintenance record exists. Complete or cancel maintenance first."
+                )
+            if RepairRequest.objects.filter(
+                asset_id=self.instance.pk,
+                status__in=RepairRequest.OPEN_STATUSES,
+            ).exists():
+                raise forms.ValidationError(
+                    "Cannot change asset status while an open repair request exists. Complete or cancel the repair first."
+                )
+
+        return new_status
 
     def clean_serial_number(self):
         # Convert blank input to NULL so multiple assets without a serial number do not collide on MySQL UNIQUE.
