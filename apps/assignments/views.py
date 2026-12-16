@@ -16,6 +16,7 @@ from apps.activity_logs.services import (
 from apps.assets.models import Asset
 from apps.employees.models import Employee
 from apps.maintenance.models import MaintenanceRecord
+from apps.warranty_repairs.models import RepairRequest
 
 from .forms import AssignmentForm
 from .models import Assignment
@@ -135,6 +136,14 @@ def assignment_create(request):
                             "asset",
                             "This asset has an open maintenance record and cannot be assigned."
                         )
+                    elif RepairRequest.objects.filter(
+                        asset=asset,
+                        status__in=RepairRequest.OPEN_STATUSES,
+                    ).exists():
+                        form.add_error(
+                            "asset",
+                            "This asset has an open repair request and cannot be assigned."
+                        )
                     else:
                         assignment = form.save(commit=False)
                         assignment.return_date = None
@@ -251,6 +260,14 @@ def assignment_update(request, assignment_id):
                         form.add_error(
                             "asset",
                             "This asset has an open maintenance record and cannot be assigned."
+                        )
+                    elif new_asset_id != old_asset_id and RepairRequest.objects.filter(
+                        asset=new_asset,
+                        status__in=RepairRequest.OPEN_STATUSES,
+                    ).exists():
+                        form.add_error(
+                            "asset",
+                            "This asset has an open repair request and cannot be assigned."
                         )
 
                 if not form.errors:

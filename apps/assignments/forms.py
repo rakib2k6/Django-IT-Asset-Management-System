@@ -4,6 +4,7 @@ from django.db.models import Q
 
 from apps.employees.models import Employee
 from apps.maintenance.models import MaintenanceRecord
+from apps.warranty_repairs.models import RepairRequest
 
 from .models import Assignment
 
@@ -98,6 +99,15 @@ class AssignmentForm(forms.ModelForm):
                     self.add_error(
                         "asset",
                         "This asset has an open maintenance record and cannot be assigned.",
+                    )
+
+                if (is_create or asset.pk != self.instance.asset_id) and RepairRequest.objects.filter(
+                    asset=asset,
+                    status__in=RepairRequest.OPEN_STATUSES,
+                ).exists():
+                    self.add_error(
+                        "asset",
+                        "This asset has an open repair request and cannot be assigned.",
                     )
 
         return cleaned_data

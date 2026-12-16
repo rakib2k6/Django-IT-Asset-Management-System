@@ -12,6 +12,9 @@ from django.utils import timezone
 
 from apps.activity_logs.models import AuditLog
 from apps.assets.models import Asset, AssetCategory
+from apps.assignments.models import Assignment
+from apps.employees.models import Employee
+from apps.helpdesk.models import SupportTicket
 from apps.vendors.models import Purchase, Vendor
 
 from .models import AssetWarranty, RepairRequest, WarrantyClaim
@@ -437,5 +440,130 @@ class RepairManagementSprint4Tests(TestCase):
         hist_resp = self.client.get(reverse("warranty_repairs:repair_history"))
         self.assertEqual(hist_resp.status_code, 200)
         self.assertContains(hist_resp, repair.repair_number)
+
+
+class AssetAndAssignmentIntegrationSprint6Tests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="int_admin",
+            email="int_admin@example.com",
+            first_name="Int",
+            last_name="Admin",
+            password="pass",
+        )
+        self.category = AssetCategory.objects.create(name="Desktops")
+        self.employee = Employee.objects.create(
+            employee_id="EMP-S6-01",
+            first_name="Kamal",
+            last_name="Ahmed",
+            email="kamal.s6@example.com",
+            department="Operations",
+            status="active",
+        )
+        self.shop = Vendor.objects.create(
+            name="Apex Fix Center",
+            vendor_type=Vendor.TYPE_REPAIR_SHOP,
+            is_active=True,
+        )
+        self.asset = Asset.objects.create(
+            asset_tag="DSK-S6-01",
+            name="Dell OptiPlex 7010",
+            category=self.category,
+            status="available",
+        )
+        self.retired_asset = Asset.objects.create(
+            asset_tag="DSK-S6-RET",
+            name="Old OptiPlex",
+            category=self.category,
+            status="retired",
+        )
+
+    def test_assigned_asset_must_be_returned_before_repair_dispatch_and_open_repair_blocks_assignment(self):
+        today = timezone.localdate()
+        self.client.force_login(self.superuser)
+
+        # Assign asset to employee
+        self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.employee.pk,
+                "asset": self.asset.pk,
+                "assigned_date": today.isoformat(),
+                "notes": "Initial issue",
+            },
+        )
+        assignment = Assignment.objects.get(asset=self.asset, return_date__isnull=True)
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.status, "assigned")
+
+        # Cannot dispatch assigned asset into active repair before return
+        blocked_repair = self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.asset.pk,
+                "repair_type": RepairRequest.TYPE_EXTERNAL,
+                "repair_shop": self.shop.pk,
+                "status": RepairRequest.STATUS_SENT_TO_SHOP,
+                "reported_date": today.isoformat(),
+                "problem_description": "PSU failure",
+            },
+        )
+        self.assertEqual(blocked_repair.status_code, 200)
+        self.assertTrue(blocked_repair.context["form"].errors.get("asset"))
+
+        # Retired asset cannot enter repair
+        retired_resp = self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.retired_asset.pk,
+                "repair_type": RepairRequest.TYPE_INTERNAL,
+                "status": RepairRequest.STATUS_REQUESTED,
+                "reported_date": today.isoformat(),
+                "problem_description": "Check old unit",
+            },
+        )
+        self.assertEqual(retired_resp.status_code, 200)
+        self.assertTrue(retired_resp.context["form"].errors.get("asset"))
+
+        # Return assignment (history preserved), then start repair
+        self.client.post(reverse("assignment_return", args=[assignment.pk]))
+        assignment.refresh_from_db()
+        self.assertIsNotNone(assignment.return_date)
+
+        self.client.post(
+            reverse("warranty_repairs:repair_create"),
+            {
+                "asset": self.asset.pk,
+                "employee": self.employee.pk,
+                "repair_type": RepairRequest.TYPE_INTERNAL,
+                "status": RepairRequest.STATUS_REQUESTED,
+                "reported_date": today.isoformat(),
+                "problem_description": "PSU check",
+            },
+        )
+        repair = RepairRequest.objects.get(asset=self.asset)
+
+        # Open repair (even before in_progress) blocks new Assignment
+        assign_blocked = self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.employee.pk,
+                "asset": self.asset.pk,
+                "assigned_date": today.isoformat(),
+            },
+        )
+        self.assertEqual(assign_blocked.status_code, 200)
+        self.assertTrue(assign_blocked.context["form"].errors.get("asset"))
+
+        # Complete repair -> Asset stays available and Asset Detail shows full lifecycle
+        self.client.post(
+            reverse("warranty_repairs:repair_detail", args=[repair.pk]),
+            {"target_status": RepairRequest.STATUS_COMPLETED, "actual_cost": "50.00"},
+        )
+        detail_resp = self.client.get(reverse("asset_detail", args=[self.asset.pk]))
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, self.employee.employee_id)
+        self.assertContains(detail_resp, repair.repair_number)
+
 
 

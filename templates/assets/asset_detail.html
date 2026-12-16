@@ -40,6 +40,12 @@
                 Add Warranty
             </a>
             {% endif %}
+            {% if perms.warranty_repairs.add_repairrequest %}
+            <a href="{% url 'warranty_repairs:repair_create' %}?asset={{ asset.pk }}" class="btn btn-outline-primary">
+                <i class="bi bi-wrench-adjustable me-1"></i>
+                New Repair
+            </a>
+            {% endif %}
             {% if perms.assets.change_asset %}
             <a href="{% url 'asset_update' asset.pk %}" class="btn btn-warning">
                 <i class="bi bi-pencil me-1"></i>
@@ -236,6 +242,258 @@
             {% else %}
             <div class="text-center py-4 text-muted small">
                 No assignment history for this asset yet.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Warranty Claims -->
+    {% if can_view_claims %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-file-earmark-medical text-primary me-2"></i>
+                Warranty Claims
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            {% if warranty_claims %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Claim #</th>
+                            <th>Warranty</th>
+                            <th>Vendor</th>
+                            <th>Claim Date</th>
+                            <th class="text-end">Amount</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in warranty_claims %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ c.claim_number }}</td>
+                            <td class="small">{{ c.warranty.warranty_number|default:c.warranty.get_warranty_type_display }}</td>
+                            <td class="small">{% if c.vendor %}{{ c.vendor.name }}{% else %}—{% endif %}</td>
+                            <td class="small text-muted">{{ c.claim_date|date:"Y-m-d" }}</td>
+                            <td class="text-end small">{% if c.claim_amount is not None %}{{ c.claim_amount|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td><span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ c.get_claim_status_display }}</span></td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'warranty_repairs:claim_detail' c.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No warranty claims recorded for this asset.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Helpdesk Ticket History -->
+    {% if can_view_helpdesk %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-headset text-primary me-2"></i>
+                Helpdesk Ticket History
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            {% if tickets %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Ticket ID</th>
+                            <th>Title</th>
+                            <th>Affected Employee</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in tickets %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ t.ticket_id }}</td>
+                            <td>{{ t.title }}</td>
+                            <td class="small">{{ t.employee }}</td>
+                            <td class="small">{{ t.get_priority_display }}</td>
+                            <td><span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ t.get_status_display }}</span></td>
+                            <td class="small text-muted">{{ t.created_at|date:"Y-m-d" }}</td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'helpdesk:ticket_detail' t.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No helpdesk tickets linked to this asset.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Repair History -->
+    {% if can_view_repairs %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-wrench-adjustable text-primary me-2"></i>
+                Repair History
+            </h5>
+            {% if perms.warranty_repairs.add_repairrequest %}
+            <a href="{% url 'warranty_repairs:repair_create' %}?asset={{ asset.pk }}" class="btn btn-sm btn-primary">
+                <i class="bi bi-plus-circle me-1"></i>New Repair
+            </a>
+            {% endif %}
+        </div>
+        <div class="card-body p-0">
+            {% if repairs %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Repair #</th>
+                            <th>Type / Shop</th>
+                            <th>Reported</th>
+                            <th>Returned</th>
+                            <th class="text-end">Actual Cost</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in repairs %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ r.repair_number }}</td>
+                            <td class="small">{{ r.get_repair_type_display }}{% if r.repair_shop %} &middot; {{ r.repair_shop.name }}{% endif %}</td>
+                            <td class="small text-muted">{{ r.reported_date|date:"Y-m-d" }}</td>
+                            <td class="small text-muted">{{ r.actual_return_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td class="text-end small">{% if r.actual_cost is not None %}{{ r.actual_cost|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td><span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ r.get_status_display }}</span></td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'warranty_repairs:repair_detail' r.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No repair requests recorded for this asset.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Maintenance History -->
+    {% if can_view_maintenance %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-tools text-primary me-2"></i>
+                Maintenance History
+            </h5>
+            <a href="{% url 'maintenance:asset_history' asset.pk %}" class="btn btn-sm btn-outline-primary">
+                Full Maintenance Log
+            </a>
+        </div>
+        <div class="card-body p-0">
+            {% if maintenance_records %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Issue</th>
+                            <th>Type</th>
+                            <th>Provider</th>
+                            <th>Reported</th>
+                            <th class="text-end">Cost</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">View</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in maintenance_records %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ m.issue_title }}</td>
+                            <td class="small">{{ m.get_maintenance_type_display }}</td>
+                            <td class="small">{{ m.service_provider|default:"—" }}</td>
+                            <td class="small text-muted">{{ m.reported_date|date:"Y-m-d" }}</td>
+                            <td class="text-end small">{% if m.cost is not None %}{{ m.cost|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td><span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">{{ m.get_status_display }}</span></td>
+                            <td class="text-end pe-4">
+                                <a href="{% url 'maintenance:maintenance_detail' m.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No maintenance records recorded for this asset.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Status Change & Activity History -->
+    {% if can_view_audit %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-journal-text text-primary me-2"></i>
+                Status Change &amp; Activity History
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            {% if status_logs %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Timestamp</th>
+                            <th>User</th>
+                            <th>Module</th>
+                            <th>Action</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in status_logs %}
+                        <tr>
+                            <td class="ps-4 small text-muted">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+                            <td class="small">{% if log.user %}{{ log.user.username }}{% else %}System{% endif %}</td>
+                            <td class="small">{{ log.module }}</td>
+                            <td><span class="badge bg-light text-dark border">{{ log.action }}</span></td>
+                            <td class="small">{{ log.description }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No status change or activity log entries recorded for this asset yet.
             </div>
             {% endif %}
         </div>

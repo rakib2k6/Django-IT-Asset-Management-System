@@ -1,6 +1,7 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.shortcuts import render, redirect, get_object_or_404
@@ -12,6 +13,7 @@ from apps.activity_logs.services import (
     log_activity,
 )
 from apps.vendors.models import Vendor
+from apps.warranty_repairs.models import WarrantyClaim
 
 from .forms import AssetForm
 from .models import Asset, AssetCategory
@@ -228,11 +230,23 @@ def asset_detail(request, pk):
         pk=pk,
     )
     can_view_warranties = request.user.has_perm("warranty_repairs.view_assetwarranty")
+    can_view_claims = request.user.has_perm("warranty_repairs.view_warrantyclaim")
+    can_view_repairs = request.user.has_perm("warranty_repairs.view_repairrequest")
     can_view_assignments = request.user.has_perm("assignments.view_assignment")
+    can_view_maintenance = request.user.has_perm("maintenance.view_maintenancerecord")
+    can_view_helpdesk = request.user.is_superuser or request.user.has_perm("helpdesk.view_supportticket")
+    can_view_audit = request.user.has_perm("activity_logs.view_auditlog")
 
     warranties = (
         asset.warranties.select_related("warranty_provider").order_by("-end_date", "-created_at")
         if can_view_warranties
+        else []
+    )
+    warranty_claims = (
+        WarrantyClaim.objects.filter(warranty__asset=asset)
+        .select_related("warranty", "vendor", "repair_request")
+        .order_by("-claim_date", "-created_at")
+        if can_view_claims
         else []
     )
     assignments = (
@@ -240,6 +254,44 @@ def asset_detail(request, pk):
         if can_view_assignments
         else []
     )
+    tickets = (
+        asset.support_tickets.select_related("employee", "assigned_to").order_by("-created_at")
+        if can_view_helpdesk
+        else []
+    )
+    repairs = (
+        asset.repair_requests.select_related("repair_shop", "employee", "ticket").order_by(
+            "-reported_date", "-created_at"
+        )
+        if can_view_repairs
+        else []
+    )
+    maintenance_records = (
+        asset.maintenance_records.select_related("repair_request", "created_by").order_by(
+            "-reported_date", "-created_at"
+        )
+        if can_view_maintenance
+        else []
+    )
+
+    status_logs = []
+    if can_view_audit:
+        asset_ct = ContentType.objects.get_for_model(Asset)
+        status_logs = list(
+            AuditLog.objects.filter(
+                Q(content_type=asset_ct, object_id=asset.pk)
+                | Q(
+                    module__in=("Assignment", "Maintenance", "RepairRequest", "Warranty", "WarrantyClaim"),
+                    object_repr__icontains=asset.asset_tag,
+                )
+                | Q(
+                    module__in=("Assignment", "Maintenance", "RepairRequest", "Warranty", "WarrantyClaim"),
+                    description__icontains=asset.asset_tag,
+                )
+            )
+            .select_related("user")
+            .order_by("-created_at")[:30]
+        )
 
     return render(
         request,
@@ -247,9 +299,19 @@ def asset_detail(request, pk):
         {
             "asset": asset,
             "can_view_warranties": can_view_warranties,
+            "can_view_claims": can_view_claims,
+            "can_view_repairs": can_view_repairs,
             "can_view_assignments": can_view_assignments,
+            "can_view_maintenance": can_view_maintenance,
+            "can_view_helpdesk": can_view_helpdesk,
+            "can_view_audit": can_view_audit,
             "warranties": warranties,
+            "warranty_claims": warranty_claims,
             "assignments": assignments,
+            "tickets": tickets,
+            "repairs": repairs,
+            "maintenance_records": maintenance_records,
+            "status_logs": status_logs,
         },
     )
 
