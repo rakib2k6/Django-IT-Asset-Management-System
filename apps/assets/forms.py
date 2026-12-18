@@ -1,4 +1,6 @@
 
+import re
+
 from django import forms
 from django.db.models import Q
 
@@ -13,13 +15,20 @@ class AssetCategoryForm(forms.ModelForm):
         model = AssetCategory
         fields = [
             "name",
+            "tag_prefix",
             "description",
         ]
 
         widgets = {
             "name": forms.TextInput(attrs={
                 "class": "form-control",
-                "placeholder": "Enter Category Name",
+                "placeholder": "Enter Category Name (e.g. Projector)",
+            }),
+
+            "tag_prefix": forms.TextInput(attrs={
+                "class": "form-control text-uppercase",
+                "placeholder": "e.g. LAP, DES, PRO",
+                "maxlength": "15",
             }),
 
             "description": forms.Textarea(attrs={
@@ -42,41 +51,60 @@ class AssetCategoryForm(forms.ModelForm):
 
         return name
 
+    def clean_tag_prefix(self):
+        prefix = AssetCategory.normalize_prefix(self.cleaned_data.get("tag_prefix"))
+        if not prefix:
+            raise forms.ValidationError("Tag prefix is required.")
+        if not re.fullmatch(r"[A-Z0-9]{1,15}", prefix):
+            raise forms.ValidationError(
+                "Tag prefix may contain only uppercase letters and numbers (1-15 characters)."
+            )
+
+        duplicate_qs = AssetCategory.objects.filter(tag_prefix__iexact=prefix)
+        if self.instance and self.instance.pk:
+            duplicate_qs = duplicate_qs.exclude(pk=self.instance.pk)
+        if duplicate_qs.exists():
+            raise forms.ValidationError("This tag prefix is already in use by another category.")
+
+        return prefix
+
+
 class AssetForm(forms.ModelForm):
+
+    nsn = forms.BooleanField(
+        required=False,
+        label="NSN",
+        help_text="Enable if this asset has No Serial Number.",
+        widget=forms.CheckboxInput(attrs={
+            "class": "form-check-input",
+            "role": "switch",
+        }),
+    )
 
     class Meta:
         model = Asset
 
         fields = [
-            "asset_tag",
-            "name",
             "category",
-            "purchase",
+            "name",
             "brand",
             "model_number",
             "serial_number",
+            "asset_tag",
+            "purchase",
             "purchase_price",
             "status",
             "description",
         ]
 
         widgets = {
-            "asset_tag": forms.TextInput(attrs={
-                "class": "form-control",
-                "placeholder": "Enter Asset Tag",
+            "category": forms.Select(attrs={
+                "class": "form-select",
             }),
 
             "name": forms.TextInput(attrs={
                 "class": "form-control",
                 "placeholder": "Enter Asset Name",
-            }),
-
-            "category": forms.Select(attrs={
-                "class": "form-select",
-            }),
-
-            "purchase": forms.Select(attrs={
-                "class": "form-select",
             }),
 
             "brand": forms.TextInput(attrs={
@@ -92,6 +120,15 @@ class AssetForm(forms.ModelForm):
             "serial_number": forms.TextInput(attrs={
                 "class": "form-control",
                 "placeholder": "Enter Serial Number",
+            }),
+
+            "asset_tag": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Enter Asset Tag or click Generate",
+            }),
+
+            "purchase": forms.Select(attrs={
+                "class": "form-select",
             }),
 
             "purchase_price": forms.NumberInput(attrs={
@@ -128,6 +165,12 @@ class AssetForm(forms.ModelForm):
         self.fields["purchase"].queryset = Purchase.objects.select_related("vendor").order_by(
             "-purchase_date", "invoice_number"
         )
+        if self.instance and self.instance.pk:
+            self.fields["nsn"].initial = not self.instance.has_serial_number
+            if not self.instance.has_serial_number:
+                self.fields["serial_number"].widget.attrs["disabled"] = "disabled"
+        else:
+            self.fields["nsn"].initial = False
 
     def clean_status(self):
         new_status = self.cleaned_data.get("status")
@@ -174,8 +217,23 @@ class AssetForm(forms.ModelForm):
 
         return new_status
 
+    def clean_asset_tag(self):
+        tag = (self.cleaned_data.get("asset_tag") or "").strip()
+        if not tag:
+            raise forms.ValidationError("Asset tag is required.")
+
+        duplicate_qs = Asset.objects.filter(asset_tag__iexact=tag)
+        if self.instance and self.instance.pk:
+            duplicate_qs = duplicate_qs.exclude(pk=self.instance.pk)
+        if duplicate_qs.exists():
+            raise forms.ValidationError("An asset with this asset tag already exists.")
+
+        return tag
+
     def clean_serial_number(self):
         # Convert blank input to NULL so multiple assets without a serial number do not collide on MySQL UNIQUE.
+        if self.data.get(self.add_prefix("nsn")) in ("on", "true", "True", "1"):
+            return None
         serial = (self.cleaned_data.get("serial_number") or "").strip()
         return serial or None
 
@@ -184,4 +242,24 @@ class AssetForm(forms.ModelForm):
         if price is not None and price < 0:
             raise forms.ValidationError("Purchase price cannot be negative.")
         return price
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("nsn"):
+            cleaned["serial_number"] = None
+            self.instance.has_serial_number = False
+            self.instance.serial_number = None
+        else:
+            self.instance.has_serial_number = True
+        return cleaned
+
+    def save(self, commit=True):
+        asset = super().save(commit=False)
+        is_nsn = bool(self.cleaned_data.get("nsn"))
+        asset.has_serial_number = not is_nsn
+        if is_nsn:
+            asset.serial_number = None
+        if commit:
+            asset.save()
+        return asset
 

@@ -166,7 +166,7 @@ def asset_report_export(request, export_format):
             asset.category.name,
             asset.brand or "",
             asset.model_number or "",
-            asset.serial_number or "",
+            asset.serial_number or ("NSN" if not asset.has_serial_number else ""),
             asset.purchase_price,
             asset.get_status_display(),
             asset.purchase.vendor.name if asset.purchase else "",

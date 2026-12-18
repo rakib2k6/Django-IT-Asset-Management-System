@@ -234,9 +234,13 @@
                             </td>
 
                             <td>
-                                <span class="text-muted">
-                                    {{ asset.serial_number|default:"-" }}
-                                </span>
+                                {% if not asset.has_serial_number %}
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary">NSN</span>
+                                {% else %}
+                                    <span class="text-muted">
+                                        {{ asset.serial_number|default:"-" }}
+                                    </span>
+                                {% endif %}
                             </td>
 
                             <td class="fw-semibold text-dark">

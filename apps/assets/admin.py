@@ -9,17 +9,17 @@ from apps.activity_logs.services import (
 
 from .models import Asset, AssetCategory
 
-CATEGORY_AUDIT_FIELDS = ("name", "description", "is_active")
+CATEGORY_AUDIT_FIELDS = ("name", "tag_prefix", "description", "is_active")
 
 
 @admin.register(AssetCategory)
 class AssetCategoryAdmin(admin.ModelAdmin):
 
-    list_display = ("name", "is_active", "created_at", "updated_at")
+    list_display = ("name", "tag_prefix", "is_active", "created_at", "updated_at")
 
     list_filter = ("is_active",)
 
-    search_fields = ("name",)
+    search_fields = ("name", "tag_prefix")
 
     def save_model(self, request, obj, form, change):
         before = (

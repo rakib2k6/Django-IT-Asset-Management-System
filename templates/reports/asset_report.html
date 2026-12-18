@@ -307,7 +307,13 @@
                             </td>
                             <td>{{ asset.brand|default:"—" }}</td>
                             <td class="text-muted">{{ asset.model_number|default:"—" }}</td>
-                            <td class="text-muted">{{ asset.serial_number|default:"—" }}</td>
+                            <td class="text-muted">
+                                {% if not asset.has_serial_number %}
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary">NSN</span>
+                                {% else %}
+                                    {{ asset.serial_number|default:"—" }}
+                                {% endif %}
+                            </td>
                             <td class="fw-semibold">
                                 {% if asset.purchase_price %}
                                     {{ asset.purchase_price|floatformat:2 }}

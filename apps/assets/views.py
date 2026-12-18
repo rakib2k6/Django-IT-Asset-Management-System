@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, ProtectedError, Q
@@ -22,9 +23,11 @@ from apps.warranty_repairs.models import WarrantyClaim
 
 from .forms import AssetCategoryForm, AssetForm
 from .models import Asset, AssetCategory
+from .services import generate_next_asset_tag
 
 CATEGORY_AUDIT_FIELDS = (
     "name",
+    "tag_prefix",
     "description",
     "is_active",
 )
@@ -37,6 +40,7 @@ ASSET_AUDIT_FIELDS = (
     "brand",
     "model_number",
     "serial_number",
+    "has_serial_number",
     "purchase_price",
     "status",
     "description",
@@ -128,61 +132,138 @@ def asset_create(request):
         form = AssetForm(request.POST)
 
         if form.is_valid():
-            with transaction.atomic():
-                asset = form.save()
-                log_activity(
-                    user=request.user,
-                    action=AuditLog.ACTION_CREATE,
-                    module="Asset",
-                    instance=asset,
-                    description=f"Created asset {asset.asset_tag} ({asset.name}).",
-                    changes={
-                        field: {"old": None, "new": value}
-                        for field, value in capture_model_snapshot(
-                            asset, ASSET_AUDIT_FIELDS
-                        ).items()
-                        if value not in (None, "")
-                    },
-                    request=request,
+            try:
+                with transaction.atomic():
+                    selected_category = form.cleaned_data["category"]
+                    AssetCategory.objects.select_for_update().get(pk=selected_category.pk)
+                    if Asset.objects.filter(
+                        asset_tag__iexact=form.cleaned_data["asset_tag"]
+                    ).exists():
+                        raise IntegrityError("duplicate_asset_tag")
+
+                    asset = form.save()
+                    log_activity(
+                        user=request.user,
+                        action=AuditLog.ACTION_CREATE,
+                        module="Asset",
+                        instance=asset,
+                        description=f"Created asset {asset.asset_tag} ({asset.name}).",
+                        changes={
+                            field: {"old": None, "new": value}
+                            for field, value in capture_model_snapshot(
+                                asset, ASSET_AUDIT_FIELDS
+                            ).items()
+                            if value not in (None, "")
+                        },
+                        request=request,
+                    )
+            except IntegrityError:
+                form.add_error(
+                    "asset_tag",
+                    "This asset tag or serial number already exists. Please generate a new tag or verify uniqueness.",
                 )
-            messages.success(request, f"Asset '{asset.asset_tag}' created successfully.")
-            return redirect("asset_list")
+            else:
+                messages.success(request, f"Asset '{asset.asset_tag}' created successfully.")
+                return redirect("asset_list")
     else:
         form = AssetForm()
 
     context = {
         "form": form,
         "title": "Add New Asset",
+        "is_edit": False,
+        "can_generate_tag": True,
     }
 
     return render(request, "assets/asset_form.html", context)
 
 
 @login_required
+@require_POST
+def asset_generate_tag(request):
+    """AJAX JSON endpoint to compute the next available tag for an active AssetCategory."""
+    if not (
+        request.user.is_superuser
+        or request.user.has_perm("assets.add_asset")
+        or request.user.has_perm("assets.change_asset")
+    ):
+        raise PermissionDenied("You do not have permission to generate asset tags.")
+
+    category_id = (request.POST.get("category_id") or "").strip()
+    if not category_id.isdigit():
+        return JsonResponse(
+            {"ok": False, "error": "Please select a valid category first."},
+            status=400,
+        )
+
+    category = AssetCategory.objects.filter(pk=int(category_id)).first()
+    if category is None:
+        return JsonResponse(
+            {"ok": False, "error": "Selected category does not exist."},
+            status=400,
+        )
+
+    try:
+        generated_tag = generate_next_asset_tag(category)
+    except ValidationError as exc:
+        return JsonResponse(
+            {"ok": False, "error": " ".join(exc.messages)},
+            status=400,
+        )
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "asset_tag": generated_tag,
+            "prefix": category.tag_prefix,
+        },
+        status=200,
+    )
+
+
+@login_required
 @permission_required("assets.change_asset", raise_exception=True)
 def asset_update(request, pk):
     if request.method == "POST":
-        with transaction.atomic():
-            asset = get_object_or_404(Asset.objects.select_for_update(), pk=pk)
-            before_snapshot = capture_model_snapshot(asset, ASSET_AUDIT_FIELDS)
-            form = AssetForm(request.POST, instance=asset)
+        try:
+            with transaction.atomic():
+                asset = get_object_or_404(Asset.objects.select_for_update(), pk=pk)
+                before_snapshot = capture_model_snapshot(asset, ASSET_AUDIT_FIELDS)
+                form = AssetForm(request.POST, instance=asset)
 
-            if form.is_valid():
-                updated = form.save()
-                diff = compute_field_changes(
-                    before_snapshot, updated, ASSET_AUDIT_FIELDS
-                )
-                log_activity(
-                    user=request.user,
-                    action=AuditLog.ACTION_UPDATE,
-                    module="Asset",
-                    instance=updated,
-                    description=f"Updated asset {updated.asset_tag} ({updated.name}).",
-                    changes=diff,
-                    request=request,
-                )
-                messages.success(request, f"Asset '{updated.asset_tag}' updated successfully.")
-                return redirect("asset_list")
+                if form.is_valid():
+                    AssetCategory.objects.select_for_update().get(
+                        pk=form.cleaned_data["category"].pk
+                    )
+                    if (
+                        Asset.objects.filter(asset_tag__iexact=form.cleaned_data["asset_tag"])
+                        .exclude(pk=asset.pk)
+                        .exists()
+                    ):
+                        raise IntegrityError("duplicate_asset_tag")
+
+                    updated = form.save()
+                    diff = compute_field_changes(
+                        before_snapshot, updated, ASSET_AUDIT_FIELDS
+                    )
+                    log_activity(
+                        user=request.user,
+                        action=AuditLog.ACTION_UPDATE,
+                        module="Asset",
+                        instance=updated,
+                        description=f"Updated asset {updated.asset_tag} ({updated.name}).",
+                        changes=diff,
+                        request=request,
+                    )
+                    messages.success(request, f"Asset '{updated.asset_tag}' updated successfully.")
+                    return redirect("asset_list")
+        except IntegrityError:
+            asset = get_object_or_404(Asset, pk=pk)
+            form = AssetForm(request.POST, instance=asset)
+            form.add_error(
+                "asset_tag",
+                "This asset tag or serial number already exists. Please enter unique values.",
+            )
     else:
         asset = get_object_or_404(Asset, pk=pk)
         form = AssetForm(instance=asset)
@@ -191,6 +272,8 @@ def asset_update(request, pk):
         "form": form,
         "title": "Update Asset",
         "asset": asset,
+        "is_edit": True,
+        "can_generate_tag": True,
     }
 
     return render(request, "assets/asset_form.html", context)
@@ -374,6 +457,7 @@ def category_list(request):
     if search_query:
         categories_qs = categories_qs.filter(
             Q(name__icontains=search_query)
+            | Q(tag_prefix__icontains=search_query)
             | Q(description__icontains=search_query)
         )
 
@@ -481,6 +565,7 @@ def category_quick_create(request):
             "category": {
                 "id": category.pk,
                 "name": category.name,
+                "tag_prefix": category.tag_prefix,
             },
         },
         status=201,

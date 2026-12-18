@@ -1,5 +1,57 @@
+import re
+
 from django.core.exceptions import ValidationError
 from django.db import models
+
+
+DEFAULT_CATEGORY_PREFIX_MAP = {
+    "laptop": "LAP",
+    "desktop": "DES",
+    "monitor": "MON",
+    "printer": "PRN",
+    "networking": "NET",
+    "phone": "PHN",
+    "projector": "PRO",
+}
+
+
+def build_default_tag_prefix(name, exclude_pk=None, taken_prefixes=None):
+    """Derive a clean, unique uppercase alphanumeric tag prefix from a category name."""
+    cleaned_name = (name or "").strip()
+    lowered = cleaned_name.lower()
+
+    if taken_prefixes is None:
+        qs = AssetCategory.objects.exclude(tag_prefix="")
+        if exclude_pk:
+            qs = qs.exclude(pk=exclude_pk)
+        taken = {p.upper() for p in qs.values_list("tag_prefix", flat=True) if p}
+    else:
+        taken = {p.upper() for p in taken_prefixes if p}
+
+    candidates = []
+    if lowered in DEFAULT_CATEGORY_PREFIX_MAP:
+        candidates.append(DEFAULT_CATEGORY_PREFIX_MAP[lowered])
+
+    words = re.findall(r"[A-Za-z0-9]+", cleaned_name.upper())
+    joined = "".join(words)
+    if len(words) >= 2:
+        # e.g. "Networking Equipment" -> NEQ / NWE alongside NET
+        candidates.append((words[0][0] + words[1][:2])[:15])
+        candidates.append(("".join(w[0] for w in words[:3]))[:15])
+    if joined:
+        candidates.append(joined[:3])
+        if len(joined) >= 4:
+            candidates.append(joined[:4])
+
+    for cand in candidates:
+        if cand and cand not in taken:
+            return cand
+
+    base = (candidates[0] if candidates else "CAT")[:12]
+    idx = 2
+    while f"{base}{idx}" in taken:
+        idx += 1
+    return f"{base}{idx}"
 
 
 class AssetCategory(models.Model):
@@ -7,6 +59,11 @@ class AssetCategory(models.Model):
     name = models.CharField(
         max_length=100,
         unique=True
+    )
+
+    tag_prefix = models.CharField(
+        max_length=15,
+        unique=True,
     )
 
     description = models.TextField(
@@ -28,22 +85,51 @@ class AssetCategory(models.Model):
         verbose_name = "Asset Category"
         verbose_name_plural = "Asset Categories"
 
+    @staticmethod
+    def normalize_prefix(value):
+        return re.sub(r"\s+", "", (value or "").strip()).upper()
+
     def clean(self):
+        errors = {}
         cleaned_name = (self.name or "").strip()
         if not cleaned_name:
-            raise ValidationError({"name": "Category name is required."})
-        self.name = cleaned_name
+            errors["name"] = "Category name is required."
+        else:
+            self.name = cleaned_name
+            duplicate_qs = AssetCategory.objects.filter(name__iexact=cleaned_name)
+            if self.pk:
+                duplicate_qs = duplicate_qs.exclude(pk=self.pk)
+            if duplicate_qs.exists():
+                errors["name"] = "An asset category with this name already exists."
 
-        duplicate_qs = AssetCategory.objects.filter(name__iexact=cleaned_name)
-        if self.pk:
-            duplicate_qs = duplicate_qs.exclude(pk=self.pk)
-        if duplicate_qs.exists():
-            raise ValidationError(
-                {"name": "An asset category with this name already exists."}
+        normalized_prefix = self.normalize_prefix(self.tag_prefix)
+        if not normalized_prefix:
+            errors["tag_prefix"] = "Tag prefix is required."
+        elif not re.fullmatch(r"[A-Z0-9]{1,15}", normalized_prefix):
+            errors["tag_prefix"] = (
+                "Tag prefix may contain only uppercase letters and numbers (1-15 characters)."
             )
+        else:
+            self.tag_prefix = normalized_prefix
+            prefix_dup_qs = AssetCategory.objects.filter(tag_prefix__iexact=normalized_prefix)
+            if self.pk:
+                prefix_dup_qs = prefix_dup_qs.exclude(pk=self.pk)
+            if prefix_dup_qs.exists():
+                errors["tag_prefix"] = "This tag prefix is already in use by another category."
+
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if not (self.tag_prefix or "").strip():
+            self.tag_prefix = build_default_tag_prefix(self.name, exclude_pk=self.pk)
+        else:
+            self.tag_prefix = self.normalize_prefix(self.tag_prefix)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
+
 
 class Asset(models.Model):
 
@@ -86,6 +172,11 @@ class Asset(models.Model):
         null=True
     )
 
+    has_serial_number = models.BooleanField(
+        default=True,
+        db_index=True,
+    )
+
     purchase_price = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -100,7 +191,6 @@ class Asset(models.Model):
         blank=True,
         null=True,
     )
-
 
     status = models.CharField(
         max_length=20,
@@ -119,6 +209,32 @@ class Asset(models.Model):
 
     class Meta:
         ordering = ["asset_tag"]
+
+    def clean(self):
+        errors = {}
+        cleaned_tag = (self.asset_tag or "").strip()
+        if not cleaned_tag:
+            errors["asset_tag"] = "Asset tag is required."
+        else:
+            self.asset_tag = cleaned_tag
+            tag_dup_qs = Asset.objects.filter(asset_tag__iexact=cleaned_tag)
+            if self.pk:
+                tag_dup_qs = tag_dup_qs.exclude(pk=self.pk)
+            if tag_dup_qs.exists():
+                errors["asset_tag"] = "An asset with this asset tag already exists."
+
+        if not self.has_serial_number:
+            self.serial_number = None
+        else:
+            cleaned_serial = (self.serial_number or "").strip()
+            self.serial_number = cleaned_serial or None
+
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def is_nsn(self):
+        return not self.has_serial_number
 
     @property
     def vendor(self):

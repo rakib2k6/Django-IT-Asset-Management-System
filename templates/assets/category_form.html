@@ -46,6 +46,21 @@
                         {% endfor %}
                     </div>
 
+                    <div class="mb-3">
+                        <label for="{{ form.tag_prefix.id_for_label }}" class="form-label fw-semibold">
+                            Tag Prefix <span class="text-danger">*</span>
+                        </label>
+                        {{ form.tag_prefix }}
+                        <div class="form-text">
+                            Unique uppercase letters/numbers (1-15 chars), e.g. LAP, DES, MON, PRO. Changing prefix does not alter existing asset tags.
+                        </div>
+                        {% for error in form.tag_prefix.errors %}
+                        <div class="text-danger small mt-1">
+                            <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+                        </div>
+                        {% endfor %}
+                    </div>
+
                     <div class="mb-4">
                         <label for="{{ form.description.id_for_label }}" class="form-label fw-semibold">
                             Description

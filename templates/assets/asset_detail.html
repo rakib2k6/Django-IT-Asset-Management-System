@@ -71,13 +71,24 @@
                         <dd class="col-8 fw-semibold">{{ asset.asset_tag }}</dd>
 
                         <dt class="col-4 text-muted small">Category</dt>
-                        <dd class="col-8">{{ asset.category.name }}</dd>
+                        <dd class="col-8">
+                            {{ asset.category.name }}
+                            {% if not asset.category.is_active %}
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary ms-1">Inactive</span>
+                            {% endif %}
+                        </dd>
 
                         <dt class="col-4 text-muted small">Brand / Model</dt>
                         <dd class="col-8">{{ asset.brand|default:"—" }} / {{ asset.model_number|default:"—" }}</dd>
 
                         <dt class="col-4 text-muted small">Serial Number</dt>
-                        <dd class="col-8">{{ asset.serial_number|default:"—" }}</dd>
+                        <dd class="col-8">
+                            {% if not asset.has_serial_number %}
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary">NSN (No Serial Number)</span>
+                            {% else %}
+                                {{ asset.serial_number|default:"—" }}
+                            {% endif %}
+                        </dd>
 
                         <dt class="col-4 text-muted small">Description</dt>
                         <dd class="col-8">{{ asset.description|default:"—"|linebreaksbr }}</dd>

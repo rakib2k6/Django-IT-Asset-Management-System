@@ -231,23 +231,28 @@ class AssetCategoryManagementTests(TestCase):
         from .forms import AssetCategoryForm
 
         self.assertTrue(self.active_cat.is_active)
+        self.assertEqual(self.active_cat.tag_prefix, "LAP")
 
-        blank_form = AssetCategoryForm({"name": "   ", "description": "Blank"})
+        blank_form = AssetCategoryForm({"name": "   ", "tag_prefix": "   ", "description": "Blank"})
         self.assertFalse(blank_form.is_valid())
         self.assertIn("name", blank_form.errors)
+        self.assertIn("tag_prefix", blank_form.errors)
 
-        dup_form = AssetCategoryForm({"name": "  laptops  ", "description": "Dup"})
+        dup_form = AssetCategoryForm({"name": "  laptops  ", "tag_prefix": "lap", "description": "Dup"})
         self.assertFalse(dup_form.is_valid())
         self.assertIn("name", dup_form.errors)
+        self.assertIn("tag_prefix", dup_form.errors)
 
-        trimmed = AssetCategory(name="  Printers  ")
+        trimmed = AssetCategory(name="  Printers  ", tag_prefix=" prn ")
         trimmed.full_clean()
         self.assertEqual(trimmed.name, "Printers")
+        self.assertEqual(trimmed.tag_prefix, "PRN")
 
-        dup_model = AssetCategory(name="LAPTOPS")
+        dup_model = AssetCategory(name="LAPTOPS", tag_prefix="LAP")
         with self.assertRaises(ValidationError) as ctx:
             dup_model.full_clean()
         self.assertIn("name", ctx.exception.message_dict)
+        self.assertIn("tag_prefix", ctx.exception.message_dict)
 
     def test_inactive_category_asset_form_rules_create_and_edit(self):
         inactive_legacy = AssetCategory.objects.create(name="Legacy Tape", is_active=False)
@@ -379,10 +384,11 @@ class AssetCategoryManagementTests(TestCase):
         # Full-page create
         create_resp = self.client.post(
             reverse("category_create"),
-            {"name": "Servers", "description": "Rackmount servers"},
+            {"name": "Servers", "tag_prefix": "srv", "description": "Rackmount servers"},
         )
         self.assertRedirects(create_resp, reverse("category_list"))
         created = AssetCategory.objects.get(name="Servers")
+        self.assertEqual(created.tag_prefix, "SRV")
         self.assertEqual(
             AuditLog.objects.filter(module="Category", action=AuditLog.ACTION_CREATE, object_id=created.pk).count(),
             1,
@@ -391,11 +397,12 @@ class AssetCategoryManagementTests(TestCase):
         # Edit
         update_resp = self.client.post(
             reverse("category_update", args=[created.pk]),
-            {"name": "Enterprise Servers", "description": "Updated"},
+            {"name": "Enterprise Servers", "tag_prefix": "ESRV", "description": "Updated"},
         )
         self.assertRedirects(update_resp, reverse("category_list"))
         created.refresh_from_db()
         self.assertEqual(created.name, "Enterprise Servers")
+        self.assertEqual(created.tag_prefix, "ESRV")
         update_log = AuditLog.objects.get(module="Category", action=AuditLog.ACTION_UPDATE, object_id=created.pk)
         self.assertEqual(update_log.changes["name"], {"old": "Servers", "new": "Enterprise Servers"})
 
@@ -450,16 +457,26 @@ class AssetCategoryManagementTests(TestCase):
         self.assertIn("name", bad_resp.json()["errors"])
 
         # Case-insensitive duplicate -> 400 JSON errors
-        dup_resp = self.client.post(url, {"name": "laptops"})
+        dup_resp = self.client.post(url, {"name": "laptops", "tag_prefix": "LAP"})
         self.assertEqual(dup_resp.status_code, 400)
         self.assertIn("name", dup_resp.json()["errors"])
+        self.assertIn("tag_prefix", dup_resp.json()["errors"])
 
         # Valid POST -> 201 JSON, ignores forged is_active=false, logs exactly once
-        ok_resp = self.client.post(url, {"name": "Docking Stations", "description": "USB-C docks", "is_active": "false"})
+        ok_resp = self.client.post(
+            url,
+            {
+                "name": "Docking Stations",
+                "tag_prefix": "dck",
+                "description": "USB-C docks",
+                "is_active": "false",
+            },
+        )
         self.assertEqual(ok_resp.status_code, 201)
         payload = ok_resp.json()
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["category"]["name"], "Docking Stations")
+        self.assertEqual(payload["category"]["tag_prefix"], "DCK")
 
         created = AssetCategory.objects.get(pk=payload["category"]["id"])
         self.assertTrue(created.is_active)
@@ -521,3 +538,247 @@ class AssetCategoryManagementTests(TestCase):
         self.assertTrue(normal.has_perm("assets.view_assetcategory"))
         self.assertTrue(normal.has_perm("assets.add_assetcategory"))
         self.assertFalse(normal.has_perm("assets.change_assetcategory"))
+
+
+class AssetFormTagGenerationAndNsnTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Permission
+
+        self.superuser = User.objects.create_superuser(
+            username="tag_admin",
+            email="tag_admin@example.com",
+            first_name="Tag",
+            last_name="Admin",
+            password="pass",
+        )
+        self.viewer_only = User.objects.create_user(
+            username="tag_viewer",
+            email="tag_viewer@example.com",
+            password="pass",
+        )
+        self.viewer_only.user_permissions.add(
+            Permission.objects.get(content_type__app_label="assets", codename="view_asset")
+        )
+        self.laptop = AssetCategory.objects.create(name="Laptop", tag_prefix="LAP")
+        self.desktop = AssetCategory.objects.create(name="Desktop", tag_prefix="DES")
+
+    def test_asset_form_field_order_and_ui_controls(self):
+        from .forms import AssetForm
+
+        form = AssetForm()
+        self.assertEqual(
+            list(form.fields.keys()),
+            [
+                "category",
+                "name",
+                "brand",
+                "model_number",
+                "serial_number",
+                "asset_tag",
+                "purchase",
+                "purchase_price",
+                "status",
+                "description",
+                "nsn",
+            ],
+        )
+
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("asset_create"))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        # Visual / DOM field sequence verification
+        cat_pos = html.index('id="id_category"')
+        name_pos = html.index('id="id_name"')
+        brand_pos = html.index('id="id_brand"')
+        model_pos = html.index('id="id_model_number"')
+        nsn_pos = html.index('id="id_nsn"')
+        serial_pos = html.index('id="id_serial_number"')
+        tag_pos = html.index('id="id_asset_tag"')
+        gen_pos = html.index('id="generateTagBtn"')
+        pur_pos = html.index('id="id_purchase"')
+        price_pos = html.index('id="id_purchase_price"')
+        status_pos = html.index('id="id_status"')
+        desc_pos = html.index('id="id_description"')
+        self.assertTrue(
+            cat_pos < name_pos < brand_pos < model_pos < nsn_pos < serial_pos < tag_pos < gen_pos < pur_pos < price_pos < status_pos < desc_pos
+        )
+        self.assertIn("initScopedEnterNavigation", html)
+        self.assertIn('id="nsnConfirmModal"', html)
+
+    def test_sequential_tag_generation_gap_recovery_and_custom_prefix(self):
+        from .services import generate_next_asset_tag
+
+        self.assertEqual(generate_next_asset_tag(self.laptop), "LAP-001")
+
+        # Create LAP-001, LAP-002, LAP-004 -> gap at LAP-003
+        Asset.objects.create(asset_tag="LAP-001", name="L1", category=self.laptop, status="available")
+        Asset.objects.create(asset_tag="LAP-002", name="L2", category=self.laptop, status="available")
+        Asset.objects.create(asset_tag="LAP-004", name="L4", category=self.laptop, status="available")
+
+        self.assertEqual(generate_next_asset_tag(self.laptop), "LAP-003")
+        Asset.objects.create(asset_tag="LAP-003", name="L3", category=self.laptop, status="available")
+        self.assertEqual(generate_next_asset_tag(self.laptop), "LAP-005")
+
+        # New dynamic category added without code changes
+        projector = AssetCategory.objects.create(name="Projector", tag_prefix="pro")
+        self.assertEqual(projector.tag_prefix, "PRO")
+        self.assertEqual(generate_next_asset_tag(projector), "PRO-001")
+
+    def test_generate_tag_endpoint_permissions_csrf_and_inactive_guard(self):
+        from django.test import Client
+
+        url = reverse("asset_generate_tag")
+        self.assertRedirects(
+            self.client.post(url, {"category_id": self.laptop.pk}),
+            f"{reverse('accounts:login')}?next={url}",
+        )
+
+        self.client.force_login(self.viewer_only)
+        self.assertEqual(self.client.post(url, {"category_id": self.laptop.pk}).status_code, 403)
+
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.superuser)
+        self.assertEqual(csrf_client.post(url, {"category_id": self.laptop.pk}).status_code, 403)
+
+        resp = self.client.post(url, {"category_id": self.desktop.pk})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["asset_tag"], "DES-001")
+
+        # Inactive category rejected
+        self.desktop.is_active = False
+        self.desktop.save(update_fields=["is_active"])
+        inactive_resp = self.client.post(url, {"category_id": self.desktop.pk})
+        self.assertEqual(inactive_resp.status_code, 400)
+        self.assertFalse(inactive_resp.json()["ok"])
+
+    def test_manual_tag_case_insensitive_duplicate_and_prefix_rename_preservation(self):
+        Asset.objects.create(asset_tag="LAP-001", name="Original", category=self.laptop, status="available")
+
+        self.client.force_login(self.superuser)
+        dup_resp = self.client.post(
+            reverse("asset_create"),
+            {
+                "category": self.laptop.pk,
+                "name": "Duplicate Attempt",
+                "asset_tag": "  lap-001 ",
+                "status": "available",
+            },
+        )
+        self.assertEqual(dup_resp.status_code, 200)
+        self.assertTrue(dup_resp.context["form"].errors.get("asset_tag"))
+
+        # Changing Category prefix preserves existing asset tags
+        self.laptop.tag_prefix = "LTP"
+        self.laptop.save(update_fields=["tag_prefix"])
+        self.assertTrue(Asset.objects.filter(asset_tag="LAP-001").exists())
+
+        # Editing existing asset preserves its existing tag unless user explicitly edits it
+        asset = Asset.objects.get(asset_tag="LAP-001")
+        edit_resp = self.client.post(
+            reverse("asset_update", args=[asset.pk]),
+            {
+                "category": self.laptop.pk,
+                "name": "Updated Laptop",
+                "asset_tag": asset.asset_tag,
+                "status": "available",
+            },
+        )
+        self.assertRedirects(edit_resp, reverse("asset_list"))
+        asset.refresh_from_db()
+        self.assertEqual(asset.asset_tag, "LAP-001")
+        self.assertEqual(asset.name, "Updated Laptop")
+
+    def test_nsn_toggle_lifecycle_storage_and_display(self):
+        self.client.force_login(self.superuser)
+
+        # Create multiple NSN assets -> has_serial_number=False, serial_number=None (never "NSN" string)
+        for idx, tag in enumerate(("LAP-001", "LAP-002"), start=1):
+            resp = self.client.post(
+                reverse("asset_create"),
+                {
+                    "category": self.laptop.pk,
+                    "name": f"NSN Laptop {idx}",
+                    "serial_number": "IGNORED-IF-NSN",
+                    "nsn": "on",
+                    "asset_tag": tag,
+                    "status": "available",
+                },
+            )
+            self.assertRedirects(resp, reverse("asset_list"))
+
+        a1 = Asset.objects.get(asset_tag="LAP-001")
+        a2 = Asset.objects.get(asset_tag="LAP-002")
+        self.assertFalse(a1.has_serial_number)
+        self.assertIsNone(a1.serial_number)
+        self.assertFalse(a2.has_serial_number)
+        self.assertIsNone(a2.serial_number)
+
+        # List, Detail, and Report display NSN clearly
+        self.assertContains(self.client.get(reverse("asset_list")), "NSN")
+        self.assertContains(self.client.get(reverse("asset_detail", args=[a1.pk])), "NSN (No Serial Number)")
+
+        # Edit NSN asset to supply a real serial number (NSN OFF)
+        off_resp = self.client.post(
+            reverse("asset_update", args=[a1.pk]),
+            {
+                "category": self.laptop.pk,
+                "name": "Now With Serial",
+                "serial_number": "SN-REAL-999",
+                "asset_tag": a1.asset_tag,
+                "status": "available",
+            },
+        )
+        self.assertRedirects(off_resp, reverse("asset_list"))
+        a1.refresh_from_db()
+        self.assertTrue(a1.has_serial_number)
+        self.assertEqual(a1.serial_number, "SN-REAL-999")
+
+        # Edit again to enable NSN -> clears serial number cleanly
+        on_resp = self.client.post(
+            reverse("asset_update", args=[a1.pk]),
+            {
+                "category": self.laptop.pk,
+                "name": "Cleared Back To NSN",
+                "nsn": "on",
+                "serial_number": "SN-REAL-999",
+                "asset_tag": a1.asset_tag,
+                "status": "available",
+            },
+        )
+        self.assertRedirects(on_resp, reverse("asset_list"))
+        a1.refresh_from_db()
+        self.assertFalse(a1.has_serial_number)
+        self.assertIsNone(a1.serial_number)
+
+        # Report export shows NSN for NSN asset
+        import csv
+        import io
+
+        csv_resp = self.client.get(reverse("reports:asset_export_csv"))
+        self.assertEqual(csv_resp.status_code, 200)
+        rows = list(csv.reader(io.StringIO(csv_resp.content.decode("utf-8-sig"))))
+        serial_col_values = {r[0]: r[5] for r in rows[1:]}
+        self.assertEqual(serial_col_values["LAP-001"], "NSN")
+
+    def test_concurrent_asset_save_integrity_error_handled_without_500(self):
+        from unittest.mock import patch
+        from django.db import IntegrityError
+
+        self.client.force_login(self.superuser)
+        with patch.object(Asset, "save", side_effect=IntegrityError("Simulated concurrent tag insert")):
+            resp = self.client.post(
+                reverse("asset_create"),
+                {
+                    "category": self.laptop.pk,
+                    "name": "Race Asset",
+                    "asset_tag": "LAP-099",
+                    "status": "available",
+                },
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["form"].errors.get("asset_tag"))
+        self.assertFalse(Asset.objects.filter(asset_tag="LAP-099").exists())
