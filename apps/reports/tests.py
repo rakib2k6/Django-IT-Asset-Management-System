@@ -724,6 +724,7 @@ class ReportsExportAndIntegrationPhaseTests(TestCase):
         t1 = SupportTicket.objects.create(
             employee=self.emp1,
             created_by=self.superadmin,
+            assigned_to=self.superadmin,
             category="hardware",
             priority="high",
             title="Screen flicker",
@@ -770,6 +771,7 @@ class ReportsExportAndIntegrationPhaseTests(TestCase):
         self.assertEqual(csv_resp.status_code, 200)
         csv_rows = list(csv.reader(io.StringIO(csv_resp.content.decode("utf-8-sig"))))
         self.assertEqual(csv_rows[1][0], t1.ticket_id)
+        self.assertEqual(csv_rows[1][6], "Super Exporter")
 
         xlsx_resp = self.client.get(reverse("reports:helpdesk_export_excel"))
         self.assertEqual(xlsx_resp.status_code, 200)
