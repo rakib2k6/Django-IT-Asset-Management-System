@@ -1,5 +1,6 @@
 
 from django import forms
+from django.db.models import Q
 
 from apps.vendors.models import Purchase
 
@@ -27,6 +28,19 @@ class AssetCategoryForm(forms.ModelForm):
                 "rows": 3,
             }),
         }
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if not name:
+            raise forms.ValidationError("Category name is required.")
+
+        duplicate_qs = AssetCategory.objects.filter(name__iexact=name)
+        if self.instance and self.instance.pk:
+            duplicate_qs = duplicate_qs.exclude(pk=self.instance.pk)
+        if duplicate_qs.exists():
+            raise forms.ValidationError("An asset category with this name already exists.")
+
+        return name
 
 class AssetForm(forms.ModelForm):
 
@@ -58,7 +72,7 @@ class AssetForm(forms.ModelForm):
             }),
 
             "category": forms.Select(attrs={
-                "class": "form-control",
+                "class": "form-select",
             }),
 
             "purchase": forms.Select(attrs={
@@ -88,7 +102,7 @@ class AssetForm(forms.ModelForm):
             }),
 
             "status": forms.Select(attrs={
-                "class": "form-control",
+                "class": "form-select",
             }),
 
             "description": forms.Textarea(attrs={
@@ -102,6 +116,12 @@ class AssetForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self._original_status = (
             self.instance.status if (self.instance and self.instance.pk) else None
+        )
+        category_q = Q(is_active=True)
+        if self.instance and self.instance.pk and self.instance.category_id:
+            category_q |= Q(pk=self.instance.category_id)
+        self.fields["category"].queryset = (
+            AssetCategory.objects.filter(category_q).order_by("name")
         )
         self.fields["purchase"].required = False
         self.fields["purchase"].empty_label = "— No Purchase / Legacy Asset —"

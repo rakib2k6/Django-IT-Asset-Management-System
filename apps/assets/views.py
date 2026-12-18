@@ -5,9 +5,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.paginator import Paginator
-from django.db import transaction
-from django.db.models import ProtectedError, Q
+from django.db import IntegrityError, transaction
+from django.db.models import Count, ProtectedError, Q
+from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.views.decorators.http import require_POST
 
 from apps.activity_logs.models import AuditLog
 from apps.activity_logs.services import (
@@ -18,8 +20,14 @@ from apps.activity_logs.services import (
 from apps.vendors.models import Vendor
 from apps.warranty_repairs.models import WarrantyClaim
 
-from .forms import AssetForm
+from .forms import AssetCategoryForm, AssetForm
 from .models import Asset, AssetCategory
+
+CATEGORY_AUDIT_FIELDS = (
+    "name",
+    "description",
+    "is_active",
+)
 
 ASSET_AUDIT_FIELDS = (
     "asset_tag",
@@ -84,7 +92,7 @@ def asset_list(request):
             messages.warning(request, "Invalid supplier filter ignored.")
             selected_vendor = ""
 
-    categories = AssetCategory.objects.all()
+    categories = AssetCategory.objects.order_by("name")
     vendors = Vendor.objects.order_by("name")
 
     paginator = Paginator(assets, 15)
@@ -326,6 +334,240 @@ def asset_detail(request, pk):
             "repairs": repairs,
             "maintenance_records": maintenance_records,
             "status_logs": status_logs,
+        },
+    )
+
+
+def _create_category_with_audit(form, user, request=None, via_modal=False):
+    """Create an active AssetCategory atomically and log one AuditLog entry."""
+    with transaction.atomic():
+        category = form.save(commit=False)
+        category.is_active = True
+        category.save()
+        prefix = "Quick-created" if via_modal else "Created"
+        log_activity(
+            user=user,
+            action=AuditLog.ACTION_CREATE,
+            module="Category",
+            instance=category,
+            description=f"{prefix} asset category '{category.name}'.",
+            changes={
+                field: {"old": None, "new": value}
+                for field, value in capture_model_snapshot(
+                    category, CATEGORY_AUDIT_FIELDS
+                ).items()
+                if value not in (None, "")
+            },
+            request=request,
+        )
+        return category
+
+
+@login_required
+@permission_required("assets.view_assetcategory", raise_exception=True)
+def category_list(request):
+    categories_qs = AssetCategory.objects.annotate(
+        asset_count=Count("assets")
+    ).order_by("name")
+
+    search_query = request.GET.get("q", "").strip()
+    if search_query:
+        categories_qs = categories_qs.filter(
+            Q(name__icontains=search_query)
+            | Q(description__icontains=search_query)
+        )
+
+    selected_status = request.GET.get("status", "").strip().lower()
+    if selected_status == "active":
+        categories_qs = categories_qs.filter(is_active=True)
+    elif selected_status == "inactive":
+        categories_qs = categories_qs.filter(is_active=False)
+    elif selected_status:
+        messages.warning(request, "Invalid category status filter ignored.")
+        selected_status = ""
+
+    summary = AssetCategory.objects.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(is_active=True)),
+        inactive=Count("id", filter=Q(is_active=False)),
+    )
+
+    paginator = Paginator(categories_qs, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    query_params = {}
+    for key in ("q", "status"):
+        val = request.GET.get(key, "").strip()
+        if val:
+            query_params[key] = val
+
+    return render(
+        request,
+        "assets/category_list.html",
+        {
+            "categories": page_obj,
+            "page_obj": page_obj,
+            "total_filtered": paginator.count,
+            "summary": summary,
+            "search_query": search_query,
+            "selected_status": selected_status,
+            "filter_querystring": urlencode(query_params),
+        },
+    )
+
+
+@login_required
+@permission_required("assets.add_assetcategory", raise_exception=True)
+def category_create(request):
+    if request.method == "POST":
+        form = AssetCategoryForm(request.POST)
+        if form.is_valid():
+            try:
+                category = _create_category_with_audit(form, request.user, request=request)
+            except IntegrityError:
+                form.add_error("name", "An asset category with this name already exists.")
+            else:
+                messages.success(request, f"Category '{category.name}' created successfully.")
+                return redirect("category_list")
+    else:
+        form = AssetCategoryForm()
+
+    return render(
+        request,
+        "assets/category_form.html",
+        {
+            "form": form,
+            "title": "Add Asset Category",
+            "submit_label": "Save Category",
+            "is_create": True,
+        },
+    )
+
+
+@login_required
+@permission_required("assets.add_assetcategory", raise_exception=True)
+@require_POST
+def category_quick_create(request):
+    """AJAX JSON endpoint to create an active AssetCategory from the Asset form modal."""
+    form = AssetCategoryForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse(
+            {
+                "ok": False,
+                "errors": {
+                    field: [str(err) for err in errs]
+                    for field, errs in form.errors.items()
+                },
+            },
+            status=400,
+        )
+
+    try:
+        category = _create_category_with_audit(
+            form, request.user, request=request, via_modal=True
+        )
+    except IntegrityError:
+        return JsonResponse(
+            {
+                "ok": False,
+                "errors": {"name": ["An asset category with this name already exists."]},
+            },
+            status=400,
+        )
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "category": {
+                "id": category.pk,
+                "name": category.name,
+            },
+        },
+        status=201,
+    )
+
+
+@login_required
+@permission_required("assets.change_assetcategory", raise_exception=True)
+def category_update(request, pk):
+    if request.method == "POST":
+        try:
+            with transaction.atomic():
+                category = get_object_or_404(AssetCategory.objects.select_for_update(), pk=pk)
+                before_snapshot = capture_model_snapshot(category, CATEGORY_AUDIT_FIELDS)
+                form = AssetCategoryForm(request.POST, instance=category)
+
+                if form.is_valid():
+                    updated = form.save()
+                    diff = compute_field_changes(
+                        before_snapshot, updated, CATEGORY_AUDIT_FIELDS
+                    )
+                    log_activity(
+                        user=request.user,
+                        action=AuditLog.ACTION_UPDATE,
+                        module="Category",
+                        instance=updated,
+                        description=f"Updated asset category '{updated.name}'.",
+                        changes=diff,
+                        request=request,
+                    )
+                    messages.success(request, f"Category '{updated.name}' updated successfully.")
+                    return redirect("category_list")
+        except IntegrityError:
+            category = get_object_or_404(AssetCategory, pk=pk)
+            form = AssetCategoryForm(request.POST, instance=category)
+            form.add_error("name", "An asset category with this name already exists.")
+    else:
+        category = get_object_or_404(AssetCategory, pk=pk)
+        form = AssetCategoryForm(instance=category)
+
+    return render(
+        request,
+        "assets/category_form.html",
+        {
+            "form": form,
+            "category": category,
+            "title": f"Edit Category: {category.name}",
+            "submit_label": "Save Changes",
+            "is_create": False,
+        },
+    )
+
+
+@login_required
+@permission_required("assets.change_assetcategory", raise_exception=True)
+def category_toggle_status(request, pk):
+    category = get_object_or_404(AssetCategory, pk=pk)
+    linked_asset_count = category.assets.count()
+    action_word = "Deactivate" if category.is_active else "Activate"
+
+    if request.method == "POST":
+        with transaction.atomic():
+            locked = get_object_or_404(AssetCategory.objects.select_for_update(), pk=pk)
+            old_active = locked.is_active
+            new_active = not old_active
+            locked.is_active = new_active
+            locked.save(update_fields=["is_active", "updated_at"])
+            verb = "activated" if new_active else "deactivated"
+            log_activity(
+                user=request.user,
+                action=AuditLog.ACTION_UPDATE,
+                module="Category",
+                instance=locked,
+                description=f"Asset category '{locked.name}' was {verb}.",
+                changes={"is_active": {"old": old_active, "new": new_active}},
+                request=request,
+            )
+        messages.success(request, f"Category '{locked.name}' has been {verb}.")
+        return redirect("category_list")
+
+    return render(
+        request,
+        "assets/category_confirm_toggle_status.html",
+        {
+            "category": category,
+            "linked_asset_count": linked_asset_count,
+            "action_word": action_word,
         },
     )
 

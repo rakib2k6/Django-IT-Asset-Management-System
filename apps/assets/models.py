@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -13,7 +14,33 @@ class AssetCategory(models.Model):
         null=True
     )
 
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "Asset Category"
+        verbose_name_plural = "Asset Categories"
+
+    def clean(self):
+        cleaned_name = (self.name or "").strip()
+        if not cleaned_name:
+            raise ValidationError({"name": "Category name is required."})
+        self.name = cleaned_name
+
+        duplicate_qs = AssetCategory.objects.filter(name__iexact=cleaned_name)
+        if self.pk:
+            duplicate_qs = duplicate_qs.exclude(pk=self.pk)
+        if duplicate_qs.exists():
+            raise ValidationError(
+                {"name": "An asset category with this name already exists."}
+            )
 
     def __str__(self):
         return self.name

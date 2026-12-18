@@ -109,18 +109,43 @@
                 </li>
                 {% endif %}
 
-                {% if perms.assets.view_asset %}
+                {% if perms.assets.view_asset or perms.assets.view_assetcategory %}
                 <li>
+                    {% if perms.assets.view_asset %}
                     <a href="{% url 'asset_list' %}"
-                       class="sidebar-link {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_detail' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' %}active{% endif %}"
+                       class="sidebar-link {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_detail' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' or not app_name and url_name == 'category_list' or not app_name and url_name == 'category_create' or not app_name and url_name == 'category_update' or not app_name and url_name == 'category_toggle_status' %}active{% endif %}"
                        title="Assets"
                        data-bs-toggle="tooltip"
                        data-bs-placement="right"
                        data-bs-title="Assets"
-                       {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_detail' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' %}aria-current="page"{% endif %}>
+                       {% if not app_name and url_name == 'asset_list' or not app_name and url_name == 'asset_create' or not app_name and url_name == 'asset_detail' or not app_name and url_name == 'asset_update' or not app_name and url_name == 'asset_delete' or not app_name and url_name == 'category_list' or not app_name and url_name == 'category_create' or not app_name and url_name == 'category_update' or not app_name and url_name == 'category_toggle_status' %}aria-current="page"{% endif %}>
                         <i class="bi bi-laptop" aria-hidden="true"></i>
                         <span class="sidebar-link-text">Assets</span>
                     </a>
+                    {% if perms.assets.view_assetcategory %}
+                    <ul class="sidebar-submenu">
+                        <li>
+                            <a href="{% url 'category_list' %}"
+                               class="sidebar-sublink {% if not app_name and url_name == 'category_list' or not app_name and url_name == 'category_create' or not app_name and url_name == 'category_update' or not app_name and url_name == 'category_toggle_status' %}active{% endif %}"
+                               {% if not app_name and url_name == 'category_list' or not app_name and url_name == 'category_create' or not app_name and url_name == 'category_update' or not app_name and url_name == 'category_toggle_status' %}aria-current="page"{% endif %}>
+                                <i class="bi bi-tags" aria-hidden="true"></i>
+                                <span>Asset Categories</span>
+                            </a>
+                        </li>
+                    </ul>
+                    {% endif %}
+                    {% elif perms.assets.view_assetcategory %}
+                    <a href="{% url 'category_list' %}"
+                       class="sidebar-link {% if not app_name and url_name == 'category_list' or not app_name and url_name == 'category_create' or not app_name and url_name == 'category_update' or not app_name and url_name == 'category_toggle_status' %}active{% endif %}"
+                       title="Asset Categories"
+                       data-bs-toggle="tooltip"
+                       data-bs-placement="right"
+                       data-bs-title="Asset Categories"
+                       {% if not app_name and url_name == 'category_list' or not app_name and url_name == 'category_create' or not app_name and url_name == 'category_update' or not app_name and url_name == 'category_toggle_status' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-tags" aria-hidden="true"></i>
+                        <span class="sidebar-link-text">Asset Categories</span>
+                    </a>
+                    {% endif %}
                 </li>
                 {% endif %}
 

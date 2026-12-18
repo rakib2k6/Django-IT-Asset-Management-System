@@ -37,7 +37,7 @@
 
             <div class="card-body p-4">
 
-                <form method="POST">
+                <form method="POST" id="assetForm">
                     {% csrf_token %}
 
                     <div class="row">
@@ -57,7 +57,21 @@
 
                                 </label>
 
-                                {{ field }}
+                                {% if field.name == "category" and perms.assets.add_assetcategory %}
+                                    <div class="input-group">
+                                        {{ field }}
+                                        <button type="button"
+                                                class="btn btn-outline-primary"
+                                                id="openAddCategoryModalBtn"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#addCategoryModal"
+                                                title="Add New Category">
+                                            <i class="bi bi-plus-lg me-1"></i>Add Category
+                                        </button>
+                                    </div>
+                                {% else %}
+                                    {{ field }}
+                                {% endif %}
 
                                 {% if field.help_text %}
                                     <div class="form-text">
@@ -124,4 +138,195 @@
 
 </div>
 
+{% if perms.assets.add_assetcategory %}
+<!-- Quick Category Modal (kept outside #assetForm to avoid nested HTML forms) -->
+<div class="modal fade" id="addCategoryModal" tabindex="-1" aria-labelledby="addCategoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-white">
+                <h5 class="modal-title fw-bold" id="addCategoryModalLabel">
+                    <i class="bi bi-tags text-primary me-2"></i>Add Asset Category
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="quickCategoryForm" method="POST" action="{% url 'category_quick_create' %}" novalidate>
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div id="quickCategoryErrorAlert" class="alert alert-danger d-none py-2 small" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label for="quickCategoryName" class="form-label fw-semibold">
+                            Category Name <span class="text-danger">*</span>
+                        </label>
+                        <input type="text"
+                               id="quickCategoryName"
+                               name="name"
+                               class="form-control"
+                               maxlength="100"
+                               placeholder="e.g. Docking Station"
+                               required>
+                        <div id="quickCategoryNameError" class="invalid-feedback"></div>
+                    </div>
+
+                    <div class="mb-0">
+                        <label for="quickCategoryDescription" class="form-label fw-semibold">
+                            Description
+                        </label>
+                        <textarea id="quickCategoryDescription"
+                                  name="description"
+                                  class="form-control"
+                                  rows="3"
+                                  placeholder="Optional description"></textarea>
+                        <div id="quickCategoryDescriptionError" class="invalid-feedback"></div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="quickCategorySubmitBtn">
+                        <i class="bi bi-check-circle me-1"></i>Save Category
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 {% endblock %}
+
+{% if perms.assets.add_assetcategory %}
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const modalEl = document.getElementById("addCategoryModal");
+    const quickForm = document.getElementById("quickCategoryForm");
+    const categorySelect = document.getElementById("id_category");
+    if (!modalEl || !quickForm || !categorySelect) {
+        return;
+    }
+
+    const nameInput = document.getElementById("quickCategoryName");
+    const descInput = document.getElementById("quickCategoryDescription");
+    const nameErrorEl = document.getElementById("quickCategoryNameError");
+    const descErrorEl = document.getElementById("quickCategoryDescriptionError");
+    const errorAlertEl = document.getElementById("quickCategoryErrorAlert");
+    const submitBtn = document.getElementById("quickCategorySubmitBtn");
+    const defaultBtnHtml = submitBtn.innerHTML;
+    let isSubmitting = false;
+
+    function clearErrors() {
+        errorAlertEl.classList.add("d-none");
+        errorAlertEl.textContent = "";
+        nameInput.classList.remove("is-invalid");
+        descInput.classList.remove("is-invalid");
+        nameErrorEl.textContent = "";
+        descErrorEl.textContent = "";
+    }
+
+    modalEl.addEventListener("shown.bs.modal", function () {
+        clearErrors();
+        nameInput.focus();
+    });
+
+    function insertCategoryAlphabetically(selectEl, id, name) {
+        const strId = String(id);
+        const existing = Array.from(selectEl.options).find((opt) => opt.value === strId);
+        if (existing) {
+            existing.text = name;
+            selectEl.value = strId;
+            return;
+        }
+        const option = new Option(name, strId, true, true);
+        const targetText = name.toLowerCase();
+        const insertBeforeOpt = Array.from(selectEl.options).find((opt) => {
+            if (!opt.value) {
+                return false;
+            }
+            return opt.text.trim().toLowerCase() > targetText;
+        });
+        selectEl.add(option, insertBeforeOpt || null);
+        selectEl.value = strId;
+    }
+
+    quickForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        if (isSubmitting) {
+            return;
+        }
+        clearErrors();
+
+        const csrfInput =
+            quickForm.querySelector('input[name="csrfmiddlewaretoken"]') ||
+            document.querySelector('#assetForm input[name="csrfmiddlewaretoken"]');
+        const csrfToken = csrfInput ? csrfInput.value : "";
+
+        isSubmitting = true;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Saving...';
+
+        try {
+            const response = await fetch(quickForm.action, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "X-CSRFToken": csrfToken,
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json",
+                },
+                body: new FormData(quickForm),
+            });
+
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch (parseErr) {
+                payload = null;
+            }
+
+            if (response.ok && payload && payload.ok && payload.category) {
+                insertCategoryAlphabetically(
+                    categorySelect,
+                    payload.category.id,
+                    payload.category.name
+                );
+                quickForm.reset();
+                clearErrors();
+                if (typeof bootstrap !== "undefined") {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                }
+                return;
+            }
+
+            if (payload && payload.errors) {
+                if (payload.errors.name && payload.errors.name.length) {
+                    nameInput.classList.add("is-invalid");
+                    nameErrorEl.textContent = payload.errors.name.join(" ");
+                }
+                if (payload.errors.description && payload.errors.description.length) {
+                    descInput.classList.add("is-invalid");
+                    descErrorEl.textContent = payload.errors.description.join(" ");
+                }
+                if (payload.errors.__all__ && payload.errors.__all__.length) {
+                    errorAlertEl.textContent = payload.errors.__all__.join(" ");
+                    errorAlertEl.classList.remove("d-none");
+                }
+            } else if (response.status === 403) {
+                errorAlertEl.textContent = "Permission or CSRF validation failed. Refresh the page if your session expired.";
+                errorAlertEl.classList.remove("d-none");
+            } else {
+                errorAlertEl.textContent = "Could not save category. Please try again.";
+                errorAlertEl.classList.remove("d-none");
+            }
+        } catch (networkErr) {
+            errorAlertEl.textContent = "Network error while saving category. Please check your connection and retry.";
+            errorAlertEl.classList.remove("d-none");
+        } finally {
+            isSubmitting = false;
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = defaultBtnHtml;
+        }
+    });
+});
+</script>
+{% endblock %}
+{% endif %}

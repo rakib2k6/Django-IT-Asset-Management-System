@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}{{ action_word }} Category | ITAMS{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h5 class="fw-bold mb-0">
+                    <i class="bi bi-power text-primary me-2"></i>
+                    {{ action_word }} Asset Category
+                </h5>
+            </div>
+
+            <div class="card-body p-4">
+                <p class="mb-3">
+                    Are you sure you want to <strong>{{ action_word|lower }}</strong> category
+                    <strong>{{ category.name }}</strong>?
+                </p>
+
+                <div class="alert alert-info border-0 small mb-4">
+                    <i class="bi bi-info-circle me-1"></i>
+                    {% if category.is_active %}
+                        Deactivating this category hides it from new asset creation forms while safely preserving all
+                        <strong>{{ linked_asset_count }}</strong> linked asset(s), reports, and lifecycle history.
+                    {% else %}
+                        Activating this category makes it available again for assigning to new or updated IT assets.
+                    {% endif %}
+                </div>
+
+                <form method="POST" class="d-flex justify-content-end gap-2">
+                    {% csrf_token %}
+                    <a href="{% url 'category_list' %}" class="btn btn-outline-secondary">
+                        Cancel
+                    </a>
+                    <button type="submit" class="btn btn-primary px-4">
+                        Confirm {{ action_word }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -50,6 +50,18 @@ MODULE_PERMISSION_CONFIG = [
         },
     },
     {
+        "key": "asset_categories",
+        "label": "Asset Categories",
+        "description": "View, create, update, and activate/deactivate asset categories.",
+        "icon": "bi-tags",
+        "app_label": "assets",
+        "actions": {
+            "view": "view_assetcategory",
+            "add": "add_assetcategory",
+            "edit": "change_assetcategory",
+        },
+    },
+    {
         "key": "assignments",
         "label": "Assignments",
         "description": "View, create, update, return, and delete asset assignments.",
@@ -284,6 +296,9 @@ def get_user_landing_url(user):
 
     if user.has_perm("assets.view_asset"):
         return reverse("asset_list")
+
+    if user.has_perm("assets.view_assetcategory"):
+        return reverse("category_list")
 
     if user.has_perm("assignments.view_assignment"):
         return reverse("assignment_list")
