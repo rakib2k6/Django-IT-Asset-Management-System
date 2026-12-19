@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="ITAMS Smart Asset Management Icon">
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#1e3a8a"/>
+  <!-- Management Gear -->
+  <polygon points="54.19,15.35 56.83,16.72 55.87,19.36 52.96,18.71 50.80,20.53 50.93,23.51 48.16,24.00 47.27,21.16 44.61,20.19 42.10,21.79 40.29,19.64 42.30,17.44 41.81,14.65 39.17,13.28 40.13,10.64 43.04,11.29 45.20,9.47 45.07,6.49 47.84,6.00 48.73,8.84 51.39,9.81 53.90,8.21 55.71,10.36 53.70,12.56" fill="#ffffff"/>
+  <circle cx="48" cy="15" r="3" fill="#1e3a8a"/>
+  <!-- Central Monitor & Screen -->
+  <rect x="8" y="14" width="36" height="26" rx="4" fill="#ffffff"/>
+  <rect x="12.5" y="18.5" width="27" height="17" rx="2" fill="#1e3a8a"/>
+  <rect x="16" y="23" width="5" height="9" rx="1.2" fill="#22c55e"/>
+  <!-- Monitor Stand -->
+  <rect x="22.5" y="40" width="7" height="4.5" fill="#ffffff"/>
+  <rect x="16" y="44" width="20" height="4" rx="2" fill="#ffffff"/>
+  <!-- Asset Tag with Navy Halo -->
+  <polygon points="33.5,16.5 47.5,16.5 54,23 54,44 29,44 29,23" fill="#1e3a8a"/>
+  <polygon points="35.5,19 45.5,19 51.5,25 51.5,41.5 31.5,41.5 31.5,25" fill="#ffffff"/>
+  <circle cx="41.5" cy="24.5" r="2.2" fill="#1e3a8a"/>
+  <rect x="35" y="30" width="4" height="8.5" fill="#1e3a8a"/>
+  <rect x="42" y="30" width="5.5" height="8.5" fill="#1e3a8a"/>
+  <!-- Green Connectivity Orbit -->
+  <path d="M 5 40 C 14 60 50 56 58 26 C 47.5 49 16.5 52.5 5 40 Z" fill="#22c55e"/>
+</svg>

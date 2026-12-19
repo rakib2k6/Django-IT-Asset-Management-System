@@ -178,6 +178,7 @@ JAZZMIN_SETTINGS = {
     "site_title": "ITAMS Administration",
     "site_header": "IT Asset Management System",
     "site_brand": "ITAMS",
+    "site_icon": "images/favicon/favicon-32x32.png",
     "welcome_sign": "Welcome to IT Asset Management System",
     "copyright": "ITAMS",
 
