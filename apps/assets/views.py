@@ -37,6 +37,7 @@ ASSET_AUDIT_FIELDS = (
     "name",
     "category",
     "purchase",
+    "purchase_item",
     "brand",
     "model_number",
     "serial_number",
@@ -331,7 +332,7 @@ def asset_delete(request, pk):
 @permission_required("assets.view_asset", raise_exception=True)
 def asset_detail(request, pk):
     asset = get_object_or_404(
-        Asset.objects.select_related("category", "purchase", "purchase__vendor"),
+        Asset.objects.select_related("category", "purchase", "purchase__vendor", "purchase_item"),
         pk=pk,
     )
     can_view_warranties = request.user.has_perm("warranty_repairs.view_assetwarranty")

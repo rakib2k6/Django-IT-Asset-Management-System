@@ -192,6 +192,14 @@ class Asset(models.Model):
         null=True,
     )
 
+    purchase_item = models.ForeignKey(
+        "vendors.PurchaseItem",
+        on_delete=models.PROTECT,
+        related_name="assets",
+        blank=True,
+        null=True,
+    )
+
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
@@ -229,8 +237,33 @@ class Asset(models.Model):
             cleaned_serial = (self.serial_number or "").strip()
             self.serial_number = cleaned_serial or None
 
+        if self.purchase_item_id:
+            if self.purchase_item.purchase.status == "cancelled":
+                errors["purchase_item"] = "Cannot link an asset to a cancelled purchase."
+            elif self.purchase_id and self.purchase_id != self.purchase_item.purchase_id:
+                errors["purchase_item"] = (
+                    "Selected purchase item does not belong to the selected purchase invoice."
+                )
+            else:
+                self.purchase = self.purchase_item.purchase
+                existing_linked = (
+                    Asset.objects.filter(purchase_item_id=self.purchase_item_id)
+                    .exclude(pk=self.pk)
+                    .count()
+                )
+                if existing_linked >= self.purchase_item.quantity:
+                    errors["purchase_item"] = (
+                        f"Purchase item '{self.purchase_item.product_name}' already has all "
+                        f"{self.purchase_item.quantity} purchased unit(s) registered."
+                    )
+
         if errors:
             raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.purchase_item_id:
+            self.purchase_id = self.purchase_item.purchase_id
+        super().save(*args, **kwargs)
 
     @property
     def is_nsn(self):

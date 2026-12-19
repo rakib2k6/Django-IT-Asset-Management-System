@@ -6,8 +6,8 @@ from django.db import transaction
 from .models import Asset, AssetCategory
 
 
-def generate_next_asset_tag(category):
-    """Return the lowest unused <PREFIX>-NNN tag for an active AssetCategory."""
+def generate_next_asset_tags(category, count=1):
+    """Return the lowest `count` unused <PREFIX>-NNN tags for an active AssetCategory."""
     if category is None:
         raise ValidationError("Please select an asset category first.")
     if not category.is_active:
@@ -21,6 +21,7 @@ def generate_next_asset_tag(category):
             f"Category '{category.name}' does not have a valid tag prefix configured."
         )
 
+    target_count = max(1, int(count or 1))
     pattern = re.compile(rf"^{re.escape(prefix)}-(\d+)$", re.IGNORECASE)
     with transaction.atomic():
         # Serialize concurrent sequence calculations per category row.
@@ -43,11 +44,20 @@ def generate_next_asset_tag(category):
             if match:
                 used_numbers.add(int(match.group(1)))
 
+        results = []
         seq = 1
-        while True:
+        while len(results) < target_count:
             if seq not in used_numbers:
                 candidate = f"{prefix}-{seq:03d}"
                 if candidate.lower() not in used_lower:
-                    return candidate
+                    results.append(candidate)
+                    used_numbers.add(seq)
+                    used_lower.add(candidate.lower())
             seq += 1
+        return results
+
+
+def generate_next_asset_tag(category):
+    """Return the lowest unused <PREFIX>-NNN tag for an active AssetCategory."""
+    return generate_next_asset_tags(category, count=1)[0]
 

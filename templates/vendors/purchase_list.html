@@ -4,7 +4,6 @@
 
 {% block content %}
 <div class="container-fluid py-3">
-
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <span class="text-primary fw-semibold small text-uppercase">
@@ -15,7 +14,7 @@
                 Purchase History
             </h2>
             <p class="text-muted mb-0">
-                Track supplier invoices, purchase dates, total spend, and linked IT assets.
+                Track supplier invoices, purchased product lines, totals, and registered IT assets.
             </p>
         </div>
 
@@ -65,7 +64,7 @@
                         <i class="bi bi-cash-stack fs-3"></i>
                     </div>
                     <div>
-                        <div class="text-muted small">Total Purchase Amount</div>
+                        <div class="text-muted small">Active Purchase Amount (Excl. Cancelled)</div>
                         <h3 class="fw-bold mb-0">{{ summary.total_amount|default:"0.00"|floatformat:2 }}</h3>
                     </div>
                 </div>
@@ -84,9 +83,9 @@
         <div class="card-body p-4">
             <form method="GET">
                 <div class="row g-3">
-                    <div class="col-12 col-md-4">
+                    <div class="col-12 col-md-3">
                         <label for="id_q" class="form-label fw-semibold">Search</label>
-                        <input id="id_q" type="text" name="q" class="form-control" placeholder="Invoice no., supplier, notes..." value="{{ search_query }}">
+                        <input id="id_q" type="text" name="q" class="form-control" placeholder="Ref, invoice, supplier, product..." value="{{ search_query }}">
                     </div>
                     <div class="col-12 col-md-3">
                         <label for="id_vendor" class="form-label fw-semibold">Supplier</label>
@@ -97,12 +96,21 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-6 col-md-2">
-                        <label for="id_date_from" class="form-label fw-semibold">From Date</label>
+                    <div class="col-12 col-md-2">
+                        <label for="id_status" class="form-label fw-semibold">Status</label>
+                        <select id="id_status" name="status" class="form-select">
+                            <option value="">All Statuses</option>
+                            {% for val, label in status_choices %}
+                            <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-1">
+                        <label for="id_date_from" class="form-label fw-semibold">From</label>
                         <input id="id_date_from" type="date" name="date_from" class="form-control" value="{{ date_from }}">
                     </div>
                     <div class="col-6 col-md-2">
-                        <label for="id_date_to" class="form-label fw-semibold">To Date</label>
+                        <label for="id_date_to" class="form-label fw-semibold">To</label>
                         <input id="id_date_to" type="date" name="date_to" class="form-control" value="{{ date_to }}">
                     </div>
                     <div class="col-12 col-md-1 d-flex align-items-end gap-1">
@@ -126,19 +134,26 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th class="ps-4">Invoice / Reference</th>
+                            <th class="ps-4">Reference</th>
+                            <th>Invoice No.</th>
                             <th>Supplier</th>
-                            <th>Purchase Date</th>
-                            <th class="text-end">Total Amount</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th class="text-center">Items</th>
                             <th class="text-center">Assets</th>
-                            <th>Recorded By</th>
+                            <th class="text-end">Grand Total</th>
                             <th class="text-end pe-4">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for purchase in purchases %}
                         <tr>
-                            <td class="ps-4 fw-bold">
+                            <td class="ps-4 small fw-semibold">
+                                <a href="{% url 'vendors:purchase_detail' purchase.pk %}" class="text-decoration-none">
+                                    {{ purchase.purchase_reference|default:"—" }}
+                                </a>
+                            </td>
+                            <td class="fw-bold">
                                 <a href="{% url 'vendors:purchase_detail' purchase.pk %}" class="text-primary text-decoration-none">
                                     {{ purchase.invoice_number }}
                                 </a>
@@ -153,17 +168,26 @@
                                 {% endif %}
                             </td>
                             <td class="small text-muted">{{ purchase.purchase_date|date:"Y-m-d" }}</td>
+                            <td>
+                                {% if purchase.status == "received" %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">Received</span>
+                                {% elif purchase.status == "draft" %}
+                                <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis">Draft</span>
+                                {% else %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">Cancelled</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">{{ purchase.item_count }}</td>
+                            <td class="text-center">{{ purchase.asset_count }}</td>
                             <td class="text-end fw-semibold">
                                 {% if purchase.total_amount is not None %}{{ purchase.total_amount|floatformat:2 }}{% else %}—{% endif %}
                             </td>
-                            <td class="text-center">{{ purchase.asset_count }}</td>
-                            <td class="small text-muted">{% if purchase.recorded_by %}{{ purchase.recorded_by.username }}{% else %}—{% endif %}</td>
                             <td class="text-end pe-4">
                                 <div class="btn-group btn-group-sm">
                                     <a href="{% url 'vendors:purchase_detail' purchase.pk %}" class="btn btn-outline-primary" title="View Purchase">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    {% if perms.vendors.change_purchase %}
+                                    {% if perms.vendors.change_purchase and purchase.status != "cancelled" %}
                                     <a href="{% url 'vendors:purchase_update' purchase.pk %}" class="btn btn-outline-warning" title="Edit Purchase">
                                         <i class="bi bi-pencil"></i>
                                     </a>

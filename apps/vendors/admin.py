@@ -1,6 +1,20 @@
 from django.contrib import admin
 
-from .models import Purchase, Vendor
+from .models import Purchase, PurchaseItem, Vendor
+
+
+class PurchaseItemInline(admin.TabularInline):
+    model = PurchaseItem
+    extra = 0
+    fields = (
+        "category",
+        "product_name",
+        "brand",
+        "model_number",
+        "supplier_product_code",
+        "quantity",
+        "unit_price",
+    )
 
 
 @admin.register(Vendor)
@@ -24,16 +38,25 @@ class VendorAdmin(admin.ModelAdmin):
 @admin.register(Purchase)
 class PurchaseAdmin(admin.ModelAdmin):
     list_display = (
+        "purchase_reference",
         "invoice_number",
         "vendor",
         "purchase_date",
+        "status",
         "total_amount",
         "recorded_by",
         "created_at",
     )
-    list_filter = ("vendor", "purchase_date")
-    search_fields = ("invoice_number", "vendor__name", "vendor__vendor_code", "notes")
-    readonly_fields = ("recorded_by", "created_at", "updated_at")
+    list_filter = ("status", "vendor", "purchase_date")
+    search_fields = (
+        "purchase_reference",
+        "invoice_number",
+        "vendor__name",
+        "vendor__vendor_code",
+        "notes",
+    )
+    readonly_fields = ("purchase_reference", "recorded_by", "created_at", "updated_at")
+    inlines = [PurchaseItemInline]
     ordering = ("-purchase_date", "-created_at")
 
     def save_model(self, request, obj, form, change):

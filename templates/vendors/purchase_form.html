@@ -3,82 +3,490 @@
 {% block title %}{{ title }} | ITAMS{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-lg-9 col-xl-8">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-            <div>
-                <h2 class="fw-bold mb-1">
-                    <i class="bi bi-receipt text-primary me-2"></i>
-                    {{ title }}
-                </h2>
-                <p class="text-muted mb-0">
-                    Record supplier invoice details and optionally link IT assets.
-                </p>
-            </div>
-            <a href="{% if not is_create and purchase %}{% url 'vendors:purchase_detail' purchase.pk %}{% else %}{% url 'vendors:purchase_list' %}{% endif %}" class="btn btn-outline-secondary">
-                <i class="bi bi-arrow-left me-1"></i>
-                Back
-            </a>
+<div class="container-fluid py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">Supplier Procurement</span>
+            <h2 class="fw-bold mb-1 mt-1">
+                <i class="bi bi-receipt text-primary me-2"></i>
+                {{ title }}
+            </h2>
+            <p class="text-muted mb-0">
+                Record supplier invoice details, purchased product lines, and calculated invoice totals.
+            </p>
         </div>
+        <a href="{% if not is_create and purchase %}{% url 'vendors:purchase_detail' purchase.pk %}{% else %}{% url 'vendors:purchase_list' %}{% endif %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>
+            Back
+        </a>
+    </div>
 
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white py-3">
+    <form method="POST" enctype="multipart/form-data" id="purchaseInvoiceForm" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors or item_formset.non_form_errors %}
+        <div class="alert alert-danger border-0 shadow-sm mb-4">
+            {% for error in form.non_field_errors %}
+            <div><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+            {% endfor %}
+            {% for error in item_formset.non_form_errors %}
+            <div><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- SECTION A: PURCHASE / INVOICE DETAILS -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h5 class="mb-0 fw-semibold">
                     <i class="bi bi-file-earmark-text me-2 text-primary"></i>
-                    Purchase Details
+                    Section A &mdash; Invoice &amp; Supplier Details
                 </h5>
-            </div>
-
-            <div class="card-body p-4">
-                <form method="POST" novalidate>
-                    {% csrf_token %}
-
-                    {% if form.non_field_errors %}
-                    <div class="alert alert-danger">
-                        {% for error in form.non_field_errors %}
-                        <div><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
-                        {% endfor %}
-                    </div>
+                <span class="badge bg-light text-dark border">
+                    Reference:
+                    {% if purchase and purchase.purchase_reference %}
+                        <strong class="text-primary">{{ purchase.purchase_reference }}</strong>
+                    {% else %}
+                        <span class="text-muted">Auto-generated (PUR-YYYY-XXXX)</span>
                     {% endif %}
-
-                    <div class="row">
-                        {% for field in form %}
-                        <div class="{% if field.name == 'notes' or field.name == 'assets' %}col-12{% else %}col-md-6{% endif %} mb-3">
-                            <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
-                                {{ field.label }}
-                                {% if field.field.required %}
-                                <span class="text-danger">*</span>
-                                {% endif %}
-                            </label>
-
-                            {{ field }}
-
-                            {% if field.help_text %}
-                            <div class="form-text">{{ field.help_text }}</div>
-                            {% endif %}
-
-                            {% for error in field.errors %}
-                            <div class="text-danger small mt-1">
-                                <i class="bi bi-exclamation-circle me-1"></i>
-                                {{ error }}
-                            </div>
-                            {% endfor %}
-                        </div>
+                </span>
+            </div>
+            <div class="card-body p-4">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="{{ form.vendor.id_for_label }}" class="form-label fw-semibold">
+                            {{ form.vendor.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.vendor }}
+                        {% for error in form.vendor.errors %}
+                        <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
                         {% endfor %}
                     </div>
 
-                    <div class="d-flex justify-content-end gap-2 mt-2">
-                        <a href="{% if not is_create and purchase %}{% url 'vendors:purchase_detail' purchase.pk %}{% else %}{% url 'vendors:purchase_list' %}{% endif %}" class="btn btn-outline-secondary">
-                            Cancel
-                        </a>
-                        <button type="submit" class="btn btn-primary px-4">
-                            <i class="bi bi-check-lg me-1"></i>
-                            {{ submit_label }}
-                        </button>
+                    <div class="col-md-3">
+                        <label for="{{ form.invoice_number.id_for_label }}" class="form-label fw-semibold">
+                            {{ form.invoice_number.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.invoice_number }}
+                        {% for error in form.invoice_number.errors %}
+                        <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+                        {% endfor %}
                     </div>
-                </form>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.purchase_date.id_for_label }}" class="form-label fw-semibold">
+                            {{ form.purchase_date.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.purchase_date }}
+                        {% for error in form.purchase_date.errors %}
+                        <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-2">
+                        <label for="{{ form.status.id_for_label }}" class="form-label fw-semibold">
+                            {{ form.status.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.status }}
+                        {% for error in form.status.errors %}
+                        <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.invoice_file.id_for_label }}" class="form-label fw-semibold">
+                            {{ form.invoice_file.label }}
+                        </label>
+                        {{ form.invoice_file }}
+                        {% if form.invoice_file.help_text %}
+                        <div class="form-text">{{ form.invoice_file.help_text }}</div>
+                        {% endif %}
+                        {% for error in form.invoice_file.errors %}
+                        <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.notes.id_for_label }}" class="form-label fw-semibold">
+                            {{ form.notes.label }}
+                        </label>
+                        {{ form.notes }}
+                        {% for error in form.notes.errors %}
+                        <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
+
+        <!-- SECTION B: PURCHASED PRODUCTS / ITEMS -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h5 class="mb-0 fw-semibold">
+                        <i class="bi bi-box-seam me-2 text-primary"></i>
+                        Section B &mdash; Purchased Products / Invoice Items
+                    </h5>
+                    <div class="text-muted small">Add separate rows for different products, brands, or models.</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="addPurchaseItemBtn">
+                    <i class="bi bi-plus-circle me-1"></i>
+                    Add Item
+                </button>
+            </div>
+
+            <div class="card-body p-0">
+                {{ item_formset.management_form }}
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0" id="purchaseItemsTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3" style="min-width: 145px;">Category</th>
+                                <th style="min-width: 185px;">Product Name <span class="text-danger">*</span></th>
+                                <th style="min-width: 115px;">Brand</th>
+                                <th style="min-width: 120px;">Model No.</th>
+                                <th style="min-width: 105px;">SKU / Code</th>
+                                <th style="min-width: 85px;" class="text-end">Qty <span class="text-danger">*</span></th>
+                                <th style="min-width: 120px;" class="text-end">Unit Price <span class="text-danger">*</span></th>
+                                <th style="min-width: 115px;" class="text-end">Line Total</th>
+                                <th class="text-center pe-3" style="width: 72px;">Remove</th>
+                            </tr>
+                        </thead>
+                        <tbody id="purchaseItemsBody">
+                            {% for item_form in item_formset %}
+                            <tr class="purchase-item-row {% if item_form.DELETE.value %}d-none{% endif %}">
+                                <td class="ps-3 align-top pt-3">
+                                    {% for hidden in item_form.hidden_fields %}{{ hidden }}{% endfor %}
+                                    <div class="d-none">{{ item_form.DELETE }}</div>
+                                    {{ item_form.category }}
+                                    {% for err in item_form.category.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                </td>
+                                <td class="align-top pt-3">
+                                    {{ item_form.product_name }}
+                                    {% for err in item_form.product_name.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                    {% for err in item_form.non_field_errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                </td>
+                                <td class="align-top pt-3">
+                                    {{ item_form.brand }}
+                                    {% for err in item_form.brand.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                </td>
+                                <td class="align-top pt-3">
+                                    {{ item_form.model_number }}
+                                    {% for err in item_form.model_number.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                </td>
+                                <td class="align-top pt-3">
+                                    {{ item_form.supplier_product_code }}
+                                    {% for err in item_form.supplier_product_code.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                </td>
+                                <td class="align-top pt-3">
+                                    {{ item_form.quantity }}
+                                    {% for err in item_form.quantity.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                </td>
+                                <td class="align-top pt-3">
+                                    {{ item_form.unit_price }}
+                                    {% for err in item_form.unit_price.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                </td>
+                                <td class="align-top pt-3 text-end fw-semibold item-line-total">0.00</td>
+                                <td class="align-top pt-3 text-center pe-3">
+                                    {% if item_form.instance.pk and item_form.instance.assets.exists %}
+                                    <span class="badge bg-info bg-opacity-10 text-info" title="Has registered assets">
+                                        {{ item_form.instance.assets.count }} linked
+                                    </span>
+                                    {% else %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger remove-item-btn" title="Remove row">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECTION C: PURCHASE TOTALS -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-semibold">
+                    <i class="bi bi-calculator me-2 text-primary"></i>
+                    Section C &mdash; Invoice Totals &amp; Verification
+                </h5>
+            </div>
+            <div class="card-body p-4">
+                <div class="row g-4 align-items-start">
+                    <div class="col-lg-7">
+                        <div class="row g-3">
+                            <div class="col-sm-4">
+                                <label for="{{ form.discount_amount.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.discount_amount.label }}
+                                </label>
+                                {{ form.discount_amount }}
+                                {% for error in form.discount_amount.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                            <div class="col-sm-4">
+                                <label for="{{ form.tax_amount.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.tax_amount.label }}
+                                </label>
+                                {{ form.tax_amount }}
+                                {% for error in form.tax_amount.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                            <div class="col-sm-4">
+                                <label for="{{ form.additional_charges.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.additional_charges.label }}
+                                </label>
+                                {{ form.additional_charges }}
+                                {% for error in form.additional_charges.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="col-md-7">
+                                <label for="{{ form.supplier_invoice_total.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.supplier_invoice_total.label }}
+                                </label>
+                                {{ form.supplier_invoice_total }}
+                                <div class="form-text">
+                                    Optional: enter the printed supplier total to verify against calculated Grand Total.
+                                </div>
+                                {% for error in form.supplier_invoice_total.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="col-12 {% if not mismatch_warning and not form.supplier_invoice_total.errors and not form.acknowledge_total_mismatch.value %}d-none{% endif %}" id="mismatchAckBox">
+                                <div class="alert alert-warning border-0 mb-0">
+                                    <div class="small fw-semibold mb-2">
+                                        <i class="bi bi-exclamation-triangle me-1"></i>
+                                        Supplier invoice total differs from calculated Grand Total (<span id="mismatchComputedDisplay">0.00</span>).
+                                    </div>
+                                    <div class="form-check">
+                                        {{ form.acknowledge_total_mismatch }}
+                                        <label class="form-check-label small fw-semibold" for="{{ form.acknowledge_total_mismatch.id_for_label }}">
+                                            {{ form.acknowledge_total_mismatch.label }} &mdash; save with this variance anyway.
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5">
+                        <div class="bg-light rounded-3 p-3 border">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Items Subtotal</span>
+                                <span class="fw-semibold" id="summarySubtotal">0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Discount</span>
+                                <span class="text-danger" id="summaryDiscount">- 0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Tax / VAT</span>
+                                <span id="summaryTax">+ 0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Additional Charges</span>
+                                <span id="summaryAdditional">+ 0.00</span>
+                            </div>
+                            <hr class="my-2">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold fs-5 text-dark">Grand Total</span>
+                                <span class="fw-bold fs-4 text-primary" id="summaryGrandTotal">0.00</span>
+                            </div>
+                            <div class="text-muted small mt-1">All totals are recalculated and verified on the server.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+            <a href="{% if not is_create and purchase %}{% url 'vendors:purchase_detail' purchase.pk %}{% else %}{% url 'vendors:purchase_list' %}{% endif %}" class="btn btn-outline-secondary">
+                Cancel
+            </a>
+            <button type="submit" class="btn btn-primary px-4" id="savePurchaseBtn">
+                <i class="bi bi-check-lg me-1"></i>
+                {{ submit_label }}
+            </button>
+        </div>
+    </form>
 </div>
+
+<template id="emptyItemRowTemplate">
+    <tr class="purchase-item-row">
+        <td class="ps-3 align-top pt-3">
+            {% for hidden in item_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+            <div class="d-none">{{ item_formset.empty_form.DELETE }}</div>
+            {{ item_formset.empty_form.category }}
+        </td>
+        <td class="align-top pt-3">{{ item_formset.empty_form.product_name }}</td>
+        <td class="align-top pt-3">{{ item_formset.empty_form.brand }}</td>
+        <td class="align-top pt-3">{{ item_formset.empty_form.model_number }}</td>
+        <td class="align-top pt-3">{{ item_formset.empty_form.supplier_product_code }}</td>
+        <td class="align-top pt-3">{{ item_formset.empty_form.quantity }}</td>
+        <td class="align-top pt-3">{{ item_formset.empty_form.unit_price }}</td>
+        <td class="align-top pt-3 text-end fw-semibold item-line-total">0.00</td>
+        <td class="align-top pt-3 text-center pe-3">
+            <button type="button" class="btn btn-sm btn-outline-danger remove-item-btn" title="Remove row">
+                <i class="bi bi-trash"></i>
+            </button>
+        </td>
+    </tr>
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("purchaseInvoiceForm");
+    const itemsBody = document.getElementById("purchaseItemsBody");
+    const addBtn = document.getElementById("addPurchaseItemBtn");
+    const template = document.getElementById("emptyItemRowTemplate");
+    const totalFormsInput = document.getElementById("id_items-TOTAL_FORMS");
+    const discountInput = document.getElementById("{{ form.discount_amount.id_for_label }}");
+    const taxInput = document.getElementById("{{ form.tax_amount.id_for_label }}");
+    const additionalInput = document.getElementById("{{ form.additional_charges.id_for_label }}");
+    const supplierTotalInput = document.getElementById("{{ form.supplier_invoice_total.id_for_label }}");
+    const mismatchAckBox = document.getElementById("mismatchAckBox");
+    const mismatchComputedDisplay = document.getElementById("mismatchComputedDisplay");
+
+    function toNum(val) {
+        const parsed = parseFloat(val);
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    }
+
+    function fmt(num) {
+        return num.toFixed(2);
+    }
+
+    function recalculateTotals() {
+        let subtotal = 0;
+        const rows = itemsBody.querySelectorAll("tr.purchase-item-row");
+        rows.forEach((row) => {
+            const deleteCheckbox = row.querySelector('input[name$="-DELETE"]');
+            if (deleteCheckbox && deleteCheckbox.checked) {
+                return;
+            }
+            const qtyInput = row.querySelector(".item-quantity");
+            const priceInput = row.querySelector(".item-unit-price");
+            const lineTotalEl = row.querySelector(".item-line-total");
+            const qty = toNum(qtyInput ? qtyInput.value : 0);
+            const price = toNum(priceInput ? priceInput.value : 0);
+            const lineTotal = qty * price;
+            if (lineTotalEl) {
+                lineTotalEl.textContent = fmt(lineTotal);
+            }
+            subtotal += lineTotal;
+        });
+
+        const discount = toNum(discountInput ? discountInput.value : 0);
+        const tax = toNum(taxInput ? taxInput.value : 0);
+        const additional = toNum(additionalInput ? additionalInput.value : 0);
+        const grandTotal = subtotal - discount + tax + additional;
+
+        document.getElementById("summarySubtotal").textContent = fmt(subtotal);
+        document.getElementById("summaryDiscount").textContent = "- " + fmt(discount);
+        document.getElementById("summaryTax").textContent = "+ " + fmt(tax);
+        document.getElementById("summaryAdditional").textContent = "+ " + fmt(additional);
+        document.getElementById("summaryGrandTotal").textContent = fmt(grandTotal);
+
+        if (supplierTotalInput && mismatchAckBox) {
+            const rawSupplierTotal = (supplierTotalInput.value || "").trim();
+            if (rawSupplierTotal !== "") {
+                const supplierNum = parseFloat(rawSupplierTotal);
+                if (Number.isFinite(supplierNum) && Math.abs(supplierNum - grandTotal) > 0.005) {
+                    mismatchComputedDisplay.textContent = fmt(grandTotal);
+                    mismatchAckBox.classList.remove("d-none");
+                } else {
+                    mismatchAckBox.classList.add("d-none");
+                }
+            }
+        }
+    }
+
+    function bindRowEvents(row) {
+        row.querySelectorAll(".item-quantity, .item-unit-price").forEach((inp) => {
+            inp.addEventListener("input", recalculateTotals);
+        });
+        const removeBtn = row.querySelector(".remove-item-btn");
+        if (removeBtn) {
+            removeBtn.addEventListener("click", function () {
+                const visibleRows = Array.from(
+                    itemsBody.querySelectorAll("tr.purchase-item-row")
+                ).filter((r) => !r.classList.contains("d-none"));
+                if (visibleRows.length <= 1) {
+                    row.querySelectorAll("input, select").forEach((el) => {
+                        if (el.type === "checkbox" || el.type === "hidden") return;
+                        if (el.classList.contains("item-quantity")) {
+                            el.value = "1";
+                        } else {
+                            el.value = "";
+                        }
+                    });
+                    recalculateTotals();
+                    return;
+                }
+                const delBox = row.querySelector('input[name$="-DELETE"]');
+                if (delBox) {
+                    delBox.checked = true;
+                }
+                row.classList.add("d-none");
+                recalculateTotals();
+            });
+        }
+    }
+
+    itemsBody.querySelectorAll("tr.purchase-item-row").forEach(bindRowEvents);
+
+    if (addBtn && template && totalFormsInput) {
+        addBtn.addEventListener("click", function () {
+            const nextIndex = parseInt(totalFormsInput.value, 10);
+            const html = template.innerHTML.replace(/__prefix__/g, String(nextIndex));
+            const tempWrap = document.createElement("tbody");
+            tempWrap.innerHTML = html.trim();
+            const newRow = tempWrap.firstElementChild;
+            itemsBody.appendChild(newRow);
+            totalFormsInput.value = String(nextIndex + 1);
+            bindRowEvents(newRow);
+            recalculateTotals();
+            const focusTarget = newRow.querySelector("select, input[type='text']");
+            if (focusTarget) focusTarget.focus();
+        });
+    }
+
+    [discountInput, taxInput, additionalInput, supplierTotalInput].forEach((inp) => {
+        if (inp) inp.addEventListener("input", recalculateTotals);
+    });
+
+    // Scoped Enter-key navigation across single-line controls inside the purchase form
+    form.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+            return;
+        }
+        const target = event.target;
+        if (!target || target.tagName === "TEXTAREA" || target.tagName === "BUTTON") {
+            return;
+        }
+        if (target.tagName === "INPUT" && (target.type === "submit" || target.type === "button" || target.type === "checkbox" || target.type === "file")) {
+            return;
+        }
+        event.preventDefault();
+        const focusables = Array.from(
+            form.querySelectorAll("input:not([type='hidden']):not([disabled]), select:not([disabled]), textarea:not([disabled]), button[type='submit']:not([disabled])")
+        ).filter((el) => el.offsetParent !== null);
+        const idx = focusables.indexOf(target);
+        if (idx >= 0 && idx + 1 < focusables.length) {
+            focusables[idx + 1].focus();
+        }
+    });
+
+    recalculateTotals();
+});
+</script>
 {% endblock %}

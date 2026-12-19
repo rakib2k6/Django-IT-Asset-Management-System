@@ -345,21 +345,27 @@ def purchase_report_export(request, export_format):
     _validate_export_format(export_format)
     report_data = get_purchase_report_data(request.GET)
     headers = [
+        "Purchase Ref",
         "Invoice Number",
         "Supplier",
         "Purchase Date",
-        "Total Amount",
+        "Status",
+        "Items",
         "Linked Assets",
+        "Grand Total",
         "Recorded By",
         "Notes",
     ]
     rows = [
         [
+            p.purchase_reference or "",
             p.invoice_number,
             p.vendor.name,
             p.purchase_date,
-            p.total_amount,
+            p.get_status_display(),
+            p.item_count,
             p.asset_count,
+            p.total_amount,
             p.recorded_by.username if p.recorded_by else "",
             p.notes or "",
         ]
@@ -385,7 +391,7 @@ def purchase_report_export(request, export_format):
         rows=rows,
         filter_summary=report_data["filter_summary"],
         sheet_name="Purchase Report",
-        pdf_col_widths=[16, 20, 12, 13, 11, 14, 22],
+        pdf_col_widths=[13, 14, 17, 10, 9, 7, 8, 11, 10, 14],
     )
 @login_required
 @permission_required(

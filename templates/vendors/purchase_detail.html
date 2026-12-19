@@ -1,18 +1,23 @@
 {% extends "base.html" %}
 
-{% block title %}Purchase {{ purchase.invoice_number }} | ITAMS{% endblock %}
+{% block title %}{{ purchase.purchase_reference|default:purchase.invoice_number }} | ITAMS{% endblock %}
 
 {% block content %}
 <div class="container-fluid py-3">
-
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
             <span class="text-primary fw-semibold small text-uppercase">
-                Purchase Invoice
+                Purchase Invoice &bull; {{ purchase.purchase_reference }}
             </span>
-            <h2 class="fw-bold text-dark mb-1 mt-1">
-                <i class="bi bi-receipt me-2"></i>
-                {{ purchase.invoice_number }}
+            <h2 class="fw-bold text-dark mb-1 mt-1 d-flex flex-wrap align-items-center gap-2">
+                <span><i class="bi bi-receipt me-2"></i>{{ purchase.invoice_number }}</span>
+                {% if purchase.status == "received" %}
+                <span class="badge rounded-pill bg-success bg-opacity-10 text-success fs-6">Received</span>
+                {% elif purchase.status == "draft" %}
+                <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis fs-6">Draft</span>
+                {% else %}
+                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary fs-6">Cancelled</span>
+                {% endif %}
             </h2>
             <p class="text-muted mb-0">
                 Supplier:
@@ -21,6 +26,7 @@
                 {% else %}
                 <strong>{{ purchase.vendor.name }}</strong>
                 {% endif %}
+                &middot; Date: <strong>{{ purchase.purchase_date|date:"Y-m-d" }}</strong>
             </p>
         </div>
 
@@ -29,10 +35,16 @@
                 <i class="bi bi-arrow-left me-1"></i>
                 All Purchases
             </a>
-            {% if perms.vendors.change_purchase %}
+            {% if perms.vendors.change_purchase and purchase.status != "cancelled" %}
             <a href="{% url 'vendors:purchase_update' purchase.pk %}" class="btn btn-warning">
                 <i class="bi bi-pencil me-1"></i>
-                Edit
+                Edit Invoice
+            </a>
+            {% endif %}
+            {% if perms.vendors.change_purchase and purchase.can_cancel %}
+            <a href="{% url 'vendors:purchase_cancel' purchase.pk %}" class="btn btn-outline-secondary">
+                <i class="bi bi-x-circle me-1"></i>
+                Cancel Purchase
             </a>
             {% endif %}
             {% if perms.vendors.delete_purchase %}
@@ -44,7 +56,7 @@
         </div>
     </div>
 
-    <div class="row g-4">
+    <div class="row g-4 mb-4">
         <div class="col-lg-5">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-header bg-white py-3">
@@ -52,7 +64,10 @@
                 </div>
                 <div class="card-body p-4">
                     <dl class="row mb-0">
-                        <dt class="col-5 text-muted small">Invoice No.</dt>
+                        <dt class="col-5 text-muted small">Purchase Ref.</dt>
+                        <dd class="col-7 fw-semibold text-primary">{{ purchase.purchase_reference|default:"—" }}</dd>
+
+                        <dt class="col-5 text-muted small">Supplier Invoice No.</dt>
                         <dd class="col-7 fw-semibold">{{ purchase.invoice_number }}</dd>
 
                         <dt class="col-5 text-muted small">Supplier</dt>
@@ -61,13 +76,20 @@
                         <dt class="col-5 text-muted small">Purchase Date</dt>
                         <dd class="col-7">{{ purchase.purchase_date|date:"Y-m-d" }}</dd>
 
-                        <dt class="col-5 text-muted small">Total Amount</dt>
-                        <dd class="col-7 fw-semibold">
-                            {% if purchase.total_amount is not None %}{{ purchase.total_amount|floatformat:2 }}{% else %}—{% endif %}
-                        </dd>
+                        <dt class="col-5 text-muted small">Status</dt>
+                        <dd class="col-7">{{ purchase.get_status_display }}</dd>
 
                         <dt class="col-5 text-muted small">Recorded By</dt>
                         <dd class="col-7">{% if purchase.recorded_by %}{{ purchase.recorded_by.username }}{% else %}—{% endif %}</dd>
+
+                        {% if invoice_file_name %}
+                        <dt class="col-5 text-muted small">Invoice File</dt>
+                        <dd class="col-7">
+                            <a href="{% url 'vendors:purchase_document_download' purchase.pk %}" target="_blank" rel="noopener" class="text-decoration-none">
+                                <i class="bi bi-file-earmark-arrow-down me-1"></i>{{ invoice_file_name }}
+                            </a>
+                        </dd>
+                        {% endif %}
 
                         <dt class="col-5 text-muted small">Notes</dt>
                         <dd class="col-7">{{ purchase.notes|default:"—"|linebreaksbr }}</dd>
@@ -79,47 +101,202 @@
         <div class="col-lg-7">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-header bg-white py-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-laptop text-primary me-2"></i>Linked Assets</h5>
+                    <h5 class="fw-bold mb-0"><i class="bi bi-calculator text-primary me-2"></i>Financial Totals</h5>
                 </div>
-                <div class="card-body p-0">
-                    {% if can_view_assets %}
-                        {% if linked_assets %}
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th class="ps-4">Asset Tag</th>
-                                        <th>Name</th>
-                                        <th>Category</th>
-                                        <th class="text-end">Price</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for asset in linked_assets %}
-                                    <tr>
-                                        <td class="ps-4 fw-bold text-primary">{{ asset.asset_tag }}</td>
-                                        <td>{{ asset.name }}</td>
-                                        <td class="small">{{ asset.category.name }}</td>
-                                        <td class="text-end">{% if asset.purchase_price is not None %}{{ asset.purchase_price|floatformat:2 }}{% else %}—{% endif %}</td>
-                                        <td>{{ asset.get_status_display }}</td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="p-3 bg-light rounded-3 border h-100">
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted small">Items Subtotal</span>
+                                    <span class="fw-semibold">{{ purchase.subtotal|floatformat:2 }}</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted small">Discount</span>
+                                    <span class="text-danger">- {{ purchase.discount_amount|floatformat:2 }}</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted small">Tax / VAT</span>
+                                    <span>+ {{ purchase.tax_amount|floatformat:2 }}</span>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <span class="text-muted small">Additional Charges</span>
+                                    <span>+ {{ purchase.additional_charges|floatformat:2 }}</span>
+                                </div>
+                            </div>
                         </div>
-                        {% else %}
-                        <div class="text-center py-4 text-muted small">
-                            No assets linked to this purchase yet.
+
+                        <div class="col-sm-6">
+                            <div class="p-3 bg-primary bg-opacity-10 rounded-3 border border-primary border-opacity-25 h-100 d-flex flex-column justify-content-center">
+                                <div class="text-primary small fw-semibold text-uppercase mb-1">Grand Total</div>
+                                <div class="display-6 fw-bold text-primary mb-2">
+                                    {% if purchase.total_amount is not None %}{{ purchase.total_amount|floatformat:2 }}{% else %}0.00{% endif %}
+                                </div>
+                                {% if purchase.supplier_invoice_total is not None %}
+                                <div class="small">
+                                    Supplier Printed Total: <strong>{{ purchase.supplier_invoice_total|floatformat:2 }}</strong>
+                                    {% if purchase.invoice_total_mismatch %}
+                                    <span class="badge bg-warning text-dark ms-1">Variance Noted</span>
+                                    {% else %}
+                                    <span class="badge bg-success bg-opacity-10 text-success ms-1">Matched</span>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </div>
                         </div>
-                        {% endif %}
-                    {% else %}
-                    <div class="p-4 text-muted small">
-                        Asset View permission is required to inspect linked assets.
                     </div>
-                    {% endif %}
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Purchased Items Table -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="fw-bold mb-0"><i class="bi bi-box-seam text-primary me-2"></i>Purchased Items ({{ items|length }})</h5>
+            {% if purchase.status == "draft" %}
+            <span class="text-warning-emphasis small fw-semibold">
+                <i class="bi bi-info-circle me-1"></i>Mark invoice as Received to register individual IT assets.
+            </span>
+            {% elif purchase.status == "cancelled" %}
+            <span class="text-muted small">Cancelled purchases cannot register assets.</span>
+            {% endif %}
+        </div>
+        <div class="card-body p-0">
+            {% if items %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Product Name</th>
+                            <th>Category</th>
+                            <th>Brand / Model / SKU</th>
+                            <th class="text-end">Qty</th>
+                            <th class="text-end">Unit Price</th>
+                            <th class="text-end">Line Total</th>
+                            <th class="text-center">Registered Assets</th>
+                            <th class="text-end pe-4">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ item.product_name }}</td>
+                            <td class="small">
+                                {% if item.category %}
+                                {{ item.category.name }}
+                                {% else %}
+                                <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">
+                                {{ item.brand|default:"—" }}
+                                {% if item.model_number %} / {{ item.model_number }}{% endif %}
+                                {% if item.supplier_product_code %}<div class="text-muted">SKU: {{ item.supplier_product_code }}</div>{% endif %}
+                            </td>
+                            <td class="text-end fw-semibold">{{ item.quantity }}</td>
+                            <td class="text-end">{{ item.unit_price|floatformat:2 }}</td>
+                            <td class="text-end fw-semibold">{{ item.line_total|floatformat:2 }}</td>
+                            <td class="text-center">
+                                {% if item.registered_count >= item.quantity %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">
+                                    {{ item.registered_count }} / {{ item.quantity }} Registered
+                                </span>
+                                {% elif item.registered_count > 0 %}
+                                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">
+                                    {{ item.registered_count }} / {{ item.quantity }} Registered
+                                </span>
+                                {% else %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">
+                                    0 / {{ item.quantity }}
+                                </span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-4">
+                                {% if can_register_assets and item.remaining_quantity > 0 %}
+                                <a href="{% url 'vendors:purchase_item_register_assets' item.pk %}" class="btn btn-sm btn-primary">
+                                    <i class="bi bi-plus-square me-1"></i>
+                                    Register Assets ({{ item.remaining_quantity }})
+                                </a>
+                                {% elif item.is_fully_registered %}
+                                <span class="text-success small fw-semibold"><i class="bi bi-check-circle me-1"></i>Complete</span>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted small">
+                No product item lines recorded on this invoice (legacy purchase summary).
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Linked Assets Table -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-bold mb-0"><i class="bi bi-laptop text-primary me-2"></i>Registered / Linked Assets</h5>
+        </div>
+        <div class="card-body p-0">
+            {% if can_view_assets %}
+                {% if linked_assets %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-4">Asset Tag</th>
+                                <th>Name</th>
+                                <th>Purchased Item</th>
+                                <th>Category</th>
+                                <th>Serial / NSN</th>
+                                <th class="text-end">Price</th>
+                                <th class="pe-4">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for asset in linked_assets %}
+                            <tr>
+                                <td class="ps-4 fw-bold">
+                                    <a href="{% url 'asset_detail' asset.pk %}" class="text-primary text-decoration-none">{{ asset.asset_tag }}</a>
+                                </td>
+                                <td>{{ asset.name }}</td>
+                                <td class="small">
+                                    {% if asset.purchase_item %}
+                                    {{ asset.purchase_item.product_name }}
+                                    {% else %}
+                                    <span class="text-muted">Legacy invoice link</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small">{{ asset.category.name }}</td>
+                                <td class="small">
+                                    {% if not asset.has_serial_number %}
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary">NSN</span>
+                                    {% else %}
+                                    {{ asset.serial_number|default:"—" }}
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">{% if asset.purchase_price is not None %}{{ asset.purchase_price|floatformat:2 }}{% else %}—{% endif %}</td>
+                                <td class="pe-4">{{ asset.get_status_display }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4 text-muted small">
+                    No assets registered or linked to this purchase yet.
+                </div>
+                {% endif %}
+            {% else %}
+            <div class="p-4 text-muted small">
+                Asset View permission is required to inspect linked assets.
+            </div>
+            {% endif %}
         </div>
     </div>
 </div>

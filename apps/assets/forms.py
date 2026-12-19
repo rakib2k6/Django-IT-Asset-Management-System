@@ -162,8 +162,13 @@ class AssetForm(forms.ModelForm):
         )
         self.fields["purchase"].required = False
         self.fields["purchase"].empty_label = "— No Purchase / Legacy Asset —"
-        self.fields["purchase"].queryset = Purchase.objects.select_related("vendor").order_by(
-            "-purchase_date", "invoice_number"
+        purchase_q = ~Q(status=Purchase.STATUS_CANCELLED)
+        if self.instance and self.instance.pk and self.instance.purchase_id:
+            purchase_q |= Q(pk=self.instance.purchase_id)
+        self.fields["purchase"].queryset = (
+            Purchase.objects.filter(purchase_q)
+            .select_related("vendor")
+            .order_by("-purchase_date", "invoice_number")
         )
         if self.instance and self.instance.pk:
             self.fields["nsn"].initial = not self.instance.has_serial_number
@@ -251,6 +256,20 @@ class AssetForm(forms.ModelForm):
             self.instance.serial_number = None
         else:
             self.instance.has_serial_number = True
+
+        purchase = cleaned.get("purchase")
+        if purchase and purchase.status == Purchase.STATUS_CANCELLED and not (
+            self.instance and self.instance.pk and self.instance.purchase_id == purchase.pk
+        ):
+            self.add_error("purchase", "Cannot link an asset to a cancelled purchase.")
+        elif (
+            self.instance
+            and self.instance.pk
+            and self.instance.purchase_item_id
+            and (purchase is None or purchase.pk != self.instance.purchase_item.purchase_id)
+        ):
+            self.instance.purchase_item = None
+
         return cleaned
 
     def save(self, commit=True):

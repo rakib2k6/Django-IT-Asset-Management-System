@@ -218,7 +218,9 @@ def get_permitted_summary_data(user):
         )
 
     if can_view_purchases:
-        data["purchase_stats"] = Purchase.objects.aggregate(
+        data["purchase_stats"] = Purchase.objects.exclude(
+            status=Purchase.STATUS_CANCELLED
+        ).aggregate(
             total=Count("id"),
             total_spend=Sum("total_amount"),
         )
@@ -682,6 +684,7 @@ def get_vendor_report_data(params):
 
     spend_subquery = (
         Purchase.objects.filter(vendor_id=OuterRef("pk"))
+        .exclude(status=Purchase.STATUS_CANCELLED)
         .values("vendor_id")
         .annotate(total=Sum("total_amount"))
         .values("total")[:1]
@@ -750,6 +753,12 @@ def get_purchase_report_data(params):
     """Filter and summarize supplier Purchase history from GET parameters."""
     validation_errors = []
     search_query = (params.get("q") or "").strip()
+    selected_status = (params.get("status") or "").strip().lower()
+
+    valid_statuses = {choice[0] for choice in Purchase.STATUS_CHOICES}
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid purchase status filter ignored.")
+        selected_status = ""
 
     selected_vendor, selected_vendor_obj = _parse_model_pk_filter(
         params.get("vendor"),
@@ -774,7 +783,10 @@ def get_purchase_report_data(params):
 
     queryset = (
         Purchase.objects.select_related("vendor", "recorded_by")
-        .annotate(asset_count=Count("assets"))
+        .annotate(
+            asset_count=Count("assets", distinct=True),
+            item_count=Count("items", distinct=True),
+        )
         .all()
     )
 
@@ -783,16 +795,23 @@ def get_purchase_report_data(params):
     else:
         if search_query:
             queryset = queryset.filter(
-                Q(invoice_number__icontains=search_query)
+                Q(purchase_reference__icontains=search_query)
+                | Q(invoice_number__icontains=search_query)
                 | Q(vendor__name__icontains=search_query)
                 | Q(vendor__vendor_code__icontains=search_query)
                 | Q(notes__icontains=search_query)
-            )
+                | Q(items__product_name__icontains=search_query)
+                | Q(items__brand__icontains=search_query)
+                | Q(items__model_number__icontains=search_query)
+            ).distinct()
 
         if selected_vendor_obj:
             queryset = queryset.filter(
                 vendor=selected_vendor_obj
             )
+
+        if selected_status:
+            queryset = queryset.filter(status=selected_status)
 
         if date_from:
             queryset = queryset.filter(
@@ -807,8 +826,11 @@ def get_purchase_report_data(params):
     queryset = queryset.order_by("-purchase_date", "-created_at")
 
     summary = queryset.aggregate(
-        total=Count("id"),
-        total_amount=Sum("total_amount"),
+        total=Count("id", distinct=True),
+        total_amount=Sum(
+            "total_amount",
+            filter=~Q(status=Purchase.STATUS_CANCELLED),
+        ),
     )
 
     filter_summary = []
@@ -821,6 +843,12 @@ def get_purchase_report_data(params):
             f"Supplier: {selected_vendor_obj.name}"
         )
 
+    if selected_status:
+        status_label = dict(Purchase.STATUS_CHOICES).get(
+            selected_status, selected_status
+        )
+        filter_summary.append(f"Status: {status_label}")
+
     if date_from_str or date_to_str:
         filter_summary.append(
             f"Date: {date_from_str or '...'} "
@@ -830,8 +858,10 @@ def get_purchase_report_data(params):
     return {
         "queryset": queryset,
         "vendors": Vendor.objects.order_by("name"),
+        "status_choices": Purchase.STATUS_CHOICES,
         "search_query": search_query,
         "selected_vendor": selected_vendor,
+        "selected_status": selected_status,
         "date_from": date_from_str,
         "date_to": date_to_str,
         "summary": summary,

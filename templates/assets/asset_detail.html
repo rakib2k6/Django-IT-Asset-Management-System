@@ -122,6 +122,21 @@
                             {% endif %}
                         </dd>
 
+                        <dt class="col-4 text-muted small">Purchase Ref.</dt>
+                        <dd class="col-8">
+                            {% if asset.purchase and asset.purchase.purchase_reference %}
+                                {% if perms.vendors.view_purchase %}
+                                <a href="{% url 'vendors:purchase_detail' asset.purchase.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ asset.purchase.purchase_reference }}
+                                </a>
+                                {% else %}
+                                {{ asset.purchase.purchase_reference }}
+                                {% endif %}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
                         <dt class="col-4 text-muted small">Invoice Number</dt>
                         <dd class="col-8">
                             {% if asset.purchase %}
@@ -132,6 +147,15 @@
                                 {% else %}
                                 {{ asset.purchase.invoice_number }}
                                 {% endif %}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Purchased Item</dt>
+                        <dd class="col-8">
+                            {% if asset.purchase_item %}
+                            {{ asset.purchase_item.product_name }} (Qty {{ asset.purchase_item.quantity }} @ {{ asset.purchase_item.unit_price|floatformat:2 }})
                             {% else %}
                             —
                             {% endif %}

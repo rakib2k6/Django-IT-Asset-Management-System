@@ -1,10 +1,14 @@
+import os
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, ProtectedError, Q, Sum
+from django.forms import formset_factory
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 
@@ -15,10 +19,19 @@ from apps.activity_logs.services import (
     log_activity,
 )
 from apps.assets.models import Asset, AssetCategory
+from apps.assets.services import generate_next_asset_tags
 from apps.warranty_repairs.models import RepairRequest
 
-from .forms import PurchaseForm, VendorForm
-from .models import Purchase, Vendor
+from .forms import (
+    BaseAssetRegistrationFormSet,
+    PurchaseForm,
+    PurchaseItemAssetRegistrationRowForm,
+    PurchaseItemEditFormSet,
+    PurchaseItemFormSet,
+    VendorForm,
+    validate_purchase_totals,
+)
+from .models import Purchase, PurchaseItem, Vendor
 
 VENDOR_AUDIT_FIELDS = (
     "name",
@@ -37,10 +50,32 @@ VENDOR_AUDIT_FIELDS = (
 
 PURCHASE_AUDIT_FIELDS = (
     "vendor",
+    "purchase_reference",
     "invoice_number",
     "purchase_date",
+    "status",
+    "subtotal",
+    "discount_amount",
+    "tax_amount",
+    "additional_charges",
     "total_amount",
+    "supplier_invoice_total",
     "notes",
+)
+
+ASSET_AUDIT_FIELDS = (
+    "asset_tag",
+    "name",
+    "category",
+    "purchase",
+    "purchase_item",
+    "brand",
+    "model_number",
+    "serial_number",
+    "has_serial_number",
+    "purchase_price",
+    "status",
+    "description",
 )
 
 
@@ -170,10 +205,15 @@ def vendor_detail(request, pk):
     if can_view_purchases:
         purchases = list(
             vendor.purchases.select_related("recorded_by")
-            .annotate(asset_count=Count("assets"))
+            .annotate(
+                asset_count=Count("assets", distinct=True),
+                item_count=Count("items", distinct=True),
+            )
             .order_by("-purchase_date", "-created_at")
         )
-        total_spend = vendor.purchases.aggregate(total=Sum("total_amount"))["total"]
+        total_spend = vendor.purchases.exclude(
+            status=Purchase.STATUS_CANCELLED
+        ).aggregate(total=Sum("total_amount"))["total"]
 
     asset_page_obj = None
     asset_search = (request.GET.get("asset_q") or "").strip()
@@ -373,19 +413,28 @@ def vendor_delete(request, pk):
 def purchase_list(request):
     purchases = (
         Purchase.objects.select_related("vendor", "recorded_by")
-        .annotate(asset_count=Count("assets"))
+        .annotate(
+            asset_count=Count("assets", distinct=True),
+            item_count=Count("items", distinct=True),
+        )
         .all()
     )
     validation_errors = []
 
     search_query = (request.GET.get("q") or "").strip()
     selected_vendor = (request.GET.get("vendor") or "").strip()
+    selected_status = (request.GET.get("status") or "").strip().lower()
     raw_from = (request.GET.get("date_from") or "").strip()
     raw_to = (request.GET.get("date_to") or "").strip()
 
     if selected_vendor and not selected_vendor.isdigit():
         validation_errors.append("Invalid supplier filter ignored.")
         selected_vendor = ""
+
+    valid_statuses = {choice[0] for choice in Purchase.STATUS_CHOICES}
+    if selected_status and selected_status not in valid_statuses:
+        validation_errors.append("Invalid purchase status filter ignored.")
+        selected_status = ""
 
     date_from = parse_date(raw_from) if raw_from else None
     date_to = parse_date(raw_to) if raw_to else None
@@ -406,13 +455,19 @@ def purchase_list(request):
     else:
         if search_query:
             purchases = purchases.filter(
-                Q(invoice_number__icontains=search_query)
+                Q(purchase_reference__icontains=search_query)
+                | Q(invoice_number__icontains=search_query)
                 | Q(vendor__name__icontains=search_query)
                 | Q(vendor__vendor_code__icontains=search_query)
                 | Q(notes__icontains=search_query)
-            )
+                | Q(items__product_name__icontains=search_query)
+                | Q(items__brand__icontains=search_query)
+                | Q(items__model_number__icontains=search_query)
+            ).distinct()
         if selected_vendor:
             purchases = purchases.filter(vendor_id=int(selected_vendor))
+        if selected_status:
+            purchases = purchases.filter(status=selected_status)
         if date_from:
             purchases = purchases.filter(purchase_date__gte=date_from)
         if date_to:
@@ -421,8 +476,11 @@ def purchase_list(request):
     purchases = purchases.order_by("-purchase_date", "-created_at")
 
     summary = purchases.aggregate(
-        total=Count("id"),
-        total_amount=Sum("total_amount"),
+        total=Count("id", distinct=True),
+        total_amount=Sum(
+            "total_amount",
+            filter=~Q(status=Purchase.STATUS_CANCELLED),
+        ),
     )
 
     paginator = Paginator(purchases, 15)
@@ -437,14 +495,32 @@ def purchase_list(request):
         )
         .distinct()
         .order_by("name"),
+        "status_choices": Purchase.STATUS_CHOICES,
         "search_query": search_query,
         "selected_vendor": selected_vendor,
+        "selected_status": selected_status,
         "date_from": raw_from,
         "date_to": raw_to,
         "validation_errors": validation_errors,
         "filter_querystring": _build_querystring(request.GET),
     }
     return render(request, "vendors/purchase_list.html", context)
+
+
+def _render_purchase_form(request, *, form, item_formset, title, submit_label, is_create, purchase=None, mismatch_warning=False):
+    return render(
+        request,
+        "vendors/purchase_form.html",
+        {
+            "form": form,
+            "item_formset": item_formset,
+            "purchase": purchase,
+            "title": title,
+            "submit_label": submit_label,
+            "is_create": is_create,
+            "mismatch_warning": mismatch_warning,
+        },
+    )
 
 
 @login_required
@@ -455,38 +531,23 @@ def purchase_create(request):
     if vendor_param and vendor_param.isdigit():
         initial["vendor"] = int(vendor_param)
 
+    mismatch_warning = False
     if request.method == "POST":
-        form = PurchaseForm(request.POST)
-        if form.is_valid():
-            selected_asset_ids = [a.pk for a in form.cleaned_data.get("assets", [])]
-            with transaction.atomic():
-                if selected_asset_ids:
-                    locked_assets = Asset.objects.select_for_update().filter(
-                        pk__in=selected_asset_ids
-                    )
-                    conflict = locked_assets.exclude(purchase__isnull=True).first()
-                    if conflict:
-                        form.add_error(
-                            "assets",
-                            f"Asset '{conflict.asset_tag}' is already linked to another purchase.",
-                        )
-                        return render(
-                            request,
-                            "vendors/purchase_form.html",
-                            {
-                                "form": form,
-                                "title": "Record Supplier Purchase",
-                                "submit_label": "Save Purchase",
-                                "is_create": True,
-                            },
-                        )
+        form = PurchaseForm(request.POST, request.FILES)
+        item_formset = PurchaseItemFormSet(request.POST, prefix="items")
+        subtotal, grand_total, mismatch_warning = validate_purchase_totals(form, item_formset)
 
+        if form.is_valid() and item_formset.is_valid():
+            with transaction.atomic():
                 purchase = form.save(commit=False)
                 purchase.recorded_by = request.user
+                purchase.subtotal = subtotal
+                purchase.total_amount = grand_total
                 purchase.save()
 
-                if selected_asset_ids:
-                    Asset.objects.filter(pk__in=selected_asset_ids).update(purchase=purchase)
+                item_formset.instance = purchase
+                saved_items = item_formset.save()
+                purchase.recalculate_totals(save=True)
 
                 changes = {
                     field: {"old": None, "new": value}
@@ -495,35 +556,38 @@ def purchase_create(request):
                     ).items()
                     if value not in (None, "")
                 }
-                if selected_asset_ids:
-                    changes["linked_assets"] = {"old": 0, "new": len(selected_asset_ids)}
+                changes["items_count"] = {"old": 0, "new": len(saved_items)}
                 log_activity(
                     user=request.user,
                     action=AuditLog.ACTION_CREATE,
                     module="Purchase",
                     instance=purchase,
-                    description=f"Recorded purchase '{purchase.invoice_number}' from '{purchase.vendor.name}'.",
+                    description=(
+                        f"Recorded purchase {purchase.purchase_reference} "
+                        f"('{purchase.invoice_number}') from '{purchase.vendor.name}' "
+                        f"with {len(saved_items)} item line(s)."
+                    ),
                     changes=changes,
                     request=request,
                 )
 
             messages.success(
                 request,
-                f"Purchase '{purchase.invoice_number}' recorded successfully.",
+                f"Purchase {purchase.purchase_reference} ('{purchase.invoice_number}') recorded successfully.",
             )
             return redirect("vendors:purchase_detail", pk=purchase.pk)
     else:
         form = PurchaseForm(initial=initial)
+        item_formset = PurchaseItemFormSet(prefix="items")
 
-    return render(
+    return _render_purchase_form(
         request,
-        "vendors/purchase_form.html",
-        {
-            "form": form,
-            "title": "Record Supplier Purchase",
-            "submit_label": "Save Purchase",
-            "is_create": True,
-        },
+        form=form,
+        item_formset=item_formset,
+        title="Record Supplier Purchase",
+        submit_label="Save Purchase",
+        is_create=True,
+        mismatch_warning=mismatch_warning,
     )
 
 
@@ -535,19 +599,50 @@ def purchase_detail(request, pk):
         pk=pk,
     )
     can_view_assets = request.user.has_perm("assets.view_asset")
+    can_register_assets = purchase.can_register_assets and request.user.has_perm("assets.add_asset")
+
+    items = list(
+        purchase.items.select_related("category")
+        .annotate(registered_asset_count=Count("assets"))
+        .prefetch_related("assets", "assets__category")
+        .order_by("id")
+    )
     linked_assets = (
-        purchase.assets.select_related("category").order_by("asset_tag")
+        purchase.assets.select_related("category", "purchase_item").order_by("asset_tag")
         if can_view_assets
         else []
+    )
+    invoice_file_name = (
+        os.path.basename(purchase.invoice_file.name) if purchase.invoice_file else ""
     )
     return render(
         request,
         "vendors/purchase_detail.html",
         {
             "purchase": purchase,
+            "items": items,
             "can_view_assets": can_view_assets,
+            "can_register_assets": can_register_assets,
             "linked_assets": linked_assets,
+            "invoice_file_name": invoice_file_name,
         },
+    )
+
+
+@login_required
+@permission_required("vendors.view_purchase", raise_exception=True)
+def purchase_document_download(request, pk):
+    purchase = get_object_or_404(Purchase, pk=pk)
+    if not purchase.invoice_file or not purchase.invoice_file.storage.exists(
+        purchase.invoice_file.name
+    ):
+        raise Http404("Invoice attachment not found.")
+
+    filename = os.path.basename(purchase.invoice_file.name)
+    return FileResponse(
+        purchase.invoice_file.open("rb"),
+        as_attachment=False,
+        filename=filename,
     )
 
 
@@ -558,84 +653,319 @@ def purchase_update(request, pk):
         Purchase.objects.select_related("vendor", "recorded_by"),
         pk=pk,
     )
+    if purchase.status == Purchase.STATUS_CANCELLED:
+        messages.error(
+            request,
+            f"Purchase {purchase.purchase_reference} is cancelled and cannot be edited.",
+        )
+        return redirect("vendors:purchase_detail", pk=purchase.pk)
 
+    item_formset_cls = (
+        PurchaseItemEditFormSet if purchase.items.exists() else PurchaseItemFormSet
+    )
+    mismatch_warning = False
     if request.method == "POST":
         before_snapshot = capture_model_snapshot(purchase, PURCHASE_AUDIT_FIELDS)
-        old_asset_ids = set(purchase.assets.values_list("pk", flat=True))
-        form = PurchaseForm(request.POST, instance=purchase)
-        if form.is_valid():
-            selected_asset_ids = {a.pk for a in form.cleaned_data.get("assets", [])}
+        old_items_count = purchase.items.count()
+        form = PurchaseForm(request.POST, request.FILES, instance=purchase)
+        item_formset = item_formset_cls(
+            request.POST,
+            instance=purchase,
+            prefix="items",
+        )
+        subtotal, grand_total, mismatch_warning = validate_purchase_totals(form, item_formset)
+
+        if form.is_valid() and item_formset.is_valid():
             with transaction.atomic():
-                Asset.objects.select_for_update().filter(
-                    Q(purchase=purchase) | Q(pk__in=selected_asset_ids)
-                )
-                conflict = (
-                    Asset.objects.filter(pk__in=selected_asset_ids)
-                    .exclude(purchase=purchase)
-                    .exclude(purchase__isnull=True)
-                    .first()
-                )
-                if conflict:
-                    form.add_error(
-                        "assets",
-                        f"Asset '{conflict.asset_tag}' is already linked to another purchase.",
-                    )
-                    return render(
-                        request,
-                        "vendors/purchase_form.html",
-                        {
-                            "form": form,
-                            "purchase": purchase,
-                            "title": f"Edit Purchase: {purchase.invoice_number}",
-                            "submit_label": "Save Changes",
-                            "is_create": False,
-                        },
-                    )
+                Purchase.objects.select_for_update().get(pk=purchase.pk)
+                updated = form.save(commit=False)
+                updated.subtotal = subtotal
+                updated.total_amount = grand_total
+                updated.save()
 
-                updated = form.save()
-                Asset.objects.filter(purchase=updated).exclude(
-                    pk__in=selected_asset_ids
-                ).update(purchase=None)
-                if selected_asset_ids:
-                    Asset.objects.filter(pk__in=selected_asset_ids).update(
-                        purchase=updated
-                    )
+                item_formset.save()
+                updated.recalculate_totals(save=True)
+                updated.refresh_from_db()
 
+                new_items_count = updated.items.count()
                 diff = compute_field_changes(
                     before_snapshot, updated, PURCHASE_AUDIT_FIELDS
                 )
-                if old_asset_ids != selected_asset_ids:
-                    diff["linked_assets_count"] = {
-                        "old": len(old_asset_ids),
-                        "new": len(selected_asset_ids),
-                    }
+                if old_items_count != new_items_count:
+                    diff["items_count"] = {"old": old_items_count, "new": new_items_count}
+
                 log_activity(
                     user=request.user,
                     action=AuditLog.ACTION_UPDATE,
                     module="Purchase",
                     instance=updated,
-                    description=f"Updated purchase '{updated.invoice_number}' ({updated.vendor.name}).",
+                    description=(
+                        f"Updated purchase {updated.purchase_reference} "
+                        f"('{updated.invoice_number}', {updated.vendor.name})."
+                    ),
                     changes=diff,
                     request=request,
                 )
 
             messages.success(
                 request,
-                f"Purchase '{updated.invoice_number}' updated successfully.",
+                f"Purchase {updated.purchase_reference} ('{updated.invoice_number}') updated successfully.",
             )
             return redirect("vendors:purchase_detail", pk=updated.pk)
     else:
         form = PurchaseForm(instance=purchase)
+        item_formset = item_formset_cls(instance=purchase, prefix="items")
+
+    return _render_purchase_form(
+        request,
+        form=form,
+        item_formset=item_formset,
+        title=f"Edit Purchase: {purchase.purchase_reference or purchase.invoice_number}",
+        submit_label="Save Changes",
+        is_create=False,
+        purchase=purchase,
+        mismatch_warning=mismatch_warning,
+    )
+
+
+@login_required
+@permission_required("vendors.change_purchase", raise_exception=True)
+def purchase_cancel(request, pk):
+    purchase = get_object_or_404(
+        Purchase.objects.select_related("vendor"),
+        pk=pk,
+    )
+    if purchase.status == Purchase.STATUS_CANCELLED:
+        messages.info(request, f"Purchase {purchase.purchase_reference} is already cancelled.")
+        return redirect("vendors:purchase_detail", pk=purchase.pk)
+
+    if purchase.has_registered_assets:
+        messages.error(
+            request,
+            f"Cannot cancel purchase {purchase.purchase_reference} because assets are already linked to it.",
+        )
+        return redirect("vendors:purchase_detail", pk=purchase.pk)
+
+    if request.method == "POST":
+        with transaction.atomic():
+            locked = Purchase.objects.select_for_update().get(pk=purchase.pk)
+            if locked.status == Purchase.STATUS_CANCELLED:
+                return redirect("vendors:purchase_detail", pk=locked.pk)
+            if locked.has_registered_assets:
+                messages.error(
+                    request,
+                    f"Cannot cancel purchase {locked.purchase_reference} because assets are already linked to it.",
+                )
+                return redirect("vendors:purchase_detail", pk=locked.pk)
+
+            old_status_display = locked.get_status_display()
+            locked.status = Purchase.STATUS_CANCELLED
+            locked.save(update_fields=["status", "updated_at"])
+            log_activity(
+                user=request.user,
+                action=AuditLog.ACTION_UPDATE,
+                module="Purchase",
+                instance=locked,
+                description=f"Cancelled purchase {locked.purchase_reference} ('{locked.invoice_number}').",
+                changes={
+                    "status": {
+                        "old": old_status_display,
+                        "new": locked.get_status_display(),
+                    }
+                },
+                request=request,
+            )
+
+        messages.success(
+            request,
+            f"Purchase {purchase.purchase_reference} has been cancelled.",
+        )
+        return redirect("vendors:purchase_detail", pk=purchase.pk)
 
     return render(
         request,
-        "vendors/purchase_form.html",
+        "vendors/purchase_confirm_cancel.html",
         {
-            "form": form,
             "purchase": purchase,
-            "title": f"Edit Purchase: {purchase.invoice_number}",
-            "submit_label": "Save Changes",
-            "is_create": False,
+        },
+    )
+
+
+@login_required
+@permission_required(["vendors.view_purchase", "assets.add_asset"], raise_exception=True)
+def purchase_item_register_assets(request, item_pk):
+    item = get_object_or_404(
+        PurchaseItem.objects.select_related("purchase", "purchase__vendor", "category"),
+        pk=item_pk,
+    )
+    purchase = item.purchase
+
+    if purchase.status != Purchase.STATUS_RECEIVED:
+        messages.error(
+            request,
+            f"Assets can only be registered when purchase {purchase.purchase_reference} has status 'Received'.",
+        )
+        return redirect("vendors:purchase_detail", pk=purchase.pk)
+
+    remaining = item.remaining_quantity
+    if remaining <= 0:
+        messages.info(
+            request,
+            f"All {item.quantity} unit(s) for '{item.product_name}' are already registered.",
+        )
+        return redirect("vendors:purchase_detail", pk=purchase.pk)
+
+    RegisterAssetFormSet = formset_factory(
+        PurchaseItemAssetRegistrationRowForm,
+        formset=BaseAssetRegistrationFormSet,
+        extra=0,
+    )
+
+    if request.method == "POST":
+        try:
+            with transaction.atomic():
+                locked_item = PurchaseItem.objects.select_for_update().select_related(
+                    "purchase", "category"
+                ).get(pk=item.pk)
+                Purchase.objects.select_for_update().get(pk=locked_item.purchase_id)
+                if locked_item.purchase.status != Purchase.STATUS_RECEIVED:
+                    messages.error(
+                        request,
+                        "Assets can only be registered from a Received purchase.",
+                    )
+                    return redirect("vendors:purchase_detail", pk=locked_item.purchase_id)
+
+                locked_remaining = max(0, locked_item.quantity - locked_item.assets.count())
+                if locked_remaining <= 0:
+                    messages.info(
+                        request,
+                        f"All {locked_item.quantity} unit(s) for '{locked_item.product_name}' are already registered.",
+                    )
+                    return redirect("vendors:purchase_detail", pk=locked_item.purchase_id)
+
+                formset = RegisterAssetFormSet(
+                    request.POST,
+                    prefix="rows",
+                    max_remaining=locked_remaining,
+                )
+                if formset.is_valid():
+                    created_assets = []
+                    for row_form in formset.forms:
+                        cleaned = row_form.cleaned_data
+                        if not cleaned.get("include"):
+                            continue
+
+                        selected_category = cleaned["category"]
+                        AssetCategory.objects.select_for_update().get(pk=selected_category.pk)
+                        if Asset.objects.filter(asset_tag__iexact=cleaned["asset_tag"]).exists():
+                            raise IntegrityError("duplicate_asset_tag")
+
+                        asset = Asset(
+                            asset_tag=cleaned["asset_tag"],
+                            name=cleaned["name"],
+                            category=selected_category,
+                            brand=cleaned.get("brand"),
+                            model_number=cleaned.get("model_number"),
+                            serial_number=cleaned.get("serial_number"),
+                            has_serial_number=not bool(cleaned.get("nsn")),
+                            purchase_price=cleaned.get("purchase_price"),
+                            purchase=locked_item.purchase,
+                            purchase_item=locked_item,
+                            status=cleaned.get("status") or "available",
+                        )
+                        asset.full_clean()
+                        asset.save()
+                        created_assets.append(asset)
+
+                        log_activity(
+                            user=request.user,
+                            action=AuditLog.ACTION_CREATE,
+                            module="Asset",
+                            instance=asset,
+                            description=(
+                                f"Registered asset {asset.asset_tag} ({asset.name}) "
+                                f"from purchase {locked_item.purchase.purchase_reference} "
+                                f"[{locked_item.product_name}]."
+                            ),
+                            changes={
+                                field: {"old": None, "new": value}
+                                for field, value in capture_model_snapshot(
+                                    asset, ASSET_AUDIT_FIELDS
+                                ).items()
+                                if value not in (None, "")
+                            },
+                            request=request,
+                        )
+
+                    if created_assets:
+                        tags_str = ", ".join(a.asset_tag for a in created_assets)
+                        messages.success(
+                            request,
+                            f"Registered {len(created_assets)} asset(s) from '{locked_item.product_name}': {tags_str}.",
+                        )
+                        return redirect("vendors:purchase_detail", pk=locked_item.purchase_id)
+        except IntegrityError:
+            formset = RegisterAssetFormSet(
+                request.POST,
+                prefix="rows",
+                max_remaining=remaining,
+            )
+            formset.is_valid()
+            messages.error(
+                request,
+                "Could not register assets due to a duplicate Asset Tag or Serial Number. Please review the highlighted values.",
+            )
+        except ValidationError as exc:
+            formset = RegisterAssetFormSet(
+                request.POST,
+                prefix="rows",
+                max_remaining=remaining,
+            )
+            formset.is_valid()
+            messages.error(request, " ".join(exc.messages))
+    else:
+        raw_count = (request.GET.get("count") or "").strip()
+        row_count = int(raw_count) if raw_count.isdigit() else remaining
+        row_count = max(1, min(row_count, remaining, 25))
+
+        suggested_tags = [""] * row_count
+        default_category = None
+        if item.category and item.category.is_active:
+            default_category = item.category
+            try:
+                suggested_tags = generate_next_asset_tags(item.category, count=row_count)
+            except ValidationError:
+                suggested_tags = [""] * row_count
+
+        initial_rows = [
+            {
+                "include": True,
+                "category": default_category.pk if default_category else None,
+                "name": item.product_name,
+                "brand": item.brand or "",
+                "model_number": item.model_number or "",
+                "serial_number": "",
+                "nsn": False,
+                "asset_tag": suggested_tags[idx],
+                "purchase_price": item.unit_price,
+                "status": "available",
+            }
+            for idx in range(row_count)
+        ]
+        formset = RegisterAssetFormSet(
+            initial=initial_rows,
+            prefix="rows",
+            max_remaining=remaining,
+        )
+
+    return render(
+        request,
+        "vendors/purchase_item_register_assets.html",
+        {
+            "purchase": purchase,
+            "item": item,
+            "remaining": remaining,
+            "formset": formset,
         },
     )
 

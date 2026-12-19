@@ -15,5 +15,16 @@ urlpatterns = [
     path("purchases/create/", views.purchase_create, name="purchase_create"),
     path("purchases/<int:pk>/", views.purchase_detail, name="purchase_detail"),
     path("purchases/<int:pk>/edit/", views.purchase_update, name="purchase_update"),
+    path("purchases/<int:pk>/cancel/", views.purchase_cancel, name="purchase_cancel"),
     path("purchases/<int:pk>/delete/", views.purchase_delete, name="purchase_delete"),
+    path(
+        "purchases/<int:pk>/invoice-file/",
+        views.purchase_document_download,
+        name="purchase_document_download",
+    ),
+    path(
+        "purchases/items/<int:item_pk>/register-assets/",
+        views.purchase_item_register_assets,
+        name="purchase_item_register_assets",
+    ),
 ]
