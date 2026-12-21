@@ -448,12 +448,14 @@ def get_assignment_report_data(params):
     valid_report_types = {
         "all",
         "active",
+        "overdue",
         "returned",
         "employee",
         "asset",
     }
-    valid_statuses = {"active", "returned"}
+    valid_statuses = {"active", "overdue", "returned"}
     validation_errors = []
+    today = timezone.localdate()
 
     raw_report_type = (
         params.get("report_type") or "all"
@@ -530,6 +532,8 @@ def get_assignment_report_data(params):
         "employee",
         "asset",
         "asset__category",
+        "assigned_by",
+        "returned_by",
     ).all()
 
     if assigned_err or return_err:
@@ -537,7 +541,8 @@ def get_assignment_report_data(params):
     else:
         if search_query:
             queryset = queryset.filter(
-                Q(employee__employee_id__icontains=search_query)
+                Q(assignment_number__icontains=search_query)
+                | Q(employee__employee_id__icontains=search_query)
                 | Q(employee__first_name__icontains=search_query)
                 | Q(employee__last_name__icontains=search_query)
                 | Q(asset__asset_tag__icontains=search_query)
@@ -546,6 +551,12 @@ def get_assignment_report_data(params):
 
         if selected_status == "active":
             queryset = queryset.filter(return_date__isnull=True)
+        elif selected_status == "overdue":
+            queryset = queryset.filter(
+                return_date__isnull=True,
+                expected_return_date__isnull=False,
+                expected_return_date__lt=today,
+            )
         elif selected_status == "returned":
             queryset = queryset.filter(return_date__isnull=False)
 
@@ -581,9 +592,15 @@ def get_assignment_report_data(params):
 
     queryset = queryset.order_by("-assigned_date", "-created_at")
 
+    overdue_q = Q(
+        return_date__isnull=True,
+        expected_return_date__isnull=False,
+        expected_return_date__lt=today,
+    )
     summary = queryset.aggregate(
         total=Count("id"),
         active=Count("id", filter=Q(return_date__isnull=True)),
+        overdue=Count("id", filter=overdue_q),
         returned=Count("id", filter=Q(return_date__isnull=False)),
     )
 
@@ -597,6 +614,7 @@ def get_assignment_report_data(params):
         .annotate(
             total=Count("id"),
             active=Count("id", filter=Q(return_date__isnull=True)),
+            overdue=Count("id", filter=overdue_q),
             returned=Count("id", filter=Q(return_date__isnull=False)),
         )
         .order_by("employee__employee_id")
@@ -611,6 +629,7 @@ def get_assignment_report_data(params):
         .annotate(
             total=Count("id"),
             active=Count("id", filter=Q(return_date__isnull=True)),
+            overdue=Count("id", filter=overdue_q),
             returned=Count("id", filter=Q(return_date__isnull=False)),
         )
         .order_by("asset__asset_tag")

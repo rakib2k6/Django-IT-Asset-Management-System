@@ -205,24 +205,32 @@ def assignment_report_export(request, export_format):
     _validate_export_format(export_format)
     report_data = get_assignment_report_data(request.GET)
     headers = [
+        "Assignment #",
         "Employee ID",
         "Employee Name",
         "Asset Tag",
         "Asset Name",
         "Assigned Date",
+        "Expected Return",
         "Return Date",
+        "Assign Condition",
+        "Return Condition",
         "Status",
         "Notes",
     ]
     rows = [
         [
+            item.assignment_number or "",
             item.employee.employee_id,
             f"{item.employee.first_name} {item.employee.last_name}",
             item.asset.asset_tag,
             item.asset.name,
             item.assigned_date,
+            item.expected_return_date,
             item.return_date,
-            "Returned" if item.return_date else "Active",
+            item.get_assign_condition_display(),
+            item.get_return_condition_display() if item.return_condition else "",
+            "Returned" if item.return_date else ("Overdue" if item.is_overdue else "Active"),
             item.notes or "",
         ]
         for item in report_data["queryset"]
@@ -247,7 +255,7 @@ def assignment_report_export(request, export_format):
         rows=rows,
         filter_summary=report_data["filter_summary"],
         sheet_name="Assignment Report",
-        pdf_col_widths=[11, 16, 11, 16, 11, 11, 9, 20],
+        pdf_col_widths=[10, 9, 13, 9, 12, 9, 9, 9, 8, 10, 7, 13],
     )
 
 

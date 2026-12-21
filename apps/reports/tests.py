@@ -780,3 +780,69 @@ class ReportsExportAndIntegrationPhaseTests(TestCase):
         pdf_resp = self.client.get(reverse("reports:helpdesk_export_pdf"))
         self.assertEqual(pdf_resp.status_code, 200)
         self.assertTrue(pdf_resp.content.startswith(b"%PDF-"))
+
+    def test_assignment_report_overdue_filter_and_custody_exports(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        overdue_asset = Asset.objects.create(
+            asset_tag="LAP-OVER-9",
+            name="Latitude Overdue",
+            category=self.cat,
+            status="assigned",
+        )
+        overdue_assign = Assignment.objects.create(
+            employee=self.emp1,
+            asset=overdue_asset,
+            assigned_date=timezone.localdate() - timedelta(days=12),
+            expected_return_date=timezone.localdate() - timedelta(days=3),
+            assign_condition=Assignment.CONDITION_FAIR,
+            notes="Overdue test item",
+        )
+
+        self.client.force_login(self.superadmin)
+        rep = self.client.get(
+            reverse("reports:assignment_report"),
+            {"report_type": "overdue"},
+        )
+        self.assertEqual(rep.status_code, 200)
+        self.assertEqual(rep.context["summary"]["total"], 1)
+        self.assertEqual(rep.context["summary"]["overdue"], 1)
+        self.assertContains(rep, overdue_assign.assignment_number)
+
+        # Search by assignment_number
+        search_rep = self.client.get(
+            reverse("reports:assignment_report"),
+            {"q": overdue_assign.assignment_number},
+        )
+        self.assertEqual(search_rep.context["summary"]["total"], 1)
+
+        # CSV export includes Assignment #, Expected Return, Conditions, and Overdue status
+        csv_resp = self.client.get(
+            reverse("reports:assignment_export_csv"),
+            {"status": "overdue"},
+        )
+        self.assertEqual(csv_resp.status_code, 200)
+        csv_rows = list(csv.reader(io.StringIO(csv_resp.content.decode("utf-8-sig"))))
+        self.assertEqual(csv_rows[0][0], "Assignment #")
+        self.assertEqual(csv_rows[0][10], "Status")
+        self.assertEqual(csv_rows[1][0], overdue_assign.assignment_number)
+        self.assertEqual(csv_rows[1][10], "Overdue")
+
+        xlsx_resp = self.client.get(
+            reverse("reports:assignment_export_excel"),
+            {"status": "overdue"},
+        )
+        self.assertEqual(xlsx_resp.status_code, 200)
+        wb = load_workbook(io.BytesIO(xlsx_resp.content))
+        ws = wb.active
+        self.assertEqual(ws.cell(row=4, column=1).value, "Assignment #")
+        self.assertEqual(ws.cell(row=5, column=1).value, overdue_assign.assignment_number)
+        self.assertEqual(ws.cell(row=5, column=11).value, "Overdue")
+
+        pdf_resp = self.client.get(
+            reverse("reports:assignment_export_pdf"),
+            {"status": "overdue"},
+        )
+        self.assertEqual(pdf_resp.status_code, 200)
+        self.assertTrue(pdf_resp.content.startswith(b"%PDF-"))

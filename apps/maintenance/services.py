@@ -146,6 +146,30 @@ def paginate_maintenance(request, queryset, per_page=15):
     return paginator.get_page(request.GET.get("page"))
 
 
+def asset_has_pending_damaged_return(asset):
+    """Return True if a maintenance-status asset came from an unresolved damaged return."""
+    latest_damaged = (
+        Assignment.objects.filter(
+            asset=asset,
+            return_date__isnull=False,
+            return_condition=Assignment.CONDITION_DAMAGED,
+        )
+        .order_by("-updated_at", "-id")
+        .first()
+    )
+    if not latest_damaged:
+        return False
+    has_newer_maint = MaintenanceRecord.objects.filter(
+        asset=asset,
+        created_at__gte=latest_damaged.updated_at,
+    ).exists()
+    has_newer_repair = RepairRequest.objects.filter(
+        asset=asset,
+        created_at__gte=latest_damaged.updated_at,
+    ).exists()
+    return not has_newer_maint and not has_newer_repair
+
+
 def create_maintenance_record_atomic(form, user, request=None):
     """Create a MaintenanceRecord atomically while validating and syncing Asset status."""
     with transaction.atomic():
@@ -176,7 +200,17 @@ def create_maintenance_record_atomic(form, user, request=None):
             and linked_repair.status in RepairRequest.ACTIVE_EXECUTION_STATUSES
             and asset.status == "maintenance"
         )
-        if asset.status != "available" and not allows_existing_maint:
+        allows_damaged_maintenance = bool(
+            asset.status == "maintenance"
+            and not RepairRequest.objects.filter(
+                asset=asset,
+                status__in=RepairRequest.OPEN_STATUSES,
+            ).exists()
+            and asset_has_pending_damaged_return(asset)
+        )
+        if asset.status not in ("available", "maintenance") or (
+            asset.status == "maintenance" and not allows_existing_maint and not allows_damaged_maintenance
+        ):
             raise ValidationError({"asset": "Only available assets can enter maintenance."})
 
         old_asset_status = asset.get_status_display()
@@ -184,7 +218,7 @@ def create_maintenance_record_atomic(form, user, request=None):
         record.previous_asset_status = (
             linked_repair.previous_asset_status
             if allows_existing_maint and linked_repair
-            else asset.status
+            else "available"
         )
         record.created_by = user
         if record.status == "in_progress" and not record.start_date:

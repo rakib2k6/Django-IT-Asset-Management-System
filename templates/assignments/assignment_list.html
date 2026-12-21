@@ -82,7 +82,7 @@
                             type="text"
                             name="q"
                             class="form-control"
-                            placeholder="Employee ID, name, asset tag..."
+                            placeholder="ASN ID, Employee ID, name, asset tag..."
                             value="{{ search_query }}"
                         >
                     </div>
@@ -100,6 +100,11 @@
                             <option value="active"
                                 {% if status_filter == "active" %}selected{% endif %}>
                                 Active
+                            </option>
+
+                            <option value="overdue"
+                                {% if status_filter == "overdue" %}selected{% endif %}>
+                                Overdue
                             </option>
 
                             <option value="returned"
@@ -185,17 +190,13 @@
 
                     <thead class="table-light">
                         <tr>
-                            <th class="ps-4">#</th>
-                            <th>Employee ID</th>
-                            <th>Employee Name</th>
-                            <th>Asset Tag</th>
-                            <th>Asset Name</th>
-                            <th>Assigned Date</th>
-                            <th>Return Date</th>
+                            <th class="ps-4">Assignment #</th>
+                            <th>Employee</th>
+                            <th>Asset</th>
+                            <th>Assigned / Expected</th>
+                            <th>Return / Condition</th>
                             <th>Status</th>
-                            {% if perms.assignments.change_assignment or perms.assignments.delete_assignment %}
-                                <th class="text-center pe-4">Actions</th>
-                            {% endif %}
+                            <th class="text-center pe-4">Actions</th>
                         </tr>
                     </thead>
 
@@ -206,13 +207,15 @@
 
                         <tr>
 
-                            <!-- Serial Number -->
-                            <td class="ps-4 text-muted">
-                                {{ page_obj.start_index|add:forloop.counter0 }}
+                            <!-- Assignment Number -->
+                            <td class="ps-4 fw-bold">
+                                <a href="{% url 'assignment_detail' assignment.id %}" class="text-primary text-decoration-none">
+                                    {{ assignment.assignment_number|default:forloop.counter }}
+                                </a>
                             </td>
 
 
-                            <!-- Employee ID -->
+                            <!-- Employee -->
                             <td>
                                 {% if perms.employees.view_employee %}
                                 <a href="{% url 'employee_detail' assignment.employee.pk %}" class="fw-bold text-primary text-decoration-none">
@@ -223,19 +226,14 @@
                                     {{ assignment.employee.employee_id }}
                                 </span>
                                 {% endif %}
-                            </td>
-
-
-                            <!-- Employee Name -->
-                            <td>
-                                <div class="fw-semibold text-dark">
+                                <div class="fw-semibold text-dark small">
                                     {{ assignment.employee.first_name }}
                                     {{ assignment.employee.last_name }}
                                 </div>
                             </td>
 
 
-                            <!-- Asset Tag -->
+                            <!-- Asset -->
                             <td>
                                 {% if perms.assets.view_asset %}
                                 <a href="{% url 'asset_detail' assignment.asset.pk %}" class="fw-semibold text-primary text-decoration-none">
@@ -246,34 +244,35 @@
                                     {{ assignment.asset.asset_tag }}
                                 </span>
                                 {% endif %}
+                                <div class="small text-muted">{{ assignment.asset.name }}</div>
                             </td>
 
 
-                            <!-- Asset Name -->
-                            <td>
-                                {{ assignment.asset.name }}
-                            </td>
-
-
-                            <!-- Assigned Date -->
-                            <td>
-                                <span class="text-muted">
-                                    <i class="bi bi-calendar3 me-1"></i>
+                            <!-- Assigned / Expected Date -->
+                            <td class="small">
+                                <div class="text-dark">
+                                    <i class="bi bi-calendar3 me-1 text-muted"></i>
                                     {{ assignment.assigned_date|date:"d M Y" }}
-                                </span>
+                                </div>
+                                {% if assignment.expected_return_date %}
+                                <div class="text-muted">
+                                    Due: {{ assignment.expected_return_date|date:"d M Y" }}
+                                </div>
+                                {% endif %}
                             </td>
 
 
-                            <!-- Return Date -->
-                            <td>
+                            <!-- Return Date / Condition -->
+                            <td class="small">
                                 {% if assignment.return_date %}
-                                    <span class="text-muted">
-                                        {{ assignment.return_date|date:"d M Y" }}
-                                    </span>
+                                    <div class="text-dark">{{ assignment.return_date|date:"d M Y" }}</div>
+                                    {% if assignment.return_condition %}
+                                        <span class="badge {% if assignment.return_condition == 'damaged' %}bg-danger bg-opacity-10 text-danger{% elif assignment.return_condition == 'fair' %}bg-warning bg-opacity-10 text-warning-emphasis{% else %}bg-success bg-opacity-10 text-success{% endif %}">
+                                            {{ assignment.get_return_condition_display }}
+                                        </span>
+                                    {% endif %}
                                 {% else %}
-                                    <span class="text-muted small">
-                                        Not Returned
-                                    </span>
+                                    <span class="text-muted">Out ({{ assignment.get_assign_condition_display }})</span>
                                 {% endif %}
                             </td>
 
@@ -285,6 +284,11 @@
                                         <i class="bi bi-check-circle me-1"></i>
                                         Returned
                                     </span>
+                                {% elif assignment.is_overdue %}
+                                    <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 py-2">
+                                        <i class="bi bi-exclamation-circle me-1"></i>
+                                        Overdue
+                                    </span>
                                 {% else %}
                                     <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis px-3 py-2">
                                         <i class="bi bi-clock-history me-1"></i>
@@ -295,10 +299,16 @@
 
 
                             <!-- Actions -->
-                            {% if perms.assignments.change_assignment or perms.assignments.delete_assignment %}
                             <td class="text-center pe-4">
 
-                                <div class="d-flex justify-content-center gap-2">
+                                <div class="d-flex justify-content-center gap-1">
+                                    <a
+                                        href="{% url 'assignment_detail' assignment.id %}"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        title="View Details"
+                                    >
+                                        <i class="bi bi-eye"></i>
+                                    </a>
 
                                     {% if perms.assignments.change_assignment %}
                                     <a
@@ -332,20 +342,26 @@
                                     {% endif %}
                                     {% endif %}
 
-                                    {% if perms.assignments.delete_assignment %}
+                                    {% if perms.assignments.delete_assignment and not assignment.return_date %}
                                     <a
                                         href="{% url 'assignment_delete' assignment.id %}"
                                         class="btn btn-sm btn-outline-danger"
-                                        title="Delete Assignment"
+                                        title="Remove Active Assignment (Administrative Correction)"
                                     >
                                         <i class="bi bi-trash"></i>
                                     </a>
+                                    {% elif perms.assignments.delete_assignment %}
+                                    <span
+                                        class="btn btn-sm btn-outline-secondary disabled"
+                                        title="Returned assignment history is protected"
+                                    >
+                                        <i class="bi bi-lock"></i>
+                                    </span>
                                     {% endif %}
 
                                 </div>
 
                             </td>
-                            {% endif %}
 
                         </tr>
 
@@ -354,7 +370,7 @@
 
                         <!-- Empty State -->
                         <tr>
-                            <td colspan="{% if perms.assignments.change_assignment or perms.assignments.delete_assignment %}9{% else %}8{% endif %}" class="text-center py-5">
+                            <td colspan="7" class="text-center py-5">
 
                                 <div class="mb-3">
                                     <i

@@ -360,6 +360,13 @@ def asset_detail(request, pk):
         if can_view_assignments
         else []
     )
+    active_assignment = (
+        asset.assignments.filter(return_date__isnull=True)
+        .select_related("employee")
+        .first()
+        if (can_view_assignments or request.user.has_perm("assignments.change_assignment"))
+        else None
+    )
     tickets = (
         asset.support_tickets.select_related("employee", "assigned_to").order_by("-created_at")
         if can_view_helpdesk
@@ -414,6 +421,7 @@ def asset_detail(request, pk):
             "warranties": warranties,
             "warranty_claims": warranty_claims,
             "assignments": assignments,
+            "active_assignment": active_assignment,
             "tickets": tickets,
             "repairs": repairs,
             "maintenance_records": maintenance_records,

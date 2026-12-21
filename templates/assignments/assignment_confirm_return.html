@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}Return Asset | ITAMS{% endblock %}
@@ -12,7 +11,7 @@
 
         <div>
             <span class="text-primary fw-semibold small text-uppercase">
-                IT Asset Management
+                IT Asset Management &bull; {{ assignment.assignment_number }}
             </span>
 
             <h2 class="fw-bold text-dark mb-1 mt-1">
@@ -21,7 +20,7 @@
             </h2>
 
             <p class="text-muted mb-0">
-                Review assignment information before confirming the asset return.
+                Record return date, asset condition, and optional handover remarks.
             </p>
         </div>
 
@@ -32,8 +31,6 @@
 
     </div>
 
-
-    <!-- Confirmation Card -->
     <div class="row justify-content-center">
 
         <div class="col-12 col-lg-8 col-xl-7">
@@ -44,15 +41,14 @@
 
                     <h5 class="fw-bold mb-1">
                         <i class="bi bi-clipboard-check text-primary me-2"></i>
-                        Return Confirmation
+                        Return Custody &amp; Inspection
                     </h5>
 
                     <small class="text-muted">
-                        Verify the following assignment details.
+                        Verify assignment information and inspect the returned equipment.
                     </small>
 
                 </div>
-
 
                 <div class="card-body p-4">
 
@@ -63,169 +59,127 @@
                             <div>
                                 <strong>Already Returned</strong>
                                 <p class="mb-0">
-                                    This asset has already been returned.
+                                    This asset was already returned on {{ assignment.return_date|date:"d M Y" }}
+                                    {% if assignment.return_condition %}({{ assignment.get_return_condition_display }}){% endif %}.
                                 </p>
                             </div>
                         </div>
 
-                    {% else %}
-
-                        <div class="alert alert-warning d-flex gap-2 align-items-start">
-                            <i class="bi bi-exclamation-triangle-fill mt-1"></i>
-                            <div>
-                                <strong>Confirm Asset Return</strong>
-                                <p class="mb-0">
-                                    Are you sure you want to return this assigned asset?
-                                </p>
-                            </div>
+                        <div class="d-flex gap-2 mt-3">
+                            <a href="{% url 'assignment_detail' assignment.pk %}" class="btn btn-outline-primary">View Assignment Detail</a>
+                            <a href="{% url 'assignment_list' %}" class="btn btn-primary">Back to Assignments</a>
                         </div>
 
-                    {% endif %}
-
-
-                    <!-- Assignment Details -->
-                    <h6 class="fw-bold mb-3">
-                        Assignment Information
-                    </h6>
-
-                    <div class="table-responsive">
-
-                        <table class="table table-bordered align-middle mb-4">
-
-                            <tbody>
-
-                                <tr>
-                                    <th class="bg-light" style="width: 35%;">
-                                        Employee
-                                    </th>
-                                    <td>
-                                        <div class="fw-semibold">
-                                            {{ assignment.employee.first_name }}
-                                            {{ assignment.employee.last_name }}
-                                        </div>
-                                        <small class="text-muted">
-                                            {{ assignment.employee.employee_id }}
-                                        </small>
-                                    </td>
-                                </tr>
-
-
-                                <tr>
-                                    <th class="bg-light">
-                                        Asset
-                                    </th>
-                                    <td>
-                                        <div class="fw-semibold">
-                                            {{ assignment.asset.name }}
-                                        </div>
-                                        <small class="text-muted">
-                                            {{ assignment.asset.asset_tag }}
-                                        </small>
-                                    </td>
-                                </tr>
-
-
-                                <tr>
-                                    <th class="bg-light">
-                                        Assigned Date
-                                    </th>
-                                    <td>
-                                        <i class="bi bi-calendar3 text-muted me-1"></i>
-                                        {{ assignment.assigned_date|date:"d M Y" }}
-                                    </td>
-                                </tr>
-
-
-                                <tr>
-                                    <th class="bg-light">
-                                        Return Date
-                                    </th>
-                                    <td>
-                                        {% if assignment.return_date %}
-                                            {{ assignment.return_date|date:"d M Y" }}
-                                        {% else %}
-                                            <span class="text-muted">
-                                                Not Returned
-                                            </span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-
-
-                                <tr>
-                                    <th class="bg-light">
-                                        Current Status
-                                    </th>
-                                    <td>
-
-                                        {% if assignment.return_date %}
-
-                                            <span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-2">
-                                                <i class="bi bi-check-circle me-1"></i>
-                                                Returned
-                                            </span>
-
-                                        {% else %}
-
-                                            <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis px-3 py-2">
-                                                <i class="bi bi-clock-history me-1"></i>
-                                                Active
-                                            </span>
-
-                                        {% endif %}
-
-                                    </td>
-                                </tr>
-
-                            </tbody>
-
-                        </table>
-
-                    </div>
-
-
-                    <!-- Actions -->
-                    {% if assignment.return_date %}
-
-                        <a
-                            href="{% url 'assignment_list' %}"
-                            class="btn btn-primary"
-                        >
-                            <i class="bi bi-arrow-left me-1"></i>
-                            Back to Assignments
-                        </a>
-
                     {% else %}
 
-                        <form method="POST">
+                        <!-- Assignment Summary Table -->
+                        <div class="table-responsive mb-4">
+                            <table class="table table-bordered align-middle mb-0">
+                                <tbody>
+                                    <tr>
+                                        <th class="bg-light" style="width: 35%;">Assignment #</th>
+                                        <td class="fw-semibold text-primary">{{ assignment.assignment_number }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th class="bg-light">Employee</th>
+                                        <td>
+                                            <div class="fw-semibold">{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</div>
+                                            <small class="text-muted">{{ assignment.employee.employee_id }}</small>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th class="bg-light">Asset</th>
+                                        <td>
+                                            <div class="fw-semibold">{{ assignment.asset.name }}</div>
+                                            <small class="text-muted">{{ assignment.asset.asset_tag }}</small>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th class="bg-light">Assigned Date / Condition</th>
+                                        <td>
+                                            <i class="bi bi-calendar3 text-muted me-1"></i>
+                                            {{ assignment.assigned_date|date:"d M Y" }}
+                                            &middot;
+                                            <span class="badge bg-light text-dark border">{{ assignment.get_assign_condition_display }}</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <form method="POST" id="assignmentReturnForm" novalidate>
                             {% csrf_token %}
 
+                            {% if form.non_field_errors %}
+                            <div class="alert alert-danger">
+                                {% for err in form.non_field_errors %}
+                                <div><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label for="{{ form.return_date.id_for_label }}" class="form-label fw-semibold">
+                                        {{ form.return_date.label }} <span class="text-danger">*</span>
+                                    </label>
+                                    {{ form.return_date }}
+                                    {% for err in form.return_date.errors %}
+                                    <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
+                                    {% endfor %}
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="{{ form.return_condition.id_for_label }}" class="form-label fw-semibold">
+                                        {{ form.return_condition.label }} <span class="text-danger">*</span>
+                                    </label>
+                                    {{ form.return_condition }}
+                                    {% for err in form.return_condition.errors %}
+                                    <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div id="damagedFollowupBox" class="alert alert-warning border mb-3 d-none">
+                                <div class="fw-semibold mb-2">
+                                    <i class="bi bi-tools me-1"></i>
+                                    Damaged Return Handling
+                                </div>
+                                <p class="small mb-2">
+                                    Returning an asset as <strong>Damaged / Needs Maintenance</strong> will keep it out of <strong>Available</strong> stock and set its status to <strong>Maintenance</strong>.
+                                </p>
+                                {% for radio in form.damaged_followup %}
+                                <div class="form-check mb-1">
+                                    {{ radio.tag }}
+                                    <label class="form-check-label small fw-semibold" for="{{ radio.id_for_label }}">
+                                        {{ radio.choice_label }}
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="mb-4">
+                                <label for="{{ form.return_notes.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.return_notes.label }}
+                                </label>
+                                {{ form.return_notes }}
+                                {% for err in form.return_notes.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
+                                {% endfor %}
+                            </div>
+
                             <div class="border-top pt-4">
-
                                 <div class="d-flex flex-wrap gap-2">
-
                                     <button type="submit" class="btn btn-warning px-4">
                                         <i class="bi bi-box-arrow-in-left me-1"></i>
                                         Confirm Return
                                     </button>
-
-                                    <a
-                                        href="{% url 'assignment_list' %}"
-                                        class="btn btn-outline-secondary px-4"
-                                    >
+                                    <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary px-4">
                                         <i class="bi bi-x-circle me-1"></i>
                                         Cancel
                                     </a>
-
                                 </div>
-
-                                <small class="text-muted d-block mt-3">
-                                    <i class="bi bi-info-circle me-1"></i>
-                                    Confirming will mark this assignment as returned.
-                                </small>
-
                             </div>
-
                         </form>
 
                     {% endif %}
@@ -240,4 +194,25 @@
 
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const condSelect = document.getElementById("{{ form.return_condition.id_for_label }}");
+    const followupBox = document.getElementById("damagedFollowupBox");
+    if (!condSelect || !followupBox) return;
+
+    function toggleFollowup() {
+        if (condSelect.value === "damaged") {
+            followupBox.classList.remove("d-none");
+        } else {
+            followupBox.classList.add("d-none");
+        }
+    }
+
+    condSelect.addEventListener("change", toggleFollowup);
+    toggleFollowup();
+});
+</script>
 {% endblock %}

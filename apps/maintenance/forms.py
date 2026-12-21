@@ -7,6 +7,7 @@ from apps.assignments.models import Assignment
 from apps.warranty_repairs.models import RepairRequest
 
 from .models import MaintenanceRecord
+from .services import asset_has_pending_damaged_return
 
 
 class MaintenanceCreateForm(forms.ModelForm):
@@ -133,13 +134,25 @@ class MaintenanceCreateForm(forms.ModelForm):
                 "Selected repair request belongs to a different asset.",
             )
         elif asset and asset.status == "maintenance":
-            if not (
+            has_active_repair = bool(
                 repair_request
                 and repair_request.status in RepairRequest.ACTIVE_EXECUTION_STATUSES
-            ):
+            )
+            has_open_repair = RepairRequest.objects.filter(
+                asset=asset, status__in=RepairRequest.OPEN_STATUSES
+            ).exists()
+            has_open_maint = MaintenanceRecord.objects.filter(
+                asset=asset, status__in=MaintenanceRecord.OPEN_STATUSES
+            ).exists()
+            if has_open_maint or (has_open_repair and not has_active_repair):
                 self.add_error(
                     "asset",
-                    "Only available assets (or assets under a linked active repair request) can enter maintenance.",
+                    "An open maintenance or repair workflow already exists for this asset.",
+                )
+            elif not has_active_repair and not asset_has_pending_damaged_return(asset):
+                self.add_error(
+                    "asset",
+                    "Only available assets can enter maintenance.",
                 )
 
         if status == "in_progress" and not start_date:

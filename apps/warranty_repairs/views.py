@@ -751,11 +751,19 @@ def repair_create(request):
     initial = {}
     asset_param = request.GET.get("asset")
     ticket_param = request.GET.get("ticket")
+    employee_param = request.GET.get("employee")
 
     if asset_param and asset_param.isdigit():
         asset_obj = Asset.objects.filter(pk=int(asset_param)).first()
         if asset_obj:
             initial["asset"] = asset_obj.pk
+
+    if employee_param and employee_param.isdigit():
+        from apps.employees.models import Employee
+
+        emp_obj = Employee.objects.filter(pk=int(employee_param)).first()
+        if emp_obj:
+            initial["employee"] = emp_obj.pk
 
     if ticket_param and ticket_param.isdigit():
         ticket_obj = (

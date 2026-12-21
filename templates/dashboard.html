@@ -642,6 +642,11 @@
                             <div class="stat-number">
                                 {{ active_assignments }}
                             </div>
+                            {% if overdue_assignments and perms.assignments.view_assignment %}
+                            <a href="{% url 'assignment_list' %}?status=overdue" class="small text-danger fw-semibold text-decoration-none">
+                                {{ overdue_assignments }} overdue
+                            </a>
+                            {% endif %}
                         </div>
 
                         <div class="stat-icon icon-amber">
@@ -807,6 +812,8 @@
                         <td>
                             {% if assignment.return_date %}
                                 <span class="status-badge badge-returned">Returned</span>
+                            {% elif assignment.is_overdue %}
+                                <span class="status-badge bg-danger bg-opacity-10 text-danger">Overdue</span>
                             {% else %}
                                 <span class="status-badge badge-active">Active</span>
                             {% endif %}

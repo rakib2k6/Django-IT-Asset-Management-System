@@ -34,6 +34,17 @@
                 <i class="bi bi-arrow-left me-1"></i>
                 All Assets
             </a>
+            {% if asset.status == "available" and perms.assignments.add_assignment %}
+            <a href="{% url 'assignment_create' %}?asset={{ asset.pk }}" class="btn btn-primary">
+                <i class="bi bi-person-plus me-1"></i>
+                Assign Asset
+            </a>
+            {% elif active_assignment and perms.assignments.change_assignment %}
+            <a href="{% url 'assignment_return' active_assignment.pk %}" class="btn btn-success">
+                <i class="bi bi-box-arrow-in-left me-1"></i>
+                Return Asset
+            </a>
+            {% endif %}
             {% if perms.warranty_repairs.add_assetwarranty %}
             <a href="{% url 'warranty_repairs:warranty_create' %}?asset={{ asset.pk }}" class="btn btn-outline-primary">
                 <i class="bi bi-shield-plus me-1"></i>
@@ -248,23 +259,41 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th class="ps-4">Employee</th>
+                            <th class="ps-4">Assignment #</th>
+                            <th>Employee</th>
                             <th>Department</th>
-                            <th>Assigned Date</th>
-                            <th>Return Date</th>
+                            <th>Assigned / Expected</th>
+                            <th>Return / Condition</th>
                             <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for assign in assignments %}
                         <tr>
-                            <td class="ps-4 fw-semibold">{{ assign.employee }}</td>
+                            <td class="ps-4 fw-bold">
+                                <a href="{% url 'assignment_detail' assign.pk %}" class="text-primary text-decoration-none">
+                                    {{ assign.assignment_number }}
+                                </a>
+                            </td>
+                            <td class="fw-semibold">{{ assign.employee }}</td>
                             <td class="small text-muted">{{ assign.employee.department }}</td>
-                            <td class="small">{{ assign.assigned_date|date:"Y-m-d" }}</td>
-                            <td class="small">{{ assign.return_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td class="small">
+                                <div>{{ assign.assigned_date|date:"Y-m-d" }}</div>
+                                {% if assign.expected_return_date %}<div class="text-muted">Due: {{ assign.expected_return_date|date:"Y-m-d" }}</div>{% endif %}
+                            </td>
+                            <td class="small">
+                                {% if assign.return_date %}
+                                    <div>{{ assign.return_date|date:"Y-m-d" }}</div>
+                                    {% if assign.return_condition %}<span class="text-muted">{{ assign.get_return_condition_display }}</span>{% endif %}
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if assign.return_date %}
                                 <span class="badge rounded-pill bg-success bg-opacity-10 text-success">Returned</span>
+                                {% elif assign.is_overdue %}
+                                <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger">Overdue</span>
                                 {% else %}
                                 <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">Active</span>
                                 {% endif %}

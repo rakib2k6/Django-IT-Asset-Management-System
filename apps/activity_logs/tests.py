@@ -350,7 +350,23 @@ class AuditLogPhase5And6IntegrationTests(TestCase):
         self.client.post(reverse("assignment_return", args=[assignment.pk]))
         self.assertEqual(AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_RETURN).count(), 1)
 
+        # Returned assignment history must NOT be deleted
         self.client.post(reverse("assignment_delete", args=[assignment.pk]))
+        self.assertTrue(Assignment.objects.filter(pk=assignment.pk).exists())
+        self.assertEqual(AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_DELETE).count(), 0)
+
+        # Active assignment deletion (administrative correction) is allowed and audited
+        self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.employee.pk,
+                "asset": self.asset.pk,
+                "assigned_date": "2026-12-13",
+                "notes": "Mistaken active entry",
+            },
+        )
+        active_entry = Assignment.objects.get(return_date__isnull=True)
+        self.client.post(reverse("assignment_delete", args=[active_entry.pk]))
         self.assertEqual(AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_DELETE).count(), 1)
 
     def test_maintenance_create_update_complete_and_delete_audit_logs(self):

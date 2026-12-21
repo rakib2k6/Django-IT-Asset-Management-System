@@ -37,6 +37,14 @@
 
             <div class="card-body p-4">
 
+                {% if active_holding_count %}
+                    <div class="alert alert-info mb-3">
+                        <i class="bi bi-info-circle-fill me-2"></i>
+                        This employee currently holds <strong>{{ active_holding_count }}</strong> active asset assignment(s).
+                        Process all asset returns before setting status to <strong>Inactive</strong>.
+                    </div>
+                {% endif %}
+
                 <form method="POST">
                     {% csrf_token %}
 

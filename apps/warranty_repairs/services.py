@@ -124,7 +124,7 @@ def create_repair_request_atomic(form, user, request=None):
                 raise ValidationError({
                     "asset": "This asset has an active assignment. Return the asset before starting or dispatching a repair."
                 })
-            if asset.status != "available":
+            if asset.status not in ("available", "maintenance"):
                 raise ValidationError({"asset": "Only available assets can enter active repair execution."})
 
         if asset.status == "retired":

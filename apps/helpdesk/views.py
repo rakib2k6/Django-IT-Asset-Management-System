@@ -682,6 +682,19 @@ def ticket_detail(request, pk):
         else []
     )
 
+    active_asset_assignment = None
+    can_view_custodian = bool(
+        ticket.asset_id and (is_manager or request.user.has_perm("assignments.view_assignment"))
+    )
+    if can_view_custodian:
+        from apps.assignments.models import Assignment
+
+        active_asset_assignment = (
+            Assignment.objects.filter(asset_id=ticket.asset_id, return_date__isnull=True)
+            .select_related("employee")
+            .first()
+        )
+
     return render(
         request,
         "helpdesk/ticket_detail.html",
@@ -700,5 +713,7 @@ def ticket_detail(request, pk):
             "status_choices": allowed_status_choices,
             "priority_choices": SupportTicket.PRIORITY_CHOICES,
             "linked_repairs": linked_repairs,
+            "can_view_custodian": can_view_custodian,
+            "active_asset_assignment": active_asset_assignment,
         }
     )

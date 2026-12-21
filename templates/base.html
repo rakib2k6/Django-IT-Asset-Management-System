@@ -160,12 +160,12 @@
                 {% if perms.assignments.view_assignment %}
                 <li>
                     <a href="{% url 'assignment_list' %}"
-                       class="sidebar-link {% if not app_name and url_name == 'assignment_list' or not app_name and url_name == 'assignment_create' or not app_name and url_name == 'assignment_update' or not app_name and url_name == 'assignment_return' or not app_name and url_name == 'assignment_delete' %}active{% endif %}"
+                       class="sidebar-link {% if not app_name and url_name == 'assignment_list' or not app_name and url_name == 'assignment_detail' or not app_name and url_name == 'assignment_create' or not app_name and url_name == 'assignment_update' or not app_name and url_name == 'assignment_return' or not app_name and url_name == 'assignment_delete' %}active{% endif %}"
                        title="Assignments"
                        data-bs-toggle="tooltip"
                        data-bs-placement="right"
                        data-bs-title="Assignments"
-                       {% if not app_name and url_name == 'assignment_list' or not app_name and url_name == 'assignment_create' or not app_name and url_name == 'assignment_update' or not app_name and url_name == 'assignment_return' or not app_name and url_name == 'assignment_delete' %}aria-current="page"{% endif %}>
+                       {% if not app_name and url_name == 'assignment_list' or not app_name and url_name == 'assignment_detail' or not app_name and url_name == 'assignment_create' or not app_name and url_name == 'assignment_update' or not app_name and url_name == 'assignment_return' or not app_name and url_name == 'assignment_delete' %}aria-current="page"{% endif %}>
                         <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
                         <span class="sidebar-link-text">Assignments</span>
                     </a>

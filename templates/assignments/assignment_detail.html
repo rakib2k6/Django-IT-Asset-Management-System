@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}{{ assignment.assignment_number|default:"Assignment" }} | ITAMS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <span class="text-primary fw-semibold small text-uppercase">
+                Assignment Custody Record
+            </span>
+            <h2 class="fw-bold text-dark mb-1 mt-1 d-flex flex-wrap align-items-center gap-2">
+                <span><i class="bi bi-arrow-left-right me-2 text-primary"></i>{{ assignment.assignment_number }}</span>
+                {% if assignment.return_date %}
+                    <span class="badge rounded-pill bg-success bg-opacity-10 text-success fs-6">Returned</span>
+                {% elif assignment.is_overdue %}
+                    <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger fs-6">Overdue</span>
+                {% else %}
+                    <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning-emphasis fs-6">Active</span>
+                {% endif %}
+            </h2>
+            <p class="text-muted mb-0">
+                Asset:
+                {% if perms.assets.view_asset %}
+                <a href="{% url 'asset_detail' assignment.asset.pk %}" class="fw-semibold text-decoration-none">{{ assignment.asset.asset_tag }}</a>
+                {% else %}
+                <strong>{{ assignment.asset.asset_tag }}</strong>
+                {% endif %}
+                &mdash; {{ assignment.asset.name }}
+                &middot; Current Asset Status: <strong>{{ assignment.asset.get_status_display }}</strong>
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>All Assignments
+            </a>
+            {% if perms.assignments.change_assignment %}
+                {% if not assignment.return_date %}
+                <a href="{% url 'assignment_return' assignment.pk %}" class="btn btn-success">
+                    <i class="bi bi-box-arrow-in-left me-1"></i>Return Asset
+                </a>
+                <a href="{% url 'assignment_update' assignment.pk %}" class="btn btn-warning">
+                    <i class="bi bi-pencil me-1"></i>Edit
+                </a>
+                {% else %}
+                <a href="{% url 'assignment_update' assignment.pk %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-journal-text me-1"></i>Edit Notes
+                </a>
+                {% endif %}
+            {% endif %}
+            {% if perms.assignments.delete_assignment and not assignment.return_date %}
+            <a href="{% url 'assignment_delete' assignment.pk %}" class="btn btn-outline-danger">
+                <i class="bi bi-trash me-1"></i>Delete Mistaken Entry
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Handover / Custody Details -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-clipboard-check text-primary me-2"></i>
+                        Assignment &amp; Handover Details
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-5 text-muted small">Assignment Number</dt>
+                        <dd class="col-7 fw-bold text-primary">{{ assignment.assignment_number }}</dd>
+
+                        <dt class="col-5 text-muted small">Employee</dt>
+                        <dd class="col-7">
+                            {% if perms.employees.view_employee %}
+                            <a href="{% url 'employee_detail' assignment.employee.pk %}" class="fw-semibold text-decoration-none">
+                                {{ assignment.employee.employee_id }} &mdash; {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}
+                            </a>
+                            {% else %}
+                            {{ assignment.employee.employee_id }} &mdash; {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}
+                            {% endif %}
+                            <div class="text-muted small">{{ assignment.employee.department }}</div>
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Asset</dt>
+                        <dd class="col-7">
+                            {% if perms.assets.view_asset %}
+                            <a href="{% url 'asset_detail' assignment.asset.pk %}" class="fw-semibold text-decoration-none">
+                                {{ assignment.asset.asset_tag }} &mdash; {{ assignment.asset.name }}
+                            </a>
+                            {% else %}
+                            {{ assignment.asset.asset_tag }} &mdash; {{ assignment.asset.name }}
+                            {% endif %}
+                            <div class="text-muted small">{{ assignment.asset.category.name }}</div>
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Assigned Date</dt>
+                        <dd class="col-7">{{ assignment.assigned_date|date:"d M Y" }}</dd>
+
+                        <dt class="col-5 text-muted small">Expected Return Date</dt>
+                        <dd class="col-7">
+                            {% if assignment.expected_return_date %}
+                                {{ assignment.expected_return_date|date:"d M Y" }}
+                                {% if assignment.is_overdue %}
+                                    <span class="badge bg-danger bg-opacity-10 text-danger ms-1">Overdue</span>
+                                {% endif %}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Assignment Condition</dt>
+                        <dd class="col-7">
+                            <span class="badge bg-light text-dark border">{{ assignment.get_assign_condition_display }}</span>
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Assigned By</dt>
+                        <dd class="col-7">{% if assignment.assigned_by %}{{ assignment.assigned_by.username }}{% else %}—{% endif %}</dd>
+
+                        <dt class="col-5 text-muted small">Assignment Notes</dt>
+                        <dd class="col-7">{{ assignment.notes|default:"—"|linebreaksbr }}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <!-- Return Accountability -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-box-arrow-in-left text-primary me-2"></i>
+                        Return Accountability
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <dl class="row mb-0">
+                        <dt class="col-5 text-muted small">Assignment Status</dt>
+                        <dd class="col-7 fw-semibold">
+                            {% if assignment.return_date %}Returned{% else %}Active Custody{% endif %}
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Return Date</dt>
+                        <dd class="col-7">
+                            {% if assignment.return_date %}{{ assignment.return_date|date:"d M Y" }}{% else %}Not Returned{% endif %}
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Return Condition</dt>
+                        <dd class="col-7">
+                            {% if assignment.return_condition %}
+                                <span class="badge rounded-pill {% if assignment.return_condition == 'damaged' %}bg-danger bg-opacity-10 text-danger{% elif assignment.return_condition == 'fair' %}bg-warning bg-opacity-10 text-warning-emphasis{% else %}bg-success bg-opacity-10 text-success{% endif %}">
+                                    {{ assignment.get_return_condition_display }}
+                                </span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </dd>
+
+                        <dt class="col-5 text-muted small">Returned By (Processed)</dt>
+                        <dd class="col-7">{% if assignment.returned_by %}{{ assignment.returned_by.username }}{% else %}—{% endif %}</dd>
+
+                        <dt class="col-5 text-muted small">Return Notes</dt>
+                        <dd class="col-7">{{ assignment.return_notes|default:"—"|linebreaksbr }}</dd>
+
+                        <dt class="col-5 text-muted small">Record Created / Updated</dt>
+                        <dd class="col-7 small text-muted">
+                            {{ assignment.created_at|date:"d M Y H:i" }} &middot; Updated {{ assignment.updated_at|date:"d M Y H:i" }}
+                        </dd>
+                    </dl>
+                    {% if assignment.return_date %}
+                    <div class="alert alert-light border small text-muted mb-0 mt-3">
+                        <i class="bi bi-shield-lock me-1"></i>
+                        Returned custody history is locked and protected from deletion.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

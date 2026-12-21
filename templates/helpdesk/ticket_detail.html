@@ -70,8 +70,33 @@
 
                         <div class="col-md-6">
                             <strong>Asset:</strong><br>
-                            {{ ticket.asset|default:"Not specified" }}
+                            {% if ticket.asset and perms.assets.view_asset %}
+                                <a href="{% url 'asset_detail' ticket.asset.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ ticket.asset }}
+                                </a>
+                            {% else %}
+                                {{ ticket.asset|default:"Not specified" }}
+                            {% endif %}
                         </div>
+
+                        {% if can_view_custodian %}
+                        <div class="col-md-6">
+                            <strong>Current Asset Custodian:</strong><br>
+                            {% if active_asset_assignment %}
+                                {% if perms.assignments.view_assignment %}
+                                <a href="{% url 'assignment_detail' active_asset_assignment.pk %}" class="badge rounded-pill bg-primary bg-opacity-10 text-primary text-decoration-none">
+                                    {{ active_asset_assignment.employee.employee_id }} &mdash; {{ active_asset_assignment.employee.first_name }} {{ active_asset_assignment.employee.last_name }}
+                                </a>
+                                {% else %}
+                                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">
+                                    {{ active_asset_assignment.employee.employee_id }} &mdash; {{ active_asset_assignment.employee.first_name }} {{ active_asset_assignment.employee.last_name }}
+                                </span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted">Currently Unassigned</span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
 
                         <div class="col-md-6">
                             <strong>Category:</strong><br>

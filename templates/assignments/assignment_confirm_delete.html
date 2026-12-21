@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 
-{% block title %}Delete Assignment | ITAMS{% endblock %}
+{% block title %}
+{% if is_returned %}Protected Assignment History{% else %}Administrative Assignment Correction{% endif %} | ITAMS
+{% endblock %}
 
 {% block content %}
 
@@ -11,37 +13,95 @@
 
             <div class="card border-0 shadow-sm mt-3">
 
+                {% if is_returned %}
                 <div class="card-header bg-white text-center py-4">
-                    <div class="text-danger mb-3">
-                        <i class="bi bi-exclamation-triangle-fill" style="font-size: 3rem;"></i>
+                    <div class="text-secondary mb-3">
+                        <i class="bi bi-shield-lock-fill" style="font-size: 3rem;"></i>
                     </div>
-                    <h3 class="fw-bold text-danger mb-1">Delete Assignment?</h3>
+                    <h3 class="fw-bold text-dark mb-1">Returned History Protected</h3>
                     <p class="text-muted mb-0">
-                        Please confirm before deleting this assignment record.
+                        {{ assignment.assignment_number }} has already been returned and cannot be deleted.
                     </p>
                 </div>
 
                 <div class="card-body p-4">
-                    <div class="alert alert-warning">
-                        <i class="bi bi-info-circle-fill me-2"></i>
-                        This action cannot be undone.
-                        {% if not assignment.return_date %}
-                            Deleting an active assignment will also return the asset status to Available if no other active assignment exists.
-                        {% endif %}
+                    <div class="alert alert-danger">
+                        <i class="bi bi-lock-fill me-2"></i>
+                        Returned assignment history is permanent for asset custody accountability and audit traceability.
                     </div>
 
                     <div class="bg-light rounded-3 p-3 mb-4">
                         <div class="row mb-2">
+                            <div class="col-5 text-muted">Assignment #</div>
+                            <div class="col-7 fw-bold text-primary">{{ assignment.assignment_number }}</div>
+                        </div>
+                        <hr class="my-2">
+                        <div class="row mb-2">
                             <div class="col-5 text-muted">Employee</div>
                             <div class="col-7 fw-semibold">
-                                {{ assignment.employee.employee_id }} - {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}
+                                {{ assignment.employee.employee_id }} &mdash; {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}
                             </div>
                         </div>
                         <hr class="my-2">
                         <div class="row mb-2">
                             <div class="col-5 text-muted">Asset</div>
                             <div class="col-7 fw-semibold">
-                                {{ assignment.asset.asset_tag }} - {{ assignment.asset.name }}
+                                {{ assignment.asset.asset_tag }} &mdash; {{ assignment.asset.name }}
+                            </div>
+                        </div>
+                        <hr class="my-2">
+                        <div class="row">
+                            <div class="col-5 text-muted">Returned On</div>
+                            <div class="col-7">{{ assignment.return_date|date:"d M Y" }}</div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                        <a href="{% url 'assignment_detail' assignment.pk %}" class="btn btn-primary px-4">
+                            <i class="bi bi-eye me-1"></i>
+                            View Assignment Details
+                        </a>
+                        <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary px-4">
+                            <i class="bi bi-arrow-left me-1"></i>
+                            Back to Assignments
+                        </a>
+                    </div>
+                </div>
+                {% else %}
+                <div class="card-header bg-white text-center py-4">
+                    <div class="text-danger mb-3">
+                        <i class="bi bi-exclamation-triangle-fill" style="font-size: 3rem;"></i>
+                    </div>
+                    <h3 class="fw-bold text-danger mb-1">Remove Active Assignment?</h3>
+                    <p class="text-muted mb-0">
+                        Administrative correction for mistakenly created active assignment {{ assignment.assignment_number }}.
+                    </p>
+                </div>
+
+                <div class="card-body p-4">
+                    <div class="alert alert-warning">
+                        <i class="bi bi-info-circle-fill me-2"></i>
+                        If the employee actually received and returned this equipment, use <strong>Return Asset</strong> instead so custody history is preserved.
+                        Deleting this active assignment will permanently remove it and restore the asset to Available if no maintenance/repair holds it.
+                    </div>
+
+                    <div class="bg-light rounded-3 p-3 mb-4">
+                        <div class="row mb-2">
+                            <div class="col-5 text-muted">Assignment #</div>
+                            <div class="col-7 fw-bold text-primary">{{ assignment.assignment_number }}</div>
+                        </div>
+                        <hr class="my-2">
+                        <div class="row mb-2">
+                            <div class="col-5 text-muted">Employee</div>
+                            <div class="col-7 fw-semibold">
+                                {{ assignment.employee.employee_id }} &mdash; {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}
+                            </div>
+                        </div>
+                        <hr class="my-2">
+                        <div class="row mb-2">
+                            <div class="col-5 text-muted">Asset</div>
+                            <div class="col-7 fw-semibold">
+                                {{ assignment.asset.asset_tag }} &mdash; {{ assignment.asset.name }}
                             </div>
                         </div>
                         <hr class="my-2">
@@ -53,10 +113,29 @@
 
                     <form method="POST">
                         {% csrf_token %}
+                        <div class="mb-3">
+                            <label for="id_correction_reason" class="form-label fw-semibold small text-muted">
+                                Correction Reason (Optional)
+                            </label>
+                            <input
+                                type="text"
+                                name="correction_reason"
+                                id="id_correction_reason"
+                                class="form-control"
+                                maxlength="255"
+                                placeholder="e.g., Created on wrong asset tag by mistake"
+                            >
+                        </div>
                         <div class="d-flex flex-wrap justify-content-center gap-2">
+                            {% if perms.assignments.change_assignment %}
+                            <a href="{% url 'assignment_return' assignment.pk %}" class="btn btn-success px-3">
+                                <i class="bi bi-box-arrow-in-left me-1"></i>
+                                Return Asset Instead
+                            </a>
+                            {% endif %}
                             <button type="submit" class="btn btn-danger px-4">
                                 <i class="bi bi-trash me-1"></i>
-                                Yes, Delete Assignment
+                                Yes, Delete Active Assignment
                             </button>
                             <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary px-4">
                                 <i class="bi bi-x-circle me-1"></i>
@@ -65,6 +144,7 @@
                         </div>
                     </form>
                 </div>
+                {% endif %}
 
             </div>
 

@@ -60,12 +60,22 @@ def dashboard(request):
         maintenance_percentage = 0
         retired_percentage = 0
 
+    today = timezone.localdate()
+
     # Assignment Statistics
     assignment_stats = Assignment.objects.aggregate(
         total_assignments=Count("id"),
         active_assignments=Count(
             "id",
             filter=Q(return_date__isnull=True)
+        ),
+        overdue_assignments=Count(
+            "id",
+            filter=Q(
+                return_date__isnull=True,
+                expected_return_date__isnull=False,
+                expected_return_date__lt=today,
+            ),
         ),
         returned_assignments=Count(
             "id",
@@ -80,7 +90,6 @@ def dashboard(request):
         .order_by("-assigned_date", "-created_at")[:5]
     )
 
-    today = timezone.localdate()
     in_30_days = today + timedelta(days=30)
     can_view_warranties = request.user.has_perm("warranty_repairs.view_assetwarranty")
     can_view_claims = request.user.has_perm("warranty_repairs.view_warrantyclaim")
@@ -126,6 +135,7 @@ def dashboard(request):
         "retired_percentage": retired_percentage,
         "total_assignments": assignment_stats["total_assignments"],
         "active_assignments": assignment_stats["active_assignments"],
+        "overdue_assignments": assignment_stats["overdue_assignments"],
         "returned_assignments": assignment_stats["returned_assignments"],
 
         "recent_assignments": recent_assignments,

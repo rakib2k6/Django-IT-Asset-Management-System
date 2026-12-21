@@ -3,6 +3,7 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import ProtectedError, Q
@@ -11,22 +12,12 @@ from django.shortcuts import render, redirect, get_object_or_404
 from apps.activity_logs.models import AuditLog
 from apps.activity_logs.services import (
     capture_model_snapshot,
-    compute_field_changes,
     log_activity,
 )
 
 from .forms import EmployeeForm
 from .models import Employee
-
-EMPLOYEE_AUDIT_FIELDS = (
-    "employee_id",
-    "first_name",
-    "last_name",
-    "email",
-    "phone",
-    "department",
-    "status",
-)
+from .services import EMPLOYEE_AUDIT_FIELDS, update_employee_atomic
 
 
 @login_required
@@ -95,13 +86,27 @@ def employee_list(request):
 def employee_detail(request, pk):
     employee = get_object_or_404(Employee.objects.select_related("user"), pk=pk)
 
-    assignments = (
-        employee.assignments.select_related("asset", "asset__category").order_by(
-            "-assigned_date", "-created_at"
-        )
-        if request.user.is_superuser or request.user.has_perm("assignments.view_assignment")
-        else []
+    can_view_assignments = (
+        request.user.is_superuser
+        or request.user.has_perm("assignments.view_assignment")
     )
+    if can_view_assignments:
+        assignments_qs = employee.assignments.select_related(
+            "asset", "asset__category"
+        ).order_by("-assigned_date", "-created_at")
+        active_assignments_count = employee.assignments.filter(
+            return_date__isnull=True
+        ).count()
+        returned_assignments_count = employee.assignments.filter(
+            return_date__isnull=False
+        ).count()
+        total_assignments_count = active_assignments_count + returned_assignments_count
+        assignments = list(assignments_qs)
+    else:
+        assignments = []
+        active_assignments_count = 0
+        returned_assignments_count = 0
+        total_assignments_count = 0
     tickets = (
         employee.support_tickets.select_related("asset", "assigned_to").order_by(
             "-created_at"
@@ -123,6 +128,9 @@ def employee_detail(request, pk):
         {
             "employee": employee,
             "assignments": assignments,
+            "active_assignments_count": active_assignments_count,
+            "returned_assignments_count": returned_assignments_count,
+            "total_assignments_count": total_assignments_count,
             "tickets": tickets,
             "repairs": repairs,
         },
@@ -176,36 +184,36 @@ def employee_update(request, pk):
     employee = get_object_or_404(Employee, pk=pk)
 
     if request.method == "POST":
-        before_snapshot = capture_model_snapshot(employee, EMPLOYEE_AUDIT_FIELDS)
         form = EmployeeForm(request.POST, instance=employee)
 
         if form.is_valid():
-            with transaction.atomic():
-                updated = form.save()
-                diff = compute_field_changes(
-                    before_snapshot, updated, EMPLOYEE_AUDIT_FIELDS
-                )
-                log_activity(
+            try:
+                updated = update_employee_atomic(
+                    employee.pk,
+                    form,
                     user=request.user,
-                    action=AuditLog.ACTION_UPDATE,
-                    module="Employee",
-                    instance=updated,
-                    description=f"Updated employee {updated.employee_id} ({updated.first_name} {updated.last_name}).",
-                    changes=diff,
                     request=request,
                 )
-            messages.success(
-                request,
-                f"Employee '{updated.employee_id}' updated successfully.",
-            )
-            return redirect("employee_list")
+            except ValidationError as exc:
+                for field, msgs in exc.message_dict.items():
+                    for msg in msgs:
+                        form.add_error(field if field in form.fields else None, msg)
+            else:
+                messages.success(
+                    request,
+                    f"Employee '{updated.employee_id}' updated successfully.",
+                )
+                return redirect("employee_list")
 
     else:
         form = EmployeeForm(instance=employee)
 
+    active_holding_count = employee.assignments.filter(return_date__isnull=True).count()
     context = {
         "form": form,
         "title": "Update Employee",
+        "employee": employee,
+        "active_holding_count": active_holding_count,
     }
 
     return render(request, "employees/employee_form.html", context)
