@@ -172,56 +172,59 @@
                 </li>
                 {% endif %}
 
-                <!-- IT Helpdesk -->
+                <!-- Helpdesk -->
                 {% if request.user.is_superuser or perms.helpdesk.view_supportticket or perms.helpdesk.add_supportticket %}
                 <li>
                     <a href="{% url 'helpdesk:ticket_list' %}"
                        class="sidebar-link {% if app_name == 'helpdesk' %}active{% endif %}"
-                       title="IT Helpdesk"
+                       title="Helpdesk"
                        data-bs-toggle="tooltip"
                        data-bs-placement="right"
-                       data-bs-title="IT Helpdesk"
+                       data-bs-title="Helpdesk"
                        {% if app_name == 'helpdesk' %}aria-current="page"{% endif %}>
                         <i class="bi bi-headset" aria-hidden="true"></i>
-                        <span class="sidebar-link-text">IT Helpdesk</span>
+                        <span class="sidebar-link-text">Helpdesk</span>
                     </a>
                 </li>
                 {% endif %}
 
+                <!-- Maintenance Management -->
                 {% if perms.maintenance.view_maintenancerecord %}
                 <li>
                     <a href="{% url 'maintenance:maintenance_list' %}"
                        class="sidebar-link {% if app_name == 'maintenance' %}active{% endif %}"
-                       title="Maintenance"
+                       title="Maintenance Management"
                        data-bs-toggle="tooltip"
                        data-bs-placement="right"
-                       data-bs-title="Maintenance"
+                       data-bs-title="Maintenance Management"
                        {% if app_name == 'maintenance' %}aria-current="page"{% endif %}>
                         <i class="bi bi-tools" aria-hidden="true"></i>
-                        <span class="sidebar-link-text">Maintenance</span>
+                        <span class="sidebar-link-text">Maintenance Management</span>
                     </a>
                 </li>
                 {% endif %}
 
-                {% if perms.warranty_repairs.view_assetwarranty or perms.warranty_repairs.view_warrantyclaim or perms.warranty_repairs.view_repairrequest %}
+                <!-- Warranty & Claims -->
+                {% if perms.warranty_repairs.view_assetwarranty or perms.warranty_repairs.view_warrantyclaim %}
                 <li>
                     <button type="button"
-                            class="sidebar-link sidebar-dropdown-toggle w-100 border-0 text-start {% if app_name == 'warranty_repairs' %}active{% endif %}"
+                            class="sidebar-link sidebar-dropdown-toggle w-100 border-0 text-start {% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' or app_name == 'warranty_repairs' and url_name == 'claim_list' or app_name == 'warranty_repairs' and url_name == 'claim_create' or app_name == 'warranty_repairs' and url_name == 'claim_detail' or app_name == 'warranty_repairs' and url_name == 'claim_update' %}active{% endif %}"
                             data-bs-toggle="collapse"
-                            data-bs-target="#warrantyRepairsSubmenu"
-                            aria-expanded="{% if app_name == 'warranty_repairs' %}true{% else %}false{% endif %}"
-                            aria-controls="warrantyRepairsSubmenu"
-                            title="Warranty &amp; Repairs">
+                            data-bs-target="#warrantyClaimsSubmenu"
+                            aria-expanded="{% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' or app_name == 'warranty_repairs' and url_name == 'claim_list' or app_name == 'warranty_repairs' and url_name == 'claim_create' or app_name == 'warranty_repairs' and url_name == 'claim_detail' or app_name == 'warranty_repairs' and url_name == 'claim_update' %}true{% else %}false{% endif %}"
+                            aria-controls="warrantyClaimsSubmenu"
+                            title="Warranty &amp; Claims">
                         <i class="bi bi-shield-check" aria-hidden="true"></i>
-                        <span class="sidebar-link-text flex-grow-1">Warranty &amp; Repairs</span>
+                        <span class="sidebar-link-text flex-grow-1">Warranty &amp; Claims</span>
                         <i class="bi bi-chevron-down sidebar-chevron" aria-hidden="true"></i>
                     </button>
-                    <ul class="sidebar-submenu collapse {% if app_name == 'warranty_repairs' %}show{% endif %}"
-                        id="warrantyRepairsSubmenu">
+                    <ul class="sidebar-submenu collapse {% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' or app_name == 'warranty_repairs' and url_name == 'claim_list' or app_name == 'warranty_repairs' and url_name == 'claim_create' or app_name == 'warranty_repairs' and url_name == 'claim_detail' or app_name == 'warranty_repairs' and url_name == 'claim_update' %}show{% endif %}"
+                        id="warrantyClaimsSubmenu">
                         {% if perms.warranty_repairs.view_assetwarranty %}
                         <li>
                             <a href="{% url 'warranty_repairs:warranty_list' %}"
-                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' %}active{% endif %}">
+                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' %}active{% endif %}"
+                               {% if app_name == 'warranty_repairs' and url_name == 'warranty_list' or app_name == 'warranty_repairs' and url_name == 'warranty_create' or app_name == 'warranty_repairs' and url_name == 'warranty_detail' or app_name == 'warranty_repairs' and url_name == 'warranty_update' or app_name == 'warranty_repairs' and url_name == 'warranty_delete' %}aria-current="page"{% endif %}>
                                 <i class="bi bi-shield" aria-hidden="true"></i>
                                 <span>Warranty Management</span>
                             </a>
@@ -230,29 +233,44 @@
                         {% if perms.warranty_repairs.view_warrantyclaim %}
                         <li>
                             <a href="{% url 'warranty_repairs:claim_list' %}"
-                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'claim_list' or app_name == 'warranty_repairs' and url_name == 'claim_create' or app_name == 'warranty_repairs' and url_name == 'claim_detail' or app_name == 'warranty_repairs' and url_name == 'claim_update' %}active{% endif %}">
+                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'claim_list' or app_name == 'warranty_repairs' and url_name == 'claim_create' or app_name == 'warranty_repairs' and url_name == 'claim_detail' or app_name == 'warranty_repairs' and url_name == 'claim_update' %}active{% endif %}"
+                               {% if app_name == 'warranty_repairs' and url_name == 'claim_list' or app_name == 'warranty_repairs' and url_name == 'claim_create' or app_name == 'warranty_repairs' and url_name == 'claim_detail' or app_name == 'warranty_repairs' and url_name == 'claim_update' %}aria-current="page"{% endif %}>
                                 <i class="bi bi-file-earmark-medical" aria-hidden="true"></i>
                                 <span>Warranty Claims</span>
                             </a>
                         </li>
                         {% endif %}
-                        {% if perms.warranty_repairs.view_repairrequest %}
-                        <li>
-                            <a href="{% url 'warranty_repairs:repair_list' %}"
-                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'repair_list' or app_name == 'warranty_repairs' and url_name == 'repair_create' or app_name == 'warranty_repairs' and url_name == 'repair_detail' or app_name == 'warranty_repairs' and url_name == 'repair_update' or app_name == 'warranty_repairs' and url_name == 'repair_delete' %}active{% endif %}">
-                                <i class="bi bi-wrench-adjustable" aria-hidden="true"></i>
-                                <span>Repair Management</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{% url 'warranty_repairs:repair_history' %}"
-                               class="sidebar-sublink {% if app_name == 'warranty_repairs' and url_name == 'repair_history' %}active{% endif %}">
-                                <i class="bi bi-clock-history" aria-hidden="true"></i>
-                                <span>Repair History</span>
-                            </a>
-                        </li>
-                        {% endif %}
                     </ul>
+                </li>
+                {% endif %}
+
+                <!-- Repair Management -->
+                {% if perms.warranty_repairs.view_repairrequest %}
+                <li>
+                    <a href="{% url 'warranty_repairs:repair_list' %}"
+                       class="sidebar-link {% if app_name == 'warranty_repairs' and url_name == 'repair_list' or app_name == 'warranty_repairs' and url_name == 'repair_create' or app_name == 'warranty_repairs' and url_name == 'repair_detail' or app_name == 'warranty_repairs' and url_name == 'repair_update' or app_name == 'warranty_repairs' and url_name == 'repair_delete' %}active{% endif %}"
+                       title="Repair Management"
+                       data-bs-toggle="tooltip"
+                       data-bs-placement="right"
+                       data-bs-title="Repair Management"
+                       {% if app_name == 'warranty_repairs' and url_name == 'repair_list' or app_name == 'warranty_repairs' and url_name == 'repair_create' or app_name == 'warranty_repairs' and url_name == 'repair_detail' or app_name == 'warranty_repairs' and url_name == 'repair_update' or app_name == 'warranty_repairs' and url_name == 'repair_delete' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-wrench-adjustable" aria-hidden="true"></i>
+                        <span class="sidebar-link-text">Repair Management</span>
+                    </a>
+                </li>
+
+                <!-- Repair History (Read-Only) -->
+                <li>
+                    <a href="{% url 'warranty_repairs:repair_history' %}"
+                       class="sidebar-link {% if app_name == 'warranty_repairs' and url_name == 'repair_history' %}active{% endif %}"
+                       title="Repair History"
+                       data-bs-toggle="tooltip"
+                       data-bs-placement="right"
+                       data-bs-title="Repair History"
+                       {% if app_name == 'warranty_repairs' and url_name == 'repair_history' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-clock-history" aria-hidden="true"></i>
+                        <span class="sidebar-link-text">Repair History</span>
+                    </a>
                 </li>
                 {% endif %}
 

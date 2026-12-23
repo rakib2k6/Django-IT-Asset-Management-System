@@ -117,6 +117,7 @@ def ticket_create(request):
         form = SupportTicketForm(
             request.POST,
             can_select_employee=can_create_for_others,
+            user_employee=own_employee,
         )
 
         if form.is_valid():
@@ -155,12 +156,17 @@ def ticket_create(request):
         form = SupportTicketForm(
             initial=initial,
             can_select_employee=can_create_for_others,
+            user_employee=own_employee,
         )
 
     return render(
         request,
         "helpdesk/ticket_form.html",
-        {"form": form}
+        {
+            "form": form,
+            "own_employee": own_employee,
+            "can_select_employee": can_create_for_others,
+        },
     )
 
 
@@ -473,7 +479,7 @@ def ticket_detail(request, pk):
                         status__in=RepairRequest.OPEN_STATUSES
                     ).exists()
                     or MaintenanceRecord.objects.filter(
-                        repair_request__ticket=ticket,
+                        Q(ticket=ticket) | Q(repair_request__ticket=ticket),
                         status__in=MaintenanceRecord.OPEN_STATUSES,
                     ).exists()
                 )
@@ -681,6 +687,16 @@ def ticket_detail(request, pk):
         if is_manager or request.user.has_perm("warranty_repairs.view_repairrequest")
         else []
     )
+    linked_maintenance = (
+        MaintenanceRecord.objects.filter(
+            Q(ticket=ticket) | Q(repair_request__ticket=ticket)
+        )
+        .select_related("asset", "repair_request", "created_by")
+        .distinct()
+        .order_by("-reported_date", "-created_at")
+        if is_manager or request.user.has_perm("maintenance.view_maintenancerecord")
+        else []
+    )
 
     active_asset_assignment = None
     can_view_custodian = bool(
@@ -713,6 +729,7 @@ def ticket_detail(request, pk):
             "status_choices": allowed_status_choices,
             "priority_choices": SupportTicket.PRIORITY_CHOICES,
             "linked_repairs": linked_repairs,
+            "linked_maintenance": linked_maintenance,
             "can_view_custodian": can_view_custodian,
             "active_asset_assignment": active_asset_assignment,
         }

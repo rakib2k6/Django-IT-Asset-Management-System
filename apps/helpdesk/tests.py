@@ -86,7 +86,7 @@ class HelpdeskWarrantyRepairSprint5Tests(TestCase):
             {"action": "status", "status": SupportTicket.STATUS_IN_PROGRESS},
         )
 
-        # Create RepairRequest linked to ticket and move to in_progress
+        # Create RepairRequest linked to ticket and walk valid lifecycle to in_progress
         today = timezone.localdate()
         self.client.post(
             reverse("warranty_repairs:repair_create"),
@@ -95,12 +95,21 @@ class HelpdeskWarrantyRepairSprint5Tests(TestCase):
                 "employee": self.employee.pk,
                 "ticket": ticket.pk,
                 "repair_type": RepairRequest.TYPE_INTERNAL,
-                "status": RepairRequest.STATUS_IN_PROGRESS,
+                "status": RepairRequest.STATUS_REQUESTED,
                 "reported_date": today.isoformat(),
                 "problem_description": "Replace internal keyboard.",
             },
         )
         repair = RepairRequest.objects.get(ticket=ticket)
+        for next_st in (
+            RepairRequest.STATUS_DIAGNOSING,
+            RepairRequest.STATUS_APPROVED,
+            RepairRequest.STATUS_IN_PROGRESS,
+        ):
+            self.client.post(
+                reverse("warranty_repairs:repair_detail", args=[repair.pk]),
+                {"target_status": next_st},
+            )
         self.asset.refresh_from_db()
         self.assertEqual(self.asset.status, "maintenance")
 
@@ -143,10 +152,14 @@ class HelpdeskWarrantyRepairSprint5Tests(TestCase):
         self.asset.refresh_from_db()
         self.assertEqual(self.asset.status, "maintenance")
 
-        # Complete RepairRequest -> asset returns to available, now ticket can be resolved
+        # Complete RepairRequest with explicit ready_for_use -> asset returns to available, now ticket can be resolved
         self.client.post(
             reverse("warranty_repairs:repair_detail", args=[repair.pk]),
-            {"target_status": RepairRequest.STATUS_COMPLETED, "actual_cost": "45.00"},
+            {
+                "target_status": RepairRequest.STATUS_COMPLETED,
+                "actual_cost": "45.00",
+                "ready_for_use": "1",
+            },
         )
         self.asset.refresh_from_db()
         self.assertEqual(self.asset.status, "available")

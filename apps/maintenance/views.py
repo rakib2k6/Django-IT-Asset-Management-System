@@ -6,6 +6,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.assets.models import Asset
+from apps.helpdesk.models import SupportTicket
 from apps.warranty_repairs.models import RepairRequest
 
 from .forms import MaintenanceCreateForm, MaintenanceUpdateForm
@@ -44,23 +45,80 @@ def maintenance_list(request):
 @permission_required("maintenance.add_maintenancerecord", raise_exception=True)
 def maintenance_create(request):
     initial = {}
-    asset_param = request.GET.get("asset")
-    if asset_param and asset_param.isdigit():
-        initial["asset"] = int(asset_param)
-    repair_param = request.GET.get("repair_request")
-    if repair_param and repair_param.isdigit():
-        repair_obj = (
-            RepairRequest.objects.select_related("asset", "repair_shop")
-            .filter(pk=int(repair_param))
-            .first()
-        )
-        if repair_obj:
-            initial["repair_request"] = repair_obj.pk
-            initial["asset"] = repair_obj.asset_id
-            initial["issue_title"] = f"Repair {repair_obj.repair_number}"
-            initial["description"] = repair_obj.problem_description
-            if repair_obj.repair_shop_id:
-                initial["service_provider"] = repair_obj.repair_shop.name
+    prefilled_asset = None
+    prefilled_ticket = None
+    prefilled_repair = None
+
+    asset_param = (request.GET.get("asset") or "").strip()
+    if asset_param:
+        if asset_param.isdigit():
+            prefilled_asset = Asset.objects.select_related("category").filter(pk=int(asset_param)).first()
+            if prefilled_asset:
+                initial["asset"] = prefilled_asset.pk
+            else:
+                messages.warning(request, "Requested asset was not found.")
+        else:
+            messages.warning(request, "Invalid asset parameter ignored.")
+
+    ticket_param = (request.GET.get("ticket") or "").strip()
+    if ticket_param:
+        if ticket_param.isdigit():
+            prefilled_ticket = (
+                SupportTicket.objects.select_related("asset", "asset__category", "employee")
+                .filter(pk=int(ticket_param))
+                .first()
+            )
+            if prefilled_ticket:
+                if prefilled_asset and prefilled_ticket.asset_id and prefilled_ticket.asset_id != prefilled_asset.pk:
+                    messages.warning(
+                        request,
+                        "Selected Helpdesk ticket belongs to a different asset and was not linked.",
+                    )
+                    prefilled_ticket = None
+                else:
+                    initial["ticket"] = prefilled_ticket.pk
+                    if prefilled_ticket.asset_id and not prefilled_asset:
+                        prefilled_asset = prefilled_ticket.asset
+                        initial["asset"] = prefilled_ticket.asset_id
+                    initial["issue_title"] = prefilled_ticket.title[:150]
+                    initial["description"] = prefilled_ticket.description
+                    if prefilled_ticket.priority in dict(MaintenanceRecord.PRIORITY_CHOICES):
+                        initial["priority"] = prefilled_ticket.priority
+            else:
+                messages.warning(request, "Requested Helpdesk ticket was not found.")
+        else:
+            messages.warning(request, "Invalid ticket parameter ignored.")
+
+    repair_param = (request.GET.get("repair_request") or "").strip()
+    if repair_param:
+        if repair_param.isdigit():
+            repair_obj = (
+                RepairRequest.objects.select_related("asset", "asset__category", "repair_shop", "ticket")
+                .filter(pk=int(repair_param))
+                .first()
+            )
+            if repair_obj:
+                if prefilled_asset and repair_obj.asset_id != prefilled_asset.pk:
+                    messages.warning(
+                        request,
+                        "Selected repair request belongs to a different asset and was not linked.",
+                    )
+                else:
+                    prefilled_repair = repair_obj
+                    prefilled_asset = repair_obj.asset
+                    initial["repair_request"] = repair_obj.pk
+                    initial["asset"] = repair_obj.asset_id
+                    initial["issue_title"] = f"Repair {repair_obj.repair_number}"
+                    initial["description"] = repair_obj.problem_description
+                    if repair_obj.ticket_id and "ticket" not in initial:
+                        prefilled_ticket = repair_obj.ticket
+                        initial["ticket"] = repair_obj.ticket_id
+                    if repair_obj.repair_shop_id:
+                        initial["service_provider"] = repair_obj.repair_shop.name
+            else:
+                messages.warning(request, "Requested repair record was not found.")
+        else:
+            messages.warning(request, "Invalid repair request parameter ignored.")
 
     if request.method == "POST":
         form = MaintenanceCreateForm(request.POST)
@@ -85,6 +143,9 @@ def maintenance_create(request):
         "title": "Record Asset Maintenance",
         "submit_label": "Save Maintenance Record",
         "is_create": True,
+        "prefilled_asset": prefilled_asset,
+        "prefilled_ticket": prefilled_ticket,
+        "prefilled_repair": prefilled_repair,
     }
     return render(request, "maintenance/maintenance_form.html", context)
 
@@ -94,7 +155,7 @@ def maintenance_create(request):
 def maintenance_detail(request, pk):
     record = get_object_or_404(
         MaintenanceRecord.objects.select_related(
-            "asset", "asset__category", "repair_request", "created_by"
+            "asset", "asset__category", "ticket", "repair_request", "created_by"
         ),
         pk=pk,
     )

@@ -61,3 +61,42 @@ def generate_next_asset_tag(category):
     """Return the lowest unused <PREFIX>-NNN tag for an active AssetCategory."""
     return generate_next_asset_tags(category, count=1)[0]
 
+
+def can_asset_return_to_available(
+    asset,
+    *,
+    exclude_assignment_pk=None,
+    exclude_maintenance_pk=None,
+    exclude_repair_pk=None,
+):
+    """Return True only when an asset has no active assignment, maintenance, repair, or retired hold."""
+    if asset.status == "retired":
+        return False
+
+    from apps.assignments.models import Assignment
+    from apps.maintenance.models import MaintenanceRecord
+    from apps.warranty_repairs.models import RepairRequest
+
+    assignment_qs = Assignment.objects.filter(asset=asset, return_date__isnull=True)
+    if exclude_assignment_pk is not None:
+        assignment_qs = assignment_qs.exclude(pk=exclude_assignment_pk)
+    if assignment_qs.exists():
+        return False
+
+    maint_qs = MaintenanceRecord.objects.filter(asset=asset, status="in_progress")
+    if exclude_maintenance_pk is not None:
+        maint_qs = maint_qs.exclude(pk=exclude_maintenance_pk)
+    if maint_qs.exists():
+        return False
+
+    repair_qs = RepairRequest.objects.filter(
+        asset=asset,
+        status__in=RepairRequest.ACTIVE_EXECUTION_STATUSES,
+    )
+    if exclude_repair_pk is not None:
+        repair_qs = repair_qs.exclude(pk=exclude_repair_pk)
+    if repair_qs.exists():
+        return False
+
+    return True
+

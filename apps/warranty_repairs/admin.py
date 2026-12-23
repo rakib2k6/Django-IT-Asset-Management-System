@@ -67,13 +67,17 @@ class RepairRequestAdmin(admin.ModelAdmin):
         "repair_number",
         "asset",
         "repair_type",
+        "priority",
+        "assigned_technician",
         "repair_shop",
+        "warranty",
         "status",
+        "ready_for_use",
         "reported_date",
         "estimated_cost",
         "actual_cost",
     )
-    list_filter = ("repair_type", "status", "reported_date")
+    list_filter = ("repair_type", "priority", "status", "ready_for_use", "reported_date")
     search_fields = (
         "repair_number",
         "asset__asset_tag",

@@ -51,6 +51,13 @@ class MaintenanceRecord(models.Model):
         blank=True,
         related_name="maintenance_records",
     )
+    ticket = models.ForeignKey(
+        "helpdesk.SupportTicket",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="maintenance_records",
+    )
     issue_title = models.CharField(max_length=150)
     description = models.TextField()
     maintenance_type = models.CharField(
@@ -122,6 +129,29 @@ class MaintenanceRecord(models.Model):
 
         if self.completion_date and self.status != "completed":
             errors["completion_date"] = "Completion date can only be set when status is Completed."
+
+        if (
+            self.ticket_id
+            and self.asset_id
+            and self.ticket.asset_id
+            and self.ticket.asset_id != self.asset_id
+        ):
+            errors["ticket"] = "Selected helpdesk ticket is linked to a different asset."
+
+        if (
+            self.repair_request_id
+            and self.asset_id
+            and self.repair_request.asset_id != self.asset_id
+        ):
+            errors["repair_request"] = "Selected repair request belongs to a different asset."
+
+        if (
+            self.ticket_id
+            and self.repair_request_id
+            and self.repair_request.ticket_id
+            and self.repair_request.ticket_id != self.ticket_id
+        ):
+            errors["ticket"] = "Selected helpdesk ticket does not match the repair request's ticket."
 
         if self.asset_id and self.is_open:
             duplicate = (

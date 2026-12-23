@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from apps.assets.models import Asset
 from apps.assignments.models import Assignment
+from apps.helpdesk.models import SupportTicket
 from apps.warranty_repairs.models import RepairRequest
 
 from .models import MaintenanceRecord
@@ -26,6 +27,7 @@ class MaintenanceCreateForm(forms.ModelForm):
         model = MaintenanceRecord
         fields = [
             "asset",
+            "ticket",
             "repair_request",
             "issue_title",
             "description",
@@ -40,6 +42,7 @@ class MaintenanceCreateForm(forms.ModelForm):
         ]
         widgets = {
             "asset": forms.Select(attrs={"class": "form-select"}),
+            "ticket": forms.Select(attrs={"class": "form-select"}),
             "repair_request": forms.Select(attrs={"class": "form-select"}),
             "issue_title": forms.TextInput(attrs={
                 "class": "form-control",
@@ -80,6 +83,11 @@ class MaintenanceCreateForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["asset"].queryset = Asset.objects.select_related("category").order_by("asset_tag")
+        self.fields["ticket"].queryset = SupportTicket.objects.select_related(
+            "employee", "asset"
+        ).order_by("-created_at")
+        self.fields["ticket"].required = False
+        self.fields["ticket"].empty_label = "— Optional Helpdesk Ticket —"
         self.fields["repair_request"].queryset = RepairRequest.objects.filter(
             status__in=RepairRequest.OPEN_STATUSES
         ).select_related("asset").order_by("-reported_date")
@@ -123,10 +131,28 @@ class MaintenanceCreateForm(forms.ModelForm):
     def clean(self):
         cleaned_data = super().clean()
         asset = cleaned_data.get("asset")
+        ticket = cleaned_data.get("ticket")
         repair_request = cleaned_data.get("repair_request")
         reported_date = cleaned_data.get("reported_date")
         start_date = cleaned_data.get("start_date")
         status = cleaned_data.get("status")
+
+        if asset and ticket and ticket.asset_id and ticket.asset_id != asset.pk:
+            self.add_error(
+                "ticket",
+                "Selected helpdesk ticket is linked to a different asset.",
+            )
+
+        if (
+            ticket
+            and repair_request
+            and repair_request.ticket_id
+            and repair_request.ticket_id != ticket.pk
+        ):
+            self.add_error(
+                "ticket",
+                "Selected helpdesk ticket does not match the repair request's ticket.",
+            )
 
         if asset and repair_request and repair_request.asset_id != asset.pk:
             self.add_error(
@@ -172,6 +198,7 @@ class MaintenanceUpdateForm(forms.ModelForm):
     class Meta:
         model = MaintenanceRecord
         fields = [
+            "ticket",
             "repair_request",
             "issue_title",
             "description",
@@ -186,6 +213,7 @@ class MaintenanceUpdateForm(forms.ModelForm):
             "resolution_notes",
         ]
         widgets = {
+            "ticket": forms.Select(attrs={"class": "form-select"}),
             "repair_request": forms.Select(attrs={"class": "form-select"}),
             "issue_title": forms.TextInput(attrs={"class": "form-control"}),
             "description": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
@@ -216,6 +244,14 @@ class MaintenanceUpdateForm(forms.ModelForm):
             if self.instance.repair_request_id:
                 rep_q |= Q(pk=self.instance.repair_request_id)
             self.fields["repair_request"].queryset = RepairRequest.objects.filter(rep_q).order_by("-reported_date")
+            ticket_q = Q(asset_id=self.instance.asset_id) | Q(asset__isnull=True)
+            if self.instance.ticket_id:
+                ticket_q |= Q(pk=self.instance.ticket_id)
+            self.fields["ticket"].queryset = SupportTicket.objects.filter(ticket_q).select_related(
+                "employee", "asset"
+            ).order_by("-created_at")
+        self.fields["ticket"].required = False
+        self.fields["ticket"].empty_label = "— Optional Helpdesk Ticket —"
         self.fields["repair_request"].required = False
         self.fields["repair_request"].empty_label = "— Optional Repair Request —"
 

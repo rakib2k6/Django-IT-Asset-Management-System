@@ -291,6 +291,18 @@ class RepairRequest(models.Model):
         (TYPE_EXTERNAL, "External"),
     ]
 
+    PRIORITY_LOW = "low"
+    PRIORITY_MEDIUM = "medium"
+    PRIORITY_HIGH = "high"
+    PRIORITY_CRITICAL = "critical"
+
+    PRIORITY_CHOICES = [
+        (PRIORITY_LOW, "Low"),
+        (PRIORITY_MEDIUM, "Medium"),
+        (PRIORITY_HIGH, "High"),
+        (PRIORITY_CRITICAL, "Critical"),
+    ]
+
     STATUS_REQUESTED = "requested"
     STATUS_DIAGNOSING = "diagnosing"
     STATUS_WAITING_APPROVAL = "waiting_approval"
@@ -337,19 +349,12 @@ class RepairRequest(models.Model):
         STATUS_REQUESTED: {
             STATUS_REQUESTED,
             STATUS_DIAGNOSING,
-            STATUS_WAITING_APPROVAL,
-            STATUS_APPROVED,
-            STATUS_IN_PROGRESS,
-            STATUS_SENT_TO_SHOP,
             STATUS_CANCELLED,
         },
         STATUS_DIAGNOSING: {
             STATUS_DIAGNOSING,
             STATUS_WAITING_APPROVAL,
             STATUS_APPROVED,
-            STATUS_IN_PROGRESS,
-            STATUS_WAITING_PARTS,
-            STATUS_SENT_TO_SHOP,
             STATUS_CANCELLED,
         },
         STATUS_WAITING_APPROVAL: {
@@ -360,7 +365,6 @@ class RepairRequest(models.Model):
         STATUS_APPROVED: {
             STATUS_APPROVED,
             STATUS_IN_PROGRESS,
-            STATUS_WAITING_PARTS,
             STATUS_SENT_TO_SHOP,
             STATUS_CANCELLED,
         },
@@ -375,13 +379,11 @@ class RepairRequest(models.Model):
             STATUS_WAITING_PARTS,
             STATUS_IN_PROGRESS,
             STATUS_SENT_TO_SHOP,
-            STATUS_COMPLETED,
             STATUS_CANCELLED,
         },
         STATUS_SENT_TO_SHOP: {
             STATUS_SENT_TO_SHOP,
             STATUS_RETURNED_FROM_SHOP,
-            STATUS_COMPLETED,
             STATUS_CANCELLED,
         },
         STATUS_RETURNED_FROM_SHOP: {
@@ -432,7 +434,28 @@ class RepairRequest(models.Model):
         blank=True,
         related_name="repair_requests",
     )
+    priority = models.CharField(
+        max_length=10,
+        choices=PRIORITY_CHOICES,
+        default=PRIORITY_MEDIUM,
+        db_index=True,
+    )
+    assigned_technician = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_repair_requests",
+    )
+    warranty = models.ForeignKey(
+        AssetWarranty,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="repair_requests",
+    )
     reported_date = models.DateField(default=timezone.localdate)
+    started_date = models.DateField(null=True, blank=True)
     sent_date = models.DateField(null=True, blank=True)
     expected_return_date = models.DateField(null=True, blank=True)
     actual_return_date = models.DateField(null=True, blank=True)
@@ -460,7 +483,11 @@ class RepairRequest(models.Model):
         default="available",
     )
     problem_description = models.TextField()
+    diagnosis = models.TextField(blank=True, default="")
+    work_performed = models.TextField(blank=True, default="")
+    parts_used = models.TextField(blank=True, default="")
     resolution_notes = models.TextField(blank=True)
+    ready_for_use = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -490,7 +517,7 @@ class RepairRequest(models.Model):
 
     @property
     def downtime_days(self):
-        start = self.sent_date or self.reported_date
+        start = self.sent_date or self.started_date or self.reported_date
         if not start:
             return None
         end = self.actual_return_date
@@ -522,6 +549,8 @@ class RepairRequest(models.Model):
         if self.actual_cost is not None and self.actual_cost < 0:
             errors["actual_cost"] = "Actual cost cannot be negative."
 
+        if self.started_date and self.reported_date and self.started_date < self.reported_date:
+            errors["started_date"] = "Start date cannot be earlier than reported date."
         if self.sent_date and self.reported_date and self.sent_date < self.reported_date:
             errors["sent_date"] = "Sent date cannot be earlier than reported date."
         if self.expected_return_date and self.sent_date and self.expected_return_date < self.sent_date:
@@ -531,8 +560,30 @@ class RepairRequest(models.Model):
 
         if self.actual_return_date and self.sent_date and self.actual_return_date < self.sent_date:
             errors["actual_return_date"] = "Actual return date cannot be earlier than sent date."
+        elif self.actual_return_date and self.started_date and self.actual_return_date < self.started_date:
+            errors["actual_return_date"] = "Actual return date cannot be earlier than start date."
         elif self.actual_return_date and self.reported_date and self.actual_return_date < self.reported_date:
             errors["actual_return_date"] = "Actual return date cannot be earlier than reported date."
+
+        if self.warranty_id and self.asset_id and self.warranty.asset_id != self.asset_id:
+            errors["warranty"] = "Selected warranty belongs to a different asset."
+
+        if self.asset_id and self.is_open:
+            duplicate_open = (
+                RepairRequest.objects.filter(
+                    asset_id=self.asset_id,
+                    status__in=self.OPEN_STATUSES,
+                )
+                .exclude(pk=self.pk)
+                .exists()
+            )
+            if duplicate_open:
+                errors["asset"] = "An open repair request already exists for this asset."
+
+        if self.status == self.STATUS_COMPLETED and not self.ready_for_use:
+            errors["ready_for_use"] = (
+                "Confirm the asset is ready for use before completing this repair."
+            )
 
         if (
             self.ticket_id
@@ -563,3 +614,28 @@ class RepairRequest(models.Model):
 
     def __str__(self):
         return f"{self.repair_number} - {self.asset.asset_tag}"
+
+
+def get_repair_technicians():
+    """Return active users eligible to be assigned internal repairs."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+
+    User = get_user_model()
+    repair_codenames = ("change_repairrequest", "add_repairrequest")
+    return (
+        User.objects.filter(is_active=True)
+        .filter(
+            Q(is_superuser=True)
+            | Q(
+                user_permissions__content_type__app_label="warranty_repairs",
+                user_permissions__codename__in=repair_codenames,
+            )
+            | Q(
+                groups__permissions__content_type__app_label="warranty_repairs",
+                groups__permissions__codename__in=repair_codenames,
+            )
+        )
+        .distinct()
+        .order_by("username")
+    )

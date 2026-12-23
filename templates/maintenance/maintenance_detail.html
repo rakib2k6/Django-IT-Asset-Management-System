@@ -87,6 +87,20 @@
                             <div class="text-muted small">Service Provider</div>
                             <div class="fw-semibold">{{ record.service_provider|default:"—" }}</div>
                         </div>
+                        {% if record.ticket %}
+                        <div class="col-sm-6 col-md-4">
+                            <div class="text-muted small">Helpdesk Ticket</div>
+                            <div class="fw-semibold">
+                                {% if request.user.is_superuser or perms.helpdesk.view_supportticket %}
+                                <a href="{% url 'helpdesk:ticket_detail' record.ticket.pk %}" class="text-decoration-none">
+                                    {{ record.ticket.ticket_id }}
+                                </a>
+                                {% else %}
+                                {{ record.ticket.ticket_id }}
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
                         {% if record.repair_request %}
                         <div class="col-sm-6 col-md-4">
                             <div class="text-muted small">Repair Request</div>

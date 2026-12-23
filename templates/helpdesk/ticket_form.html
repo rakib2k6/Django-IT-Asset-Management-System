@@ -37,13 +37,21 @@
                     {{ form.employee.errors }}
                     <small class="text-muted">Select the employee experiencing this issue (employees do not need system login accounts).</small>
                 </div>
+                {% elif own_employee %}
+                <div class="alert alert-light border mb-3 small">
+                    <i class="bi bi-person-badge me-1 text-primary"></i>
+                    Reporting as: <strong>{{ own_employee.employee_id }} &mdash; {{ own_employee.first_name }} {{ own_employee.last_name }}</strong>
+                    ({{ own_employee.department }})
+                </div>
                 {% endif %}
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Related Asset</label>
+                    <label for="{{ form.asset.id_for_label }}" class="form-label fw-semibold">Related Asset</label>
                     {{ form.asset }}
                     {{ form.asset.errors }}
-                    <small class="text-muted">Optional: Select the affected asset.</small>
+                    <small class="text-muted">
+                        {% if form.asset.help_text %}{{ form.asset.help_text }}{% else %}Optional: Select the affected asset.{% endif %}
+                    </small>
                 </div>
 
                 <div class="row">

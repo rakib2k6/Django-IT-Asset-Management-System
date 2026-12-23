@@ -7,6 +7,7 @@ from .models import MaintenanceRecord
 class MaintenanceRecordAdmin(admin.ModelAdmin):
     list_display = (
         "asset",
+        "ticket",
         "repair_request",
         "issue_title",
         "maintenance_type",
@@ -22,6 +23,7 @@ class MaintenanceRecordAdmin(admin.ModelAdmin):
     search_fields = (
         "asset__asset_tag",
         "asset__name",
+        "ticket__ticket_id",
         "repair_request__repair_number",
         "issue_title",
         "service_provider",

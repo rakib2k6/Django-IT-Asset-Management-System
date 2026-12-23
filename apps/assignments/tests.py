@@ -660,20 +660,48 @@ class AssignmentPhase2AccountabilityTests(TestCase):
         self.assertEqual(a1.returned_by, self.operator)
         self.assertEqual(self.asset1.status, "maintenance")
 
-        # User can then open a RepairRequest directly on that damaged-returned asset without deadlock
+        # User with add_repairrequest can open a RepairRequest on that damaged-returned asset without deadlock
         rep_post = self.client.post(
             reverse("warranty_repairs:repair_create"),
             {
                 "asset": self.asset1.pk,
                 "employee": self.emp1.pk,
                 "repair_type": RepairRequest.TYPE_INTERNAL,
-                "status": RepairRequest.STATUS_IN_PROGRESS,
+                "status": RepairRequest.STATUS_REQUESTED,
                 "reported_date": date.today().isoformat(),
                 "problem_description": "Replace damaged hinge",
             },
         )
         rep = RepairRequest.objects.get(asset=self.asset1)
         self.assertRedirects(rep_post, reverse("warranty_repairs:repair_detail", args=[rep.pk]))
+        self.assertEqual(rep.status, RepairRequest.STATUS_REQUESTED)
+        self.asset1.refresh_from_db()
+        self.assertEqual(self.asset1.status, "maintenance")
+
+        # Operator without change_repairrequest cannot advance repair status
+        self.client.post(
+            reverse("warranty_repairs:repair_detail", args=[rep.pk]),
+            {"target_status": RepairRequest.STATUS_DIAGNOSING},
+        )
+        rep.refresh_from_db()
+        self.assertEqual(rep.status, RepairRequest.STATUS_REQUESTED)
+
+        # Superuser advances repair through valid workflow; asset remains in maintenance
+        self.client.force_login(self.superuser)
+        for next_st in (
+            RepairRequest.STATUS_DIAGNOSING,
+            RepairRequest.STATUS_APPROVED,
+            RepairRequest.STATUS_IN_PROGRESS,
+        ):
+            self.client.post(
+                reverse("warranty_repairs:repair_detail", args=[rep.pk]),
+                {"target_status": next_st},
+            )
+        rep.refresh_from_db()
+        self.asset1.refresh_from_db()
+        self.assertEqual(rep.status, RepairRequest.STATUS_IN_PROGRESS)
+        self.assertEqual(self.asset1.status, "maintenance")
+        self.client.force_login(self.operator)
 
         # 2. Damaged return with auto MaintenanceRecord creation -> opens 1 record & logs both Return & Maintenance
         a2 = Assignment.objects.create(

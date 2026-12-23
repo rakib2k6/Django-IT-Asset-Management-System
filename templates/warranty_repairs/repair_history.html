@@ -9,19 +9,55 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <span class="text-primary fw-semibold small text-uppercase">
-                Warranty &amp; Repair Management
+                Repair History &bull; Read-Only
             </span>
             <h2 class="fw-bold text-dark mb-1 mt-1">
                 <i class="bi bi-clock-history me-2"></i>Repair History
             </h2>
             <p class="text-muted mb-0">
-                Consolidated repair log assembled from Repair Requests, Maintenance Records, and Activity Logs.
+                Read-only historical view assembled dynamically from Repair Requests, Maintenance Records, and Activity Logs.
             </p>
         </div>
 
         <a href="{% url 'warranty_repairs:repair_list' %}" class="btn btn-outline-primary">
-            <i class="bi bi-wrench-adjustable me-1"></i>Repair Queue
+            <i class="bi bi-wrench-adjustable me-1"></i>Repair Management
         </a>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Matching Repairs</div>
+                    <h3 class="fw-bold mb-0">{{ repair_summary.total|default:0 }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Completed</div>
+                    <h3 class="fw-bold text-success mb-0">{{ repair_summary.completed|default:0 }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Cancelled</div>
+                    <h3 class="fw-bold text-secondary mb-0">{{ repair_summary.cancelled|default:0 }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small">Total Actual Cost</div>
+                    <h3 class="fw-bold text-primary mb-0">{{ repair_summary.total_cost|default:0|floatformat:2 }}</h3>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Filter Bar -->
@@ -29,13 +65,13 @@
         <div class="card-body p-4">
             <form method="GET">
                 <div class="row g-3">
-                    <div class="col-12 col-md-4">
+                    <div class="col-12 col-md-4 col-lg-3">
                         <label for="id_q" class="form-label fw-semibold">Search</label>
                         <input id="id_q" type="text" name="q" class="form-control"
-                               placeholder="Repair #, asset tag, shop, notes..."
+                               placeholder="Repair #, asset, ticket, tech, diagnosis..."
                                value="{{ search_query }}">
                     </div>
-                    <div class="col-12 col-md-3">
+                    <div class="col-6 col-md-4 col-lg-2">
                         <label for="id_asset" class="form-label fw-semibold">Asset</label>
                         <select id="id_asset" name="asset" class="form-select">
                             <option value="">All Assets</option>
@@ -46,17 +82,45 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-12 col-md-3">
+                    <div class="col-6 col-md-4 col-lg-2">
                         <label for="id_repair_shop" class="form-label fw-semibold">Repair Shop</label>
                         <select id="id_repair_shop" name="repair_shop" class="form-select">
-                            <option value="">All Repair Shops</option>
+                            <option value="">All Shops</option>
                             {% for shop in repair_shops %}
                             <option value="{{ shop.pk }}" {% if selected_shop == shop.pk|stringformat:"s" %}selected{% endif %}>{{ shop.name }}</option>
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-12 col-md-2 d-flex align-items-end gap-2">
-                        <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <label for="id_repair_type" class="form-label fw-semibold">Type</label>
+                        <select id="id_repair_type" name="repair_type" class="form-select">
+                            <option value="">All Types</option>
+                            {% for value, label in type_choices %}
+                            <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <label for="id_status" class="form-label fw-semibold">Status</label>
+                        <select id="id_status" name="status" class="form-select">
+                            <option value="">All Statuses</option>
+                            {% for value, label in status_choices %}
+                            <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <label for="id_date_from" class="form-label fw-semibold">From Date</label>
+                        <input id="id_date_from" type="date" name="date_from" class="form-control" value="{{ date_from }}">
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <label for="id_date_to" class="form-label fw-semibold">To Date</label>
+                        <input id="id_date_to" type="date" name="date_to" class="form-control" value="{{ date_to }}">
+                    </div>
+                    <div class="col-12 col-md-4 col-lg-3 d-flex align-items-end gap-2 ms-auto">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="bi bi-search me-1"></i>Filter
+                        </button>
                         <a href="{% url 'warranty_repairs:repair_history' %}" class="btn btn-outline-secondary">Reset</a>
                     </div>
                 </div>
@@ -66,8 +130,9 @@
 
     <!-- Repair Requests History -->
     <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white py-3">
-            <h5 class="fw-bold mb-0"><i class="bi bi-wrench-adjustable text-primary me-2"></i>Repair Requests</h5>
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0"><i class="bi bi-wrench-adjustable text-primary me-2"></i>Repair Records</h5>
+            <span class="badge bg-light text-dark border">Read-Only &middot; {{ repair_page_obj.paginator.count }} record{{ repair_page_obj.paginator.count|pluralize }}</span>
         </div>
         <div class="card-body p-0">
             {% if repairs %}
@@ -75,12 +140,13 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th class="ps-4">Repair #</th>
+                            <th class="ps-4">Repair # / Ticket</th>
                             <th>Asset</th>
-                            <th>Type / Shop</th>
-                            <th>Reported</th>
-                            <th>Returned</th>
-                            <th class="text-end">Actual Cost</th>
+                            <th>Type &amp; Handler</th>
+                            <th>Problem / Diagnosis / Work</th>
+                            <th>Warranty / Claims</th>
+                            <th>Dates</th>
+                            <th class="text-end">Cost</th>
                             <th>Status</th>
                             <th class="text-end pe-4">View</th>
                         </tr>
@@ -88,23 +154,110 @@
                     <tbody>
                         {% for r in repairs %}
                         <tr>
-                            <td class="ps-4 fw-semibold">{{ r.repair_number }}</td>
-                            <td>{{ r.asset.asset_tag }} - {{ r.asset.name }}</td>
-                            <td class="small">{{ r.get_repair_type_display }}{% if r.repair_shop %} &middot; {{ r.repair_shop.name }}{% endif %}</td>
-                            <td class="small text-muted">{{ r.reported_date|date:"Y-m-d" }}</td>
-                            <td class="small text-muted">{{ r.actual_return_date|date:"Y-m-d"|default:"—" }}</td>
-                            <td class="text-end small">{% if r.actual_cost is not None %}{{ r.actual_cost|floatformat:2 }}{% else %}—{% endif %}</td>
-                            <td><span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ r.get_status_display }}</span></td>
+                            <td class="ps-4">
+                                <div class="fw-semibold">{{ r.repair_number }}</div>
+                                {% if r.ticket %}
+                                <div class="small">
+                                    {% if request.user.is_superuser or perms.helpdesk.view_supportticket %}
+                                    <a href="{% url 'helpdesk:ticket_detail' r.ticket.pk %}" class="text-decoration-none">{{ r.ticket.ticket_id }}</a>
+                                    {% else %}
+                                    <span class="text-muted">{{ r.ticket.ticket_id }}</span>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if perms.assets.view_asset %}
+                                <a href="{% url 'asset_detail' r.asset.pk %}" class="fw-semibold text-decoration-none">{{ r.asset.asset_tag }}</a>
+                                {% else %}
+                                <span class="fw-semibold">{{ r.asset.asset_tag }}</span>
+                                {% endif %}
+                                <div class="small text-muted">{{ r.asset.name }}</div>
+                            </td>
+                            <td class="small">
+                                <span class="badge rounded-pill {% if r.repair_type == 'external' %}bg-warning bg-opacity-10 text-warning-emphasis{% else %}bg-primary bg-opacity-10 text-primary{% endif %}">
+                                    {{ r.get_repair_type_display }}
+                                </span>
+                                <div class="text-muted mt-1">
+                                    {% if r.repair_shop %}
+                                        {{ r.repair_shop.name }}
+                                    {% elif r.assigned_technician %}
+                                        {{ r.assigned_technician.username }}
+                                    {% else %}
+                                        Internal IT
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="small" style="max-width: 260px;">
+                                <div class="text-truncate" title="{{ r.problem_description }}"><strong>Issue:</strong> {{ r.problem_description }}</div>
+                                {% if r.diagnosis %}
+                                <div class="text-truncate text-muted" title="{{ r.diagnosis }}"><strong>Dx:</strong> {{ r.diagnosis }}</div>
+                                {% endif %}
+                                {% if r.work_performed %}
+                                <div class="text-truncate text-muted" title="{{ r.work_performed }}"><strong>Work:</strong> {{ r.work_performed }}</div>
+                                {% elif r.resolution_notes %}
+                                <div class="text-truncate text-muted" title="{{ r.resolution_notes }}"><strong>Notes:</strong> {{ r.resolution_notes }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="small">
+                                {% if r.warranty %}
+                                    <span class="badge bg-success bg-opacity-10 text-success">
+                                        {{ r.warranty.warranty_number|default:r.warranty.get_warranty_type_display }}
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted">&mdash;</span>
+                                {% endif %}
+                                {% with claims=r.warranty_claims.all %}
+                                {% if claims %}
+                                    <div class="text-muted mt-1">{{ claims|length }} claim{{ claims|length|pluralize }}</div>
+                                {% endif %}
+                                {% endwith %}
+                            </td>
+                            <td class="small text-muted">
+                                <div>Start: {{ r.sent_date|default:r.started_date|default:r.reported_date|date:"Y-m-d" }}</div>
+                                <div>Done: {{ r.actual_return_date|date:"Y-m-d"|default:"—" }}</div>
+                            </td>
+                            <td class="text-end small fw-semibold">{% if r.actual_cost is not None %}{{ r.actual_cost|floatformat:2 }}{% else %}—{% endif %}</td>
+                            <td>
+                                {% if r.status == 'completed' %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success">{{ r.get_status_display }}</span>
+                                {% elif r.status == 'cancelled' %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">{{ r.get_status_display }}</span>
+                                {% else %}
+                                <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary">{{ r.get_status_display }}</span>
+                                {% endif %}
+                            </td>
                             <td class="text-end pe-4">
-                                <a href="{% url 'warranty_repairs:repair_detail' r.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                                <a href="{% url 'warranty_repairs:repair_detail' r.pk %}" class="btn btn-sm btn-outline-primary" title="View Repair Detail"><i class="bi bi-eye"></i></a>
                             </td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
+            {% if repair_page_obj.has_other_pages %}
+            <div class="card-footer bg-white py-3">
+                <nav aria-label="Repair history pagination">
+                    <ul class="pagination pagination-sm justify-content-end mb-0">
+                        {% if repair_page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ repair_page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                        </li>
+                        {% endif %}
+                        <li class="page-item disabled">
+                            <span class="page-link">Page {{ repair_page_obj.number }} of {{ repair_page_obj.paginator.num_pages }}</span>
+                        </li>
+                        {% if repair_page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ repair_page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
             {% else %}
-            <div class="text-center py-4 text-muted small">No repair requests matched.</div>
+            <div class="text-center py-4 text-muted small">No repair records matched your filters.</div>
             {% endif %}
         </div>
     </div>
@@ -112,8 +265,9 @@
     <!-- Maintenance Execution History -->
     {% if perms.maintenance.view_maintenancerecord %}
     <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white py-3">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
             <h5 class="fw-bold mb-0"><i class="bi bi-tools text-primary me-2"></i>Maintenance Execution Records</h5>
+            <span class="badge bg-light text-dark border">Read-Only &middot; {{ maint_page_obj.paginator.count }} record{{ maint_page_obj.paginator.count|pluralize }}</span>
         </div>
         <div class="card-body p-0">
             {% if maintenance_records %}
@@ -122,10 +276,10 @@
                     <thead class="table-light">
                         <tr>
                             <th class="ps-4">Asset</th>
-                            <th>Issue Title</th>
+                            <th>Issue Title / Ticket</th>
                             <th>Type</th>
                             <th>Provider</th>
-                            <th>Reported</th>
+                            <th>Dates</th>
                             <th class="text-end">Cost</th>
                             <th>Status</th>
                             <th class="text-end pe-4">View</th>
@@ -135,10 +289,18 @@
                         {% for m in maintenance_records %}
                         <tr>
                             <td class="ps-4 fw-semibold">{{ m.asset.asset_tag }}</td>
-                            <td>{{ m.issue_title }}</td>
+                            <td>
+                                <div>{{ m.issue_title }}</div>
+                                {% if m.ticket %}
+                                <div class="small text-muted">{{ m.ticket.ticket_id }}</div>
+                                {% endif %}
+                            </td>
                             <td class="small">{{ m.get_maintenance_type_display }}</td>
                             <td class="small">{{ m.service_provider|default:"—" }}</td>
-                            <td class="small text-muted">{{ m.reported_date|date:"Y-m-d" }}</td>
+                            <td class="small text-muted">
+                                <div>Start: {{ m.start_date|default:m.reported_date|date:"Y-m-d" }}</div>
+                                <div>Done: {{ m.completion_date|date:"Y-m-d"|default:"—" }}</div>
+                            </td>
                             <td class="text-end small">{% if m.cost is not None %}{{ m.cost|floatformat:2 }}{% else %}—{% endif %}</td>
                             <td><span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">{{ m.get_status_display }}</span></td>
                             <td class="text-end pe-4">
@@ -149,8 +311,29 @@
                     </tbody>
                 </table>
             </div>
+            {% if maint_page_obj.has_other_pages %}
+            <div class="card-footer bg-white py-3">
+                <nav aria-label="Maintenance history pagination">
+                    <ul class="pagination pagination-sm justify-content-end mb-0">
+                        {% if maint_page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?m_page={{ maint_page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                        </li>
+                        {% endif %}
+                        <li class="page-item disabled">
+                            <span class="page-link">Page {{ maint_page_obj.number }} of {{ maint_page_obj.paginator.num_pages }}</span>
+                        </li>
+                        {% if maint_page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?m_page={{ maint_page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
             {% else %}
-            <div class="text-center py-4 text-muted small">No maintenance records matched.</div>
+            <div class="text-center py-4 text-muted small">No maintenance records matched your filters.</div>
             {% endif %}
         </div>
     </div>

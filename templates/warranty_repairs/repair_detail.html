@@ -32,7 +32,19 @@
             </a>
             {% if perms.assets.view_asset %}
             <a href="{% url 'asset_detail' repair.asset.pk %}" class="btn btn-outline-primary">
-                <i class="bi bi-laptop me-1"></i>Asset Lifecycle
+                <i class="bi bi-laptop me-1"></i>View Asset
+            </a>
+            {% endif %}
+            {% if repair.ticket %}
+                {% if request.user.is_superuser or perms.helpdesk.view_supportticket %}
+                <a href="{% url 'helpdesk:ticket_detail' repair.ticket.pk %}" class="btn btn-outline-primary">
+                    <i class="bi bi-headset me-1"></i>View Related Ticket
+                </a>
+                {% endif %}
+            {% endif %}
+            {% if claim_warranty and perms.warranty_repairs.add_warrantyclaim %}
+            <a href="{% url 'warranty_repairs:claim_create' %}?warranty={{ claim_warranty.pk }}&repair_request={{ repair.pk }}" class="btn btn-outline-success">
+                <i class="bi bi-file-earmark-medical me-1"></i>Create Warranty Claim
             </a>
             {% endif %}
             {% if perms.warranty_repairs.change_repairrequest and not repair.is_closed %}
@@ -61,6 +73,44 @@
 
                         <dt class="col-4 text-muted small">Repair Type</dt>
                         <dd class="col-8">{{ repair.get_repair_type_display }}</dd>
+
+                        <dt class="col-4 text-muted small">Priority</dt>
+                        <dd class="col-8">
+                            <span class="badge rounded-pill {% if repair.priority == 'critical' %}bg-danger bg-opacity-10 text-danger{% elif repair.priority == 'high' %}bg-warning bg-opacity-10 text-warning-emphasis{% elif repair.priority == 'medium' %}bg-info bg-opacity-10 text-info-emphasis{% else %}bg-secondary bg-opacity-10 text-secondary{% endif %}">
+                                {{ repair.get_priority_display }}
+                            </span>
+                        </dd>
+
+                        <dt class="col-4 text-muted small">Assigned Technician</dt>
+                        <dd class="col-8">{% if repair.assigned_technician %}{{ repair.assigned_technician.username }}{% else %}—{% endif %}</dd>
+
+                        <dt class="col-4 text-muted small">Linked Warranty</dt>
+                        <dd class="col-8">
+                            {% if repair.warranty %}
+                                {% if perms.warranty_repairs.view_assetwarranty %}
+                                <a href="{% url 'warranty_repairs:warranty_detail' repair.warranty.pk %}" class="text-decoration-none fw-semibold">
+                                    {{ repair.warranty }}
+                                </a>
+                                {% else %}
+                                {{ repair.warranty }}
+                                {% endif %}
+                                <span class="badge rounded-pill {% if repair.warranty.is_currently_active %}bg-success bg-opacity-10 text-success{% else %}bg-danger bg-opacity-10 text-danger{% endif %} ms-1">
+                                    {{ repair.warranty.effective_status|title }}
+                                </span>
+                            {% elif claim_warranty %}
+                                <span class="text-success small">
+                                    <i class="bi bi-shield-check me-1"></i>Active coverage available:
+                                    {% if perms.warranty_repairs.view_assetwarranty %}
+                                    <a href="{% url 'warranty_repairs:warranty_detail' claim_warranty.pk %}" class="fw-semibold text-decoration-none">{{ claim_warranty }}</a>
+                                    {% else %}
+                                    {{ claim_warranty }}
+                                    {% endif %}
+                                    (until {{ claim_warranty.end_date|date:"Y-m-d" }})
+                                </span>
+                            {% else %}
+                            —
+                            {% endif %}
+                        </dd>
 
                         <dt class="col-4 text-muted small">Repair Shop</dt>
                         <dd class="col-8">
@@ -93,7 +143,8 @@
 
                         <dt class="col-4 text-muted small">Dates</dt>
                         <dd class="col-8 small">
-                            Reported: <strong>{{ repair.reported_date|date:"Y-m-d" }}</strong><br>
+                            Reported: <strong>{{ repair.reported_date|date:"Y-m-d" }}</strong> &middot;
+                            Started: {{ repair.started_date|date:"Y-m-d"|default:"—" }}<br>
                             Sent: {{ repair.sent_date|date:"Y-m-d"|default:"—" }} &middot;
                             Expected Return: {{ repair.expected_return_date|date:"Y-m-d"|default:"—" }} &middot;
                             Actual Return: {{ repair.actual_return_date|date:"Y-m-d"|default:"—" }}
@@ -108,8 +159,26 @@
                         <dt class="col-4 text-muted small">Downtime</dt>
                         <dd class="col-8">{{ repair.downtime_days|default:0 }} day{{ repair.downtime_days|default:0|pluralize }}</dd>
 
+                        <dt class="col-4 text-muted small">Ready for Use</dt>
+                        <dd class="col-8">
+                            {% if repair.ready_for_use %}
+                            <span class="badge rounded-pill bg-success bg-opacity-10 text-success">Confirmed Ready</span>
+                            {% else %}
+                            <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary">Not Yet Confirmed</span>
+                            {% endif %}
+                        </dd>
+
                         <dt class="col-4 text-muted small">Problem Description</dt>
                         <dd class="col-8">{{ repair.problem_description|linebreaksbr }}</dd>
+
+                        <dt class="col-4 text-muted small">Diagnosis</dt>
+                        <dd class="col-8">{{ repair.diagnosis|default:"—"|linebreaksbr }}</dd>
+
+                        <dt class="col-4 text-muted small">Work Performed</dt>
+                        <dd class="col-8">{{ repair.work_performed|default:"—"|linebreaksbr }}</dd>
+
+                        <dt class="col-4 text-muted small">Parts Used</dt>
+                        <dd class="col-8">{{ repair.parts_used|default:"—"|linebreaksbr }}</dd>
 
                         <dt class="col-4 text-muted small">Resolution Notes</dt>
                         <dd class="col-8">{{ repair.resolution_notes|default:"—"|linebreaksbr }}</dd>
@@ -135,10 +204,34 @@
                                    placeholder="0.00">
                         </div>
                         <div class="mb-3">
+                            <label for="id_diagnosis_quick" class="form-label fw-semibold small">Diagnosis (Optional)</label>
+                            <textarea id="id_diagnosis_quick" name="diagnosis" rows="2" class="form-control"
+                                      placeholder="Technical diagnosis...">{{ repair.diagnosis }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="id_work_quick" class="form-label fw-semibold small">Work Performed (Optional)</label>
+                            <textarea id="id_work_quick" name="work_performed" rows="2" class="form-control"
+                                      placeholder="Repair steps performed...">{{ repair.work_performed }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="id_parts_quick" class="form-label fw-semibold small">Parts Used (Optional)</label>
+                            <textarea id="id_parts_quick" name="parts_used" rows="2" class="form-control"
+                                      placeholder="Replaced components...">{{ repair.parts_used }}</textarea>
+                        </div>
+                        <div class="mb-3">
                             <label for="id_res_notes_quick" class="form-label fw-semibold small">Resolution / Dispatch Notes</label>
-                            <textarea id="id_res_notes_quick" name="resolution_notes" rows="3" class="form-control"
+                            <textarea id="id_res_notes_quick" name="resolution_notes" rows="2" class="form-control"
                                       placeholder="Optional notes...">{{ repair.resolution_notes }}</textarea>
                         </div>
+                        {% if can_complete %}
+                        <div class="form-check mb-3">
+                            <input id="id_ready_for_use_quick" type="checkbox" name="ready_for_use" value="1"
+                                   class="form-check-input" {% if repair.ready_for_use %}checked{% endif %}>
+                            <label for="id_ready_for_use_quick" class="form-check-label small fw-semibold">
+                                Confirm asset is tested and ready for use (required to mark Completed)
+                            </label>
+                        </div>
+                        {% endif %}
                         <div class="d-grid gap-2">
                             {% for target_val, target_label in allowed_targets %}
                             <button type="submit" name="target_status" value="{{ target_val }}"

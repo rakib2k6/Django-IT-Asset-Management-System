@@ -20,6 +20,27 @@
             </a>
         </div>
 
+        {% if is_create and prefilled_warranty or is_create and prefilled_repair %}
+        <div class="card border-0 shadow-sm mb-4 bg-light">
+            <div class="card-body py-3 px-4">
+                <div class="small text-muted text-uppercase fw-semibold mb-1">Prefilled Claim Context</div>
+                {% if prefilled_warranty %}
+                <div class="small">
+                    <strong>Warranty:</strong> {{ prefilled_warranty }} &middot;
+                    Asset: <strong>{{ prefilled_warranty.asset.asset_tag }}</strong> ({{ prefilled_warranty.asset.name }}) &middot;
+                    Valid until {{ prefilled_warranty.end_date|date:"Y-m-d" }}
+                </div>
+                {% endif %}
+                {% if prefilled_repair %}
+                <div class="small mt-1">
+                    <strong>Repair Request:</strong> {{ prefilled_repair.repair_number }} &mdash;
+                    {{ prefilled_repair.get_status_display }} ({{ prefilled_repair.asset.asset_tag }})
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         <div class="card border-0 shadow-sm">
             <div class="card-body p-4">
                 <form method="POST" novalidate>

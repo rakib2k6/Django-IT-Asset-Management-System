@@ -9,6 +9,7 @@ from apps.activity_logs.services import (
     log_activity,
 )
 from apps.assets.models import Asset
+from apps.assets.services import can_asset_return_to_available
 from apps.assignments.models import Assignment
 from apps.maintenance.models import MaintenanceRecord
 
@@ -21,18 +22,31 @@ REPAIR_AUDIT_FIELDS = (
     "ticket",
     "repair_type",
     "repair_shop",
+    "priority",
+    "assigned_technician",
+    "warranty",
     "status",
     "reported_date",
+    "started_date",
     "sent_date",
     "expected_return_date",
     "actual_return_date",
     "estimated_cost",
     "actual_cost",
+    "diagnosis",
+    "work_performed",
+    "parts_used",
     "resolution_notes",
+    "ready_for_use",
+)
+
+ALLOWED_INITIAL_REPAIR_STATUSES = (
+    RepairRequest.STATUS_REQUESTED,
+    RepairRequest.STATUS_DIAGNOSING,
 )
 
 
-def _sync_asset_for_repair(asset, repair, target_status):
+def _sync_asset_for_repair(asset, repair, target_status, *, previous_status=None):
     """Synchronize Asset.status atomically when RepairRequest enters or leaves execution."""
     if target_status in RepairRequest.ACTIVE_EXECUTION_STATUSES:
         if asset.status == "retired":
@@ -76,27 +90,17 @@ def _sync_asset_for_repair(asset, repair, target_status):
     if target_status in RepairRequest.CLOSED_STATUSES:
         if asset.status == "retired":
             return
-        has_active_assignment = Assignment.objects.filter(
-            asset=asset, return_date__isnull=True
-        ).exists()
-        has_other_repair = (
-            RepairRequest.objects.filter(
-                asset=asset,
-                status__in=RepairRequest.ACTIVE_EXECUTION_STATUSES,
-            )
-            .exclude(pk=repair.pk)
-            .exists()
-        )
-        has_other_maint = MaintenanceRecord.objects.filter(
-            asset=asset,
-            status="in_progress",
-        ).exists()
 
+        # Cancelling a repair that never entered active execution must not alter asset status.
         if (
-            not has_active_assignment
-            and not has_other_repair
-            and not has_other_maint
-            and asset.status == "maintenance"
+            target_status == RepairRequest.STATUS_CANCELLED
+            and previous_status is not None
+            and previous_status not in RepairRequest.ACTIVE_EXECUTION_STATUSES
+        ):
+            return
+
+        if asset.status == "maintenance" and can_asset_return_to_available(
+            asset, exclude_repair_pk=repair.pk
         ):
             restore = (
                 repair.previous_asset_status
@@ -108,15 +112,29 @@ def _sync_asset_for_repair(asset, repair, target_status):
 
 
 def create_repair_request_atomic(form, user, request=None):
-    """Create a RepairRequest atomically, validating assignment/asset eligibility."""
+    """Create a RepairRequest atomically, validating assignment/asset/duplicate eligibility."""
     with transaction.atomic():
         asset = Asset.objects.select_for_update().get(pk=form.cleaned_data["asset"].pk)
         repair = form.save(commit=False)
         repair.created_by = user
 
+        if asset.status == "retired":
+            raise ValidationError({"asset": "Retired assets cannot have repair requests created."})
+
+        if repair.status not in ALLOWED_INITIAL_REPAIR_STATUSES:
+            raise ValidationError({
+                "status": "New repair requests must start in Requested or Diagnosing status."
+            })
+
+        if RepairRequest.objects.filter(
+            asset=asset,
+            status__in=RepairRequest.OPEN_STATUSES,
+        ).exists():
+            raise ValidationError({
+                "asset": "An open repair request already exists for this asset."
+            })
+
         if repair.status in RepairRequest.ACTIVE_EXECUTION_STATUSES:
-            if asset.status == "retired":
-                raise ValidationError({"asset": "Retired assets cannot enter repair."})
             if (
                 Assignment.objects.filter(asset=asset, return_date__isnull=True).exists()
                 or asset.status == "assigned"
@@ -127,12 +145,11 @@ def create_repair_request_atomic(form, user, request=None):
             if asset.status not in ("available", "maintenance"):
                 raise ValidationError({"asset": "Only available assets can enter active repair execution."})
 
-        if asset.status == "retired":
-            raise ValidationError({"asset": "Retired assets cannot have repair requests created."})
-
         repair.previous_asset_status = asset.status if asset.status == "available" else "available"
 
         today = timezone.localdate()
+        if repair.status == RepairRequest.STATUS_IN_PROGRESS and not repair.started_date:
+            repair.started_date = max(today, repair.reported_date)
         if repair.status == RepairRequest.STATUS_SENT_TO_SHOP and not repair.sent_date:
             repair.sent_date = max(today, repair.reported_date)
 
@@ -140,7 +157,7 @@ def create_repair_request_atomic(form, user, request=None):
         repair.full_clean()
         repair.save()
 
-        _sync_asset_for_repair(asset, repair, repair.status)
+        _sync_asset_for_repair(asset, repair, repair.status, previous_status=None)
 
         changes = {
             field: {"old": None, "new": value}
@@ -175,27 +192,45 @@ def update_repair_request_atomic(repair_pk, form, user, request=None):
         if current.is_closed:
             raise ValidationError("Completed or cancelled repair requests cannot be modified.")
 
-        if target_status == RepairRequest.STATUS_COMPLETED and MaintenanceRecord.objects.filter(
-            repair_request=current,
-            status__in=MaintenanceRecord.OPEN_STATUSES,
-        ).exists():
-            raise ValidationError(
-                "Complete or cancel all linked maintenance records before completing this repair request."
-            )
-
+        previous_status = current.status
         before_snapshot = capture_model_snapshot(current, REPAIR_AUDIT_FIELDS)
         old_asset_status = asset.get_status_display()
 
         updated = form.save(commit=False)
-        if updated.status == RepairRequest.STATUS_COMPLETED and MaintenanceRecord.objects.filter(
-            repair_request=current,
-            status__in=MaintenanceRecord.OPEN_STATUSES,
-        ).exists():
-            raise ValidationError(
-                "Complete or cancel all linked maintenance records before completing this repair request."
-            )
+        # Keep the linked asset immutable after creation.
+        updated.asset_id = current.asset_id
+        updated.previous_asset_status = current.previous_asset_status
+
+        allowed = RepairRequest.ALLOWED_TRANSITIONS.get(previous_status, {previous_status})
+        if updated.status not in allowed:
+            raise ValidationError({
+                "status": f"Cannot transition repair from {current.get_status_display()} to {updated.get_status_display()}."
+            })
+
+        if updated.status == RepairRequest.STATUS_COMPLETED:
+            if MaintenanceRecord.objects.filter(
+                repair_request=current,
+                status__in=MaintenanceRecord.OPEN_STATUSES,
+            ).exists():
+                raise ValidationError(
+                    "Complete or cancel all linked maintenance records before completing this repair request."
+                )
+            if not updated.ready_for_use:
+                raise ValidationError({
+                    "ready_for_use": "Confirm the asset is ready for use before completing this repair."
+                })
+
+        if updated.status in RepairRequest.OPEN_STATUSES and RepairRequest.objects.filter(
+            asset=asset,
+            status__in=RepairRequest.OPEN_STATUSES,
+        ).exclude(pk=current.pk).exists():
+            raise ValidationError({
+                "asset": "Another open repair request already exists for this asset."
+            })
 
         today = timezone.localdate()
+        if updated.status == RepairRequest.STATUS_IN_PROGRESS and not updated.started_date:
+            updated.started_date = max(today, updated.reported_date)
         if updated.status == RepairRequest.STATUS_SENT_TO_SHOP and not updated.sent_date:
             updated.sent_date = max(today, updated.reported_date)
         if (
@@ -206,7 +241,7 @@ def update_repair_request_atomic(repair_pk, form, user, request=None):
         ):
             updated.actual_return_date = max(today, updated.sent_date)
 
-        _sync_asset_for_repair(asset, current, updated.status)
+        _sync_asset_for_repair(asset, current, updated.status, previous_status=previous_status)
         updated.full_clean()
         updated.save()
 
@@ -235,6 +270,10 @@ def transition_repair_status_atomic(
     target_status,
     resolution_notes="",
     actual_cost=None,
+    ready_for_use=None,
+    diagnosis=None,
+    work_performed=None,
+    parts_used=None,
     user=None,
     request=None,
 ):
@@ -246,8 +285,9 @@ def transition_repair_status_atomic(
         if current.is_closed:
             raise ValidationError("This repair request is already closed.")
 
-        allowed = RepairRequest.ALLOWED_TRANSITIONS.get(current.status, set())
-        if target_status not in allowed or target_status == current.status:
+        previous_status = current.status
+        allowed = RepairRequest.ALLOWED_TRANSITIONS.get(previous_status, set())
+        if target_status not in allowed or target_status == previous_status:
             raise ValidationError(
                 f"Cannot transition repair from {current.get_status_display()} to {target_status}."
             )
@@ -258,18 +298,36 @@ def transition_repair_status_atomic(
         ):
             raise ValidationError("Shop dispatch statuses apply only to External repairs.")
 
-        if target_status == RepairRequest.STATUS_COMPLETED and MaintenanceRecord.objects.filter(
-            repair_request=current,
-            status__in=MaintenanceRecord.OPEN_STATUSES,
-        ).exists():
+        if (
+            current.repair_type == RepairRequest.TYPE_EXTERNAL
+            and target_status == RepairRequest.STATUS_COMPLETED
+            and previous_status == RepairRequest.STATUS_SENT_TO_SHOP
+        ):
             raise ValidationError(
-                "Complete or cancel all linked maintenance records before completing this repair request."
+                "Mark the external repair as Returned from Repair Shop before completing it."
             )
+
+        if target_status == RepairRequest.STATUS_COMPLETED:
+            if MaintenanceRecord.objects.filter(
+                repair_request=current,
+                status__in=MaintenanceRecord.OPEN_STATUSES,
+            ).exists():
+                raise ValidationError(
+                    "Complete or cancel all linked maintenance records before completing this repair request."
+                )
+            if ready_for_use is not None:
+                current.ready_for_use = bool(ready_for_use)
+            if not current.ready_for_use:
+                raise ValidationError(
+                    "Confirm the asset is ready for use before completing this repair."
+                )
 
         before_snapshot = capture_model_snapshot(current, REPAIR_AUDIT_FIELDS)
         old_asset_status = asset.get_status_display()
         today = timezone.localdate()
 
+        if target_status == RepairRequest.STATUS_IN_PROGRESS and not current.started_date:
+            current.started_date = max(today, current.reported_date)
         if target_status == RepairRequest.STATUS_SENT_TO_SHOP and not current.sent_date:
             current.sent_date = max(today, current.reported_date)
         if (
@@ -280,12 +338,18 @@ def transition_repair_status_atomic(
         ):
             current.actual_return_date = max(today, current.sent_date)
 
+        if diagnosis is not None and diagnosis.strip():
+            current.diagnosis = diagnosis.strip()
+        if work_performed is not None and work_performed.strip():
+            current.work_performed = work_performed.strip()
+        if parts_used is not None and parts_used.strip():
+            current.parts_used = parts_used.strip()
         if resolution_notes:
             current.resolution_notes = resolution_notes.strip()
         if actual_cost is not None:
             current.actual_cost = actual_cost
 
-        _sync_asset_for_repair(asset, current, target_status)
+        _sync_asset_for_repair(asset, current, target_status, previous_status=previous_status)
         current.status = target_status
         current.full_clean()
         current.save()

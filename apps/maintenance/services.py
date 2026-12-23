@@ -14,6 +14,7 @@ from apps.activity_logs.services import (
     log_activity,
 )
 from apps.assets.models import Asset
+from apps.assets.services import can_asset_return_to_available
 from apps.assignments.models import Assignment
 from apps.warranty_repairs.models import RepairRequest
 
@@ -22,6 +23,7 @@ from .models import MaintenanceRecord
 MAINTENANCE_AUDIT_FIELDS = (
     "asset",
     "repair_request",
+    "ticket",
     "issue_title",
     "maintenance_type",
     "priority",
@@ -195,6 +197,17 @@ def create_maintenance_record_atomic(form, user, request=None):
         if linked_repair and linked_repair.asset_id != asset.pk:
             raise ValidationError({"repair_request": "Selected repair request belongs to a different asset."})
 
+        linked_ticket = form.cleaned_data.get("ticket")
+        if linked_ticket and linked_ticket.asset_id and linked_ticket.asset_id != asset.pk:
+            raise ValidationError({"ticket": "Selected helpdesk ticket is linked to a different asset."})
+        if (
+            linked_ticket
+            and linked_repair
+            and linked_repair.ticket_id
+            and linked_repair.ticket_id != linked_ticket.pk
+        ):
+            raise ValidationError({"ticket": "Selected helpdesk ticket does not match the repair request's ticket."})
+
         allows_existing_maint = bool(
             linked_repair
             and linked_repair.status in RepairRequest.ACTIVE_EXECUTION_STATUSES
@@ -283,8 +296,9 @@ def _apply_status_to_asset(asset, current_record, new_status):
             asset=asset, status__in=RepairRequest.ACTIVE_EXECUTION_STATUSES
         ).exists()
         if not has_active_assignment and not has_other_open and not has_active_repair:
-            asset.status = "available"
-            asset.save(update_fields=["status", "updated_at"])
+            if can_asset_return_to_available(asset, exclude_maintenance_pk=current_record.pk):
+                asset.status = "available"
+                asset.save(update_fields=["status", "updated_at"])
         return
 
     if new_status == "cancelled":
@@ -309,8 +323,9 @@ def _apply_status_to_asset(asset, current_record, new_status):
             asset=asset, status__in=RepairRequest.ACTIVE_EXECUTION_STATUSES
         ).exists()
         if not has_active_assignment and not has_other_open and not has_active_repair and asset.status == "maintenance":
-            asset.status = restore_status
-            asset.save(update_fields=["status", "updated_at"])
+            if can_asset_return_to_available(asset, exclude_maintenance_pk=current_record.pk):
+                asset.status = restore_status
+                asset.save(update_fields=["status", "updated_at"])
 
 
 def update_maintenance_record_atomic(record_pk, form, user=None, request=None):
@@ -446,13 +461,7 @@ def delete_maintenance_record_atomic(record_pk, user=None, request=None):
         current.delete()
 
         if was_in_progress and asset.status == "maintenance":
-            has_active_assignment = Assignment.objects.filter(
-                asset=asset, return_date__isnull=True
-            ).exists()
-            has_other_open = MaintenanceRecord.objects.filter(
-                asset=asset, status="in_progress"
-            ).exists()
-            if not has_active_assignment and not has_other_open:
+            if can_asset_return_to_available(asset):
                 asset.status = "available"
                 asset.save(update_fields=["status", "updated_at"])
 
