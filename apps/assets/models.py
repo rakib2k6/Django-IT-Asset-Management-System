@@ -133,11 +133,16 @@ class AssetCategory(models.Model):
 
 class Asset(models.Model):
 
+    STATUS_AVAILABLE = "available"
+    STATUS_ASSIGNED = "assigned"
+    STATUS_MAINTENANCE = "maintenance"
+    STATUS_RETIRED = "retired"
+
     STATUS_CHOICES = [
-        ("available", "Available"),
-        ("assigned", "Assigned"),
-        ("maintenance", "Maintenance"),
-        ("retired", "Retired"),
+        (STATUS_AVAILABLE, "Available"),
+        (STATUS_ASSIGNED, "Assigned"),
+        (STATUS_MAINTENANCE, "Maintenance"),
+        (STATUS_RETIRED, "Retired"),
     ]
 
     asset_tag = models.CharField(

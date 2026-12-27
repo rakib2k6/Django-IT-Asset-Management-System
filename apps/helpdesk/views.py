@@ -30,6 +30,7 @@ HELPDESK_AUDIT_FIELDS = [
     "resolution_notes",
     "reopen_reason",
 ]
+MIN_REOPEN_REASON_LENGTH = 5
 
 
 def can_manage_tickets(user):
@@ -593,11 +594,11 @@ def ticket_detail(request, pk):
                     "Only resolved or closed tickets can be reopened."
                 )
 
-            elif len(reopen_reason) < 5:
+            elif len(reopen_reason) < MIN_REOPEN_REASON_LENGTH:
                 messages.error(
                     request,
-                    "Please provide a reopen reason "
-                    "with at least 5 characters."
+                    f"Please provide a reopen reason "
+                    f"with at least {MIN_REOPEN_REASON_LENGTH} characters."
                 )
 
             else:

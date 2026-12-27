@@ -17,6 +17,21 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 FORMULA_PREFIXES = ("=", "+", "-", "@")
+DEFAULT_EXPORT_MAX_ROWS = 5000
+EXCEL_MAX_SHEET_NAME = 31
+EXCEL_HEADER_ROW_IDX = 4
+EXCEL_HEADER_ROW_HEIGHT = 24
+EXCEL_MIN_COL_WIDTH = 12
+EXCEL_MAX_COL_WIDTH = 42
+EXCEL_COL_PADDING = 4
+BRAND_PRIMARY_HEX = "17283F"
+BRAND_META_HEX = "5A687A"
+BRAND_BORDER_HEX = "D8E0E8"
+PDF_META_HEX = "#526174"
+PDF_TEXT_HEX = "#26364b"
+PDF_GRID_HEX = "#d6dee6"
+PDF_ALT_ROW_HEX = "#f7f9fb"
+PDF_FOOTER_HEX = "#6c757d"
 
 
 def sanitize_spreadsheet_value(value):
@@ -83,13 +98,13 @@ def export_excel_response(
     """Generate a styled XLSX workbook for filtered report rows."""
     wb = Workbook()
     ws = wb.active
-    ws.title = sheet_name[:31]
+    ws.title = sheet_name[:EXCEL_MAX_SHEET_NAME]
 
-    header_fill = PatternFill(start_color="17283F", end_color="17283F", fill_type="solid")
+    header_fill = PatternFill(start_color=BRAND_PRIMARY_HEX, end_color=BRAND_PRIMARY_HEX, fill_type="solid")
     header_font = Font(bold=True, color="FFFFFF", size=11)
-    title_font = Font(bold=True, color="17283F", size=14)
-    meta_font = Font(color="5A687A", size=10)
-    thin_side = Side(style="thin", color="D8E0E8")
+    title_font = Font(bold=True, color=BRAND_PRIMARY_HEX, size=14)
+    meta_font = Font(color=BRAND_META_HEX, size=10)
+    thin_side = Side(style="thin", color=BRAND_BORDER_HEX)
     cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
     generated_str = timezone.localtime().strftime("%d %b %Y %I:%M %p")
@@ -101,7 +116,7 @@ def export_excel_response(
     ws["A2"].font = meta_font
     ws.append([])
 
-    header_row_idx = 4
+    header_row_idx = EXCEL_HEADER_ROW_IDX
     ws.append(headers)
     for col_idx in range(1, len(headers) + 1):
         cell = ws.cell(row=header_row_idx, column=col_idx)
@@ -109,7 +124,7 @@ def export_excel_response(
         cell.font = header_font
         cell.alignment = Alignment(horizontal="left", vertical="center")
         cell.border = cell_border
-    ws.row_dimensions[header_row_idx].height = 24
+    ws.row_dimensions[header_row_idx].height = EXCEL_HEADER_ROW_HEIGHT
 
     col_widths = [len(str(h)) for h in headers]
 
@@ -151,7 +166,9 @@ def export_excel_response(
 
     for col_idx, width in enumerate(col_widths, start=1):
         col_letter = get_column_letter(col_idx)
-        ws.column_dimensions[col_letter].width = min(max(width + 4, 12), 42)
+        ws.column_dimensions[col_letter].width = min(
+            max(width + EXCEL_COL_PADDING, EXCEL_MIN_COL_WIDTH), EXCEL_MAX_COL_WIDTH
+        )
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -195,14 +212,14 @@ def export_pdf_response(
         "ReportTitle",
         parent=styles["Heading1"],
         fontSize=16,
-        textColor=colors.HexColor("#17283F"),
+        textColor=colors.HexColor(f"#{BRAND_PRIMARY_HEX}"),
         spaceAfter=4,
     )
     meta_style = ParagraphStyle(
         "ReportMeta",
         parent=styles["Normal"],
         fontSize=9,
-        textColor=colors.HexColor("#526174"),
+        textColor=colors.HexColor(PDF_META_HEX),
         spaceAfter=2,
     )
     header_cell_style = ParagraphStyle(
@@ -217,7 +234,7 @@ def export_pdf_response(
         "TableBodyCell",
         parent=styles["Normal"],
         fontSize=8,
-        textColor=colors.HexColor("#26364b"),
+        textColor=colors.HexColor(PDF_TEXT_HEX),
         leading=10.5,
     )
 
@@ -256,15 +273,15 @@ def export_pdf_response(
 
     table = Table(table_data, colWidths=computed_widths, repeatRows=1)
     table_style = [
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17283F")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(f"#{BRAND_PRIMARY_HEX}")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#d6dee6")),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor(PDF_GRID_HEX)),
         ("TOPPADDING", (0, 0), (-1, -1), 5),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f7f9fb")]),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor(PDF_ALT_ROW_HEX)]),
     ]
     if not rows:
         table_style.append(("SPAN", (0, 1), (-1, 1)))
@@ -275,7 +292,7 @@ def export_pdf_response(
     def _draw_page_number(canvas_obj, document):
         canvas_obj.saveState()
         canvas_obj.setFont("Helvetica", 8)
-        canvas_obj.setFillColor(colors.HexColor("#6c757d"))
+        canvas_obj.setFillColor(colors.HexColor(PDF_FOOTER_HEX))
         canvas_obj.drawRightString(
             document.pagesize[0] - document.rightMargin,
             9 * mm,
@@ -304,7 +321,7 @@ def build_export_response(
     pdf_col_widths=None,
 ):
     """Dispatch CSV, Excel, or PDF export response consistently with safety row cap."""
-    max_rows = getattr(settings, "REPORT_EXPORT_MAX_ROWS", 5000)
+    max_rows = getattr(settings, "REPORT_EXPORT_MAX_ROWS", DEFAULT_EXPORT_MAX_ROWS)
     rows_list = list(rows)
     truncated = False
     if max_rows and len(rows_list) > max_rows:

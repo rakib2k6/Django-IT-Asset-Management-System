@@ -38,6 +38,30 @@ from .services import (
     update_repair_request_atomic,
 )
 
+def _attach_validation_errors(form, exc):
+    """Attach Django ValidationError field/non-field messages to a form consistently."""
+    if hasattr(exc, "message_dict"):
+        for field, msgs in exc.message_dict.items():
+            for msg in msgs:
+                form.add_error(field if field in form.fields else None, msg)
+    else:
+        for msg in exc.messages:
+            form.add_error(None, msg)
+
+
+def _get_active_warranties_for_asset(asset_id, today):
+    """Return active or claimed unexpired warranties for a given asset ordered by latest end date."""
+    return list(
+        AssetWarranty.objects.filter(
+            asset_id=asset_id,
+            status__in=(AssetWarranty.STATUS_ACTIVE, AssetWarranty.STATUS_CLAIMED),
+            end_date__gte=today,
+        )
+        .select_related("warranty_provider")
+        .order_by("-end_date", "-created_at")
+    )
+
+
 WARRANTY_AUDIT_FIELDS = (
     "asset",
     "warranty_provider",
@@ -587,12 +611,7 @@ def claim_create(request):
                         request=request,
                     )
             except ValidationError as exc:
-                if hasattr(exc, "message_dict"):
-                    for field, msgs in exc.message_dict.items():
-                        for msg in msgs:
-                            form.add_error(field if field in form.fields else None, msg)
-                else:
-                    form.add_error(None, exc.messages)
+                _attach_validation_errors(form, exc)
             else:
                 messages.success(
                     request,
@@ -896,15 +915,7 @@ def repair_create(request):
             messages.warning(request, "Invalid ticket parameter ignored.")
 
     if prefilled_asset:
-        active_warranties = list(
-            AssetWarranty.objects.filter(
-                asset_id=prefilled_asset.pk,
-                status__in=(AssetWarranty.STATUS_ACTIVE, AssetWarranty.STATUS_CLAIMED),
-                end_date__gte=today,
-            )
-            .select_related("warranty_provider")
-            .order_by("-end_date", "-created_at")
-        )
+        active_warranties = _get_active_warranties_for_asset(prefilled_asset.pk, today)
 
     if warranty_param:
         if warranty_param.isdigit():
@@ -925,14 +936,8 @@ def repair_create(request):
                     if not prefilled_asset:
                         prefilled_asset = w_obj.asset
                         initial["asset"] = w_obj.asset_id
-                        active_warranties = list(
-                            AssetWarranty.objects.filter(
-                                asset_id=prefilled_asset.pk,
-                                status__in=(AssetWarranty.STATUS_ACTIVE, AssetWarranty.STATUS_CLAIMED),
-                                end_date__gte=today,
-                            )
-                            .select_related("warranty_provider")
-                            .order_by("-end_date", "-created_at")
+                        active_warranties = _get_active_warranties_for_asset(
+                            prefilled_asset.pk, today
                         )
             else:
                 messages.warning(request, "Requested warranty was not found.")
@@ -950,12 +955,7 @@ def repair_create(request):
                     form, user=request.user, request=request
                 )
             except ValidationError as exc:
-                if hasattr(exc, "message_dict"):
-                    for field, msgs in exc.message_dict.items():
-                        for msg in msgs:
-                            form.add_error(field if field in form.fields else None, msg)
-                else:
-                    form.add_error(None, exc.messages)
+                _attach_validation_errors(form, exc)
             else:
                 messages.success(
                     request,
@@ -1126,12 +1126,7 @@ def repair_update(request, pk):
                     repair.pk, form, user=request.user, request=request
                 )
             except ValidationError as exc:
-                if hasattr(exc, "message_dict"):
-                    for field, msgs in exc.message_dict.items():
-                        for msg in msgs:
-                            form.add_error(field if field in form.fields else None, msg)
-                else:
-                    form.add_error(None, exc.messages)
+                _attach_validation_errors(form, exc)
             else:
                 messages.success(
                     request,

@@ -30,6 +30,11 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
+if not DEBUG and "test" not in sys.argv and not SECRET_KEY:
+    raise RuntimeError(
+        "SECRET_KEY environment variable must be set when DEBUG=False."
+    )
+
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv("ALLOWED_HOSTS", "").split(",")

@@ -1,4 +1,5 @@
 
+import logging
 from datetime import timedelta
 
 from django.shortcuts import render
@@ -14,6 +15,9 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.db import connection
 from django.http import JsonResponse
 
+logger = logging.getLogger(__name__)
+EXPIRING_SOON_DAYS = 30
+
 
 def health_check(request):
     """Lightweight liveness/readiness endpoint verifying database connectivity."""
@@ -22,6 +26,7 @@ def health_check(request):
             cursor.execute("SELECT 1")
             cursor.fetchone()
     except Exception:
+        logger.exception("Health check database connectivity probe failed.")
         return JsonResponse({"status": "error", "database": "unreachable"}, status=503)
     return JsonResponse({"status": "ok", "database": "ok"}, status=200)
 
@@ -39,19 +44,19 @@ def dashboard(request):
         total_assets=Count("id"),
         available_assets=Count(
             "id",
-            filter=Q(status="available")
+            filter=Q(status=Asset.STATUS_AVAILABLE)
         ),
         assigned_assets=Count(
             "id",
-            filter=Q(status="assigned")
+            filter=Q(status=Asset.STATUS_ASSIGNED)
         ),
         maintenance_assets=Count(
             "id",
-            filter=Q(status="maintenance")
+            filter=Q(status=Asset.STATUS_MAINTENANCE)
         ),
         retired_assets=Count(
             "id",
-            filter=Q(status="retired")
+            filter=Q(status=Asset.STATUS_RETIRED)
         ),
     )
     total_assets = asset_stats["total_assets"]
@@ -105,7 +110,7 @@ def dashboard(request):
         .order_by("-assigned_date", "-created_at")[:5]
     )
 
-    in_30_days = today + timedelta(days=30)
+    in_30_days = today + timedelta(days=EXPIRING_SOON_DAYS)
     can_view_warranties = request.user.has_perm("warranty_repairs.view_assetwarranty")
     can_view_claims = request.user.has_perm("warranty_repairs.view_warrantyclaim")
     can_view_repairs = request.user.has_perm("warranty_repairs.view_repairrequest")

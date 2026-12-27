@@ -70,7 +70,7 @@ def can_asset_return_to_available(
     exclude_repair_pk=None,
 ):
     """Return True only when an asset has no active assignment, maintenance, repair, or retired hold."""
-    if asset.status == "retired":
+    if asset.status == Asset.STATUS_RETIRED:
         return False
 
     from apps.assignments.models import Assignment
