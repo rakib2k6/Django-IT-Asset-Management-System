@@ -15,7 +15,7 @@
     --itams-sidebar-hover: #294A9B;
     --itams-sidebar-active-bg: #FFFFFF;
     --itams-sidebar-active-text: #1E3A8A;
-    --itams-sidebar-width: 256px;
+    --itams-sidebar-width: 272px;
     --itams-sidebar-collapsed-width: 76px;
 
     /* Semantic Status Colors */
@@ -219,6 +219,12 @@ textarea:focus-visible,
     width: 22px;
     text-align: center;
     flex-shrink: 0;
+}
+
+.sidebar-link-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .sidebar-link:hover {
