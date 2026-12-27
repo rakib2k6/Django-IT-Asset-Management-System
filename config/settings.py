@@ -84,6 +84,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'apps.accounts.middleware.AdminAccessRestrictionMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'apps.accounts.middleware.SessionInactivityMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -162,6 +163,16 @@ else:
             "LOCATION": "itams-default",
         }
     }
+
+# Browser session management & cookie security
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 30 * 60  # 30-minute inactivity timeout
+SESSION_SAVE_EVERY_REQUEST = True  # Refresh timeout on activity
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = "Lax"
 
 # Production transport & cookie security headers
 if not DEBUG and "test" not in sys.argv:

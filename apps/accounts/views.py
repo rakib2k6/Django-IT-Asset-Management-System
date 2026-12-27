@@ -1,3 +1,5 @@
+import time
+
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
@@ -14,6 +16,7 @@ from apps.activity_logs.services import (
 )
 
 from .decorators import superadmin_required
+from .middleware import SESSION_LAST_ACTIVITY_KEY
 from .forms import (
     NormalUserCreateForm,
     NormalUserSetPasswordForm,
@@ -69,7 +72,9 @@ class ITAMSLoginView(auth_views.LoginView):
 
     def form_valid(self, form):
         cache.delete(_login_throttle_key(self.request))
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        self.request.session[SESSION_LAST_ACTIVITY_KEY] = int(time.time())
+        return response
 
     def get_default_redirect_url(self):
         return resolve_url(get_user_landing_url(self.request.user))

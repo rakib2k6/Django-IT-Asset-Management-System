@@ -1178,3 +1178,198 @@ class FinalIntegrationPhaseTests(TestCase):
         self.assertEqual(locked.status_code, 429)
         self.assertContains(locked, "Too many failed login attempts", status_code=429)
         cache.clear()
+
+
+class BrowserSessionManagementTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Permission
+        from django.core.cache import cache
+
+        cache.clear()
+        self.superadmin = User.objects.create_superuser(
+            username="session_admin",
+            email="session_admin@example.com",
+            first_name="Session",
+            last_name="Admin",
+            password="StrongPass123!",
+        )
+        self.normal_user = User.objects.create_user(
+            username="session_normal",
+            email="session_normal@example.com",
+            first_name="Session",
+            last_name="Normal",
+            password="StrongPass123!",
+        )
+        dash_perm = Permission.objects.get(
+            content_type__app_label="accounts", codename="view_dashboard"
+        )
+        self.normal_user.user_permissions.add(dash_perm)
+
+    def test_session_and_csrf_security_settings(self):
+        from django.conf import settings
+
+        self.assertTrue(settings.SESSION_COOKIE_HTTPONLY)
+        self.assertEqual(settings.SESSION_COOKIE_SAMESITE, "Lax")
+        self.assertEqual(settings.SESSION_COOKIE_AGE, 30 * 60)
+        self.assertTrue(settings.SESSION_SAVE_EVERY_REQUEST)
+        self.assertTrue(settings.SESSION_EXPIRE_AT_BROWSER_CLOSE)
+        self.assertTrue(settings.CSRF_COOKIE_HTTPONLY)
+        self.assertEqual(settings.CSRF_COOKIE_SAMESITE, "Lax")
+        self.assertEqual(
+            settings.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https")
+        )
+
+    def test_login_and_csrf_cookie_attributes(self):
+        login_page = self.client.get(reverse("accounts:login"))
+        self.assertEqual(login_page.status_code, 200)
+        csrf_cookie = login_page.cookies.get("csrftoken")
+        self.assertIsNotNone(csrf_cookie)
+        self.assertTrue(csrf_cookie["httponly"])
+        self.assertEqual(csrf_cookie["samesite"], "Lax")
+
+        login_resp = self.client.post(
+            reverse("accounts:login"),
+            {"username": "session_admin", "password": "StrongPass123!"},
+        )
+        self.assertRedirects(login_resp, reverse("dashboard"))
+        session_cookie = login_resp.cookies.get("sessionid")
+        self.assertIsNotNone(session_cookie)
+        self.assertTrue(session_cookie["httponly"])
+        self.assertEqual(session_cookie["samesite"], "Lax")
+        # Browser-close expiry omits persistent max-age
+        self.assertEqual(session_cookie["max-age"], "")
+
+    def test_session_key_rotates_on_login(self):
+        # Establish an anonymous session before login (session fixation scenario)
+        session = self.client.session
+        session["pre_login_marker"] = "anon"
+        session.save()
+        old_session_key = session.session_key
+        self.assertIsNotNone(old_session_key)
+
+        login_resp = self.client.post(
+            reverse("accounts:login"),
+            {"username": "session_admin", "password": "StrongPass123!"},
+        )
+        self.assertRedirects(login_resp, reverse("dashboard"))
+        new_session_key = self.client.session.session_key
+        self.assertIsNotNone(new_session_key)
+        self.assertNotEqual(old_session_key, new_session_key)
+
+    def test_logout_completely_invalidates_session(self):
+        from django.contrib.sessions.models import Session
+
+        self.client.post(
+            reverse("accounts:login"),
+            {"username": "session_admin", "password": "StrongPass123!"},
+        )
+        session_key = self.client.session.session_key
+        self.assertTrue(Session.objects.filter(session_key=session_key).exists())
+
+        logout_resp = self.client.post(reverse("accounts:logout"))
+        self.assertRedirects(logout_resp, reverse("accounts:login"))
+        self.assertFalse(Session.objects.filter(session_key=session_key).exists())
+
+        dash_resp = self.client.get(reverse("dashboard"))
+        self.assertRedirects(
+            dash_resp,
+            f"{reverse('accounts:login')}?next={reverse('dashboard')}",
+        )
+
+    def test_inactivity_timeout_refreshes_and_expires_session(self):
+        import time
+        from django.conf import settings
+        from django.contrib.sessions.models import Session
+        from apps.accounts.middleware import SESSION_LAST_ACTIVITY_KEY
+
+        self.client.post(
+            reverse("accounts:login"),
+            {"username": "session_normal", "password": "StrongPass123!"},
+        )
+
+        # Simulate activity 10 minutes ago -> should succeed and refresh timestamp
+        ten_min_ago = int(time.time()) - (10 * 60)
+        session = self.client.session
+        session[SESSION_LAST_ACTIVITY_KEY] = ten_min_ago
+        session.save()
+
+        ok_resp = self.client.get(reverse("dashboard"))
+        self.assertEqual(ok_resp.status_code, 200)
+        refreshed = self.client.session.get(SESSION_LAST_ACTIVITY_KEY)
+        self.assertGreater(refreshed, ten_min_ago)
+
+        # Simulate inactivity past 30-minute timeout -> redirects to login with message
+        old_session_key = self.client.session.session_key
+        session = self.client.session
+        session[SESSION_LAST_ACTIVITY_KEY] = int(time.time()) - (settings.SESSION_COOKIE_AGE + 1)
+        session.save()
+
+        expired_resp = self.client.get(reverse("dashboard"), follow=True)
+        self.assertRedirects(
+            expired_resp,
+            f"{reverse('accounts:login')}?next={reverse('dashboard')}",
+        )
+        self.assertContains(
+            expired_resp,
+            "Your session has expired due to inactivity. Please sign in again.",
+        )
+        self.assertFalse(Session.objects.filter(session_key=old_session_key).exists())
+
+        # Expired session on POST redirects cleanly to login without ?next=
+        self.client.post(
+            reverse("accounts:login"),
+            {"username": "session_normal", "password": "StrongPass123!"},
+        )
+        session = self.client.session
+        session[SESSION_LAST_ACTIVITY_KEY] = int(time.time()) - (settings.SESSION_COOKIE_AGE + 1)
+        session.save()
+
+        post_expired_resp = self.client.post(reverse("dashboard"))
+        self.assertRedirects(post_expired_resp, reverse("accounts:login"))
+
+    def test_concurrent_sessions_and_selective_logout(self):
+        client_a = self.client_class()
+        client_b = self.client_class()
+
+        client_a.post(
+            reverse("accounts:login"),
+            {"username": "session_normal", "password": "StrongPass123!"},
+        )
+        client_b.post(
+            reverse("accounts:login"),
+            {"username": "session_normal", "password": "StrongPass123!"},
+        )
+
+        self.assertNotEqual(
+            client_a.session.session_key,
+            client_b.session.session_key,
+        )
+        self.assertEqual(client_a.get(reverse("dashboard")).status_code, 200)
+        self.assertEqual(client_b.get(reverse("dashboard")).status_code, 200)
+
+        # Normal user role-based restrictions remain enforced in active sessions
+        self.assertEqual(client_b.get(reverse("accounts:user_list")).status_code, 403)
+        self.assertEqual(client_b.get(reverse("admin:index")).status_code, 403)
+
+        # Logging out session A does not invalidate session B
+        client_a.post(reverse("accounts:logout"))
+        self.assertRedirects(
+            client_a.get(reverse("dashboard")),
+            f"{reverse('accounts:login')}?next={reverse('dashboard')}",
+        )
+        self.assertEqual(client_b.get(reverse("dashboard")).status_code, 200)
+
+        # Admin resetting password invalidates remaining active session B
+        admin_client = self.client_class()
+        admin_client.force_login(self.superadmin)
+        admin_client.post(
+            reverse("accounts:user_password_reset", args=[self.normal_user.pk]),
+            {
+                "new_password1": "BrandNewPass!2026",
+                "new_password2": "BrandNewPass!2026",
+            },
+        )
+        self.assertRedirects(
+            client_b.get(reverse("dashboard")),
+            f"{reverse('accounts:login')}?next={reverse('dashboard')}",
+        )

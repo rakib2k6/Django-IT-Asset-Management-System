@@ -109,6 +109,14 @@
         <p class="text-muted small">Sign in to access your dashboard</p>
     </div>
 
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert {% if message.tags == 'error' %}alert-danger{% elif message.tags == 'warning' %}alert-warning{% elif message.tags == 'success' %}alert-success{% else %}alert-info{% endif %}" role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
     {% if form.errors %}
         <div class="alert alert-danger" role="alert">
             {% if form.non_field_errors %}
