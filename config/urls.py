@@ -5,6 +5,7 @@ from . import views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("health/", views.health_check, name="health_check"),
 
     # Dashboard
     path("", views.dashboard, name="dashboard"),

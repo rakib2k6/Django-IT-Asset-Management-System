@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
@@ -28,11 +29,47 @@ from .permissions import (
 )
 
 
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+def _get_client_ip(request):
+    forwarded = (request.META.get("HTTP_X_FORWARDED_FOR") or "").split(",")[0].strip()
+    return forwarded or request.META.get("REMOTE_ADDR", "unknown")
+
+
+def _login_throttle_key(request):
+    username = (request.POST.get("username") or "").strip().lower()
+    ip = _get_client_ip(request)
+    return f"itams:login_fail:{ip}:{username}"
+
+
 class ITAMSLoginView(auth_views.LoginView):
-    """Login view that redirects users to their first permitted module."""
+    """Login view that enforces per-account/IP rate limiting and redirects to first permitted module."""
 
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
+
+    def post(self, request, *args, **kwargs):
+        key = _login_throttle_key(request)
+        attempts = cache.get(key, 0)
+        if attempts >= LOGIN_MAX_ATTEMPTS:
+            form = self.get_form()
+            form.add_error(
+                None,
+                "Too many failed login attempts. Please wait 15 minutes before trying again.",
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        key = _login_throttle_key(self.request)
+        cache.set(key, cache.get(key, 0) + 1, LOGIN_LOCKOUT_SECONDS)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        cache.delete(_login_throttle_key(self.request))
+        return super().form_valid(form)
 
     def get_default_redirect_url(self):
         return resolve_url(get_user_landing_url(self.request.user))

@@ -1139,19 +1139,42 @@ class FinalIntegrationPhaseTests(TestCase):
         self.assertEqual(mismatch_resp.status_code, 200)
         self.assertIn("password2", mismatch_resp.context["form"].errors)
 
-        # Verify password reset also allows unrestricted passwords
+        # Verify password reset rejects weak passwords now that AUTH_PASSWORD_VALIDATORS is enabled
         target = User.objects.get(username="user0")
-        reset_resp = self.client.post(
+        weak_reset = self.client.post(
             reverse("accounts:user_password_reset", args=[target.pk]),
             {"new_password1": "99", "new_password2": "99"},
         )
-        self.assertRedirects(reset_resp, reverse("accounts:user_list"))
-        target.refresh_from_db()
-        self.assertTrue(target.check_password("99"))
+        self.assertEqual(weak_reset.status_code, 200)
+        self.assertIn("new_password2", weak_reset.context["form"].errors)
 
-        # Verify create form no longer renders default password restriction bullet points
+        # Verify strong password reset succeeds
+        strong_reset = self.client.post(
+            reverse("accounts:user_password_reset", args=[target.pk]),
+            {"new_password1": "SecurePass!2026", "new_password2": "SecurePass!2026"},
+        )
+        self.assertRedirects(strong_reset, reverse("accounts:user_list"))
+        target.refresh_from_db()
+        self.assertTrue(target.check_password("SecurePass!2026"))
+
+        # Verify create form loads cleanly
         form_resp = self.client.get(reverse("accounts:user_create"))
-        self.assertNotContains(form_resp, "Your password must contain at least 8 characters.")
-        self.assertNotContains(form_resp, "commonly used password")
-        self.assertNotContains(form_resp, "entirely numeric")
-        self.assertNotContains(form_resp, "personal information")
+        self.assertEqual(form_resp.status_code, 200)
+
+    def test_health_check_and_login_rate_limiting(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        health = self.client.get(reverse("health_check"))
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json(), {"status": "ok", "database": "ok"})
+
+        self.client.logout()
+        login_url = reverse("accounts:login")
+        for _ in range(5):
+            r = self.client.post(login_url, {"username": "superadmin", "password": "wrong"})
+            self.assertEqual(r.status_code, 200)
+        locked = self.client.post(login_url, {"username": "superadmin", "password": "wrong"})
+        self.assertEqual(locked.status_code, 429)
+        self.assertContains(locked, "Too many failed login attempts", status_code=429)
+        cache.clear()

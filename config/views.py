@@ -11,6 +11,21 @@ from apps.assignments.models import Assignment
 from apps.warranty_repairs.models import AssetWarranty, RepairRequest, WarrantyClaim
 from django.contrib.auth.decorators import login_required, permission_required
 
+from django.db import connection
+from django.http import JsonResponse
+
+
+def health_check(request):
+    """Lightweight liveness/readiness endpoint verifying database connectivity."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except Exception:
+        return JsonResponse({"status": "error", "database": "unreachable"}, status=503)
+    return JsonResponse({"status": "ok", "database": "ok"}, status=200)
+
+
 @login_required
 @permission_required("accounts.view_dashboard", raise_exception=True)
 def dashboard(request):

@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.utils import timezone
 from openpyxl import Workbook
@@ -302,26 +303,42 @@ def build_export_response(
     sheet_name="Report",
     pdf_col_widths=None,
 ):
-    """Dispatch CSV, Excel, or PDF export response consistently."""
+    """Dispatch CSV, Excel, or PDF export response consistently with safety row cap."""
+    max_rows = getattr(settings, "REPORT_EXPORT_MAX_ROWS", 5000)
+    rows_list = list(rows)
+    truncated = False
+    if max_rows and len(rows_list) > max_rows:
+        rows_list = rows_list[:max_rows]
+        truncated = True
+        filter_summary = list(filter_summary or [])
+        filter_summary.append(
+            f"Truncated to first {max_rows} rows (refine filters for full data)"
+        )
+
     if export_format == "csv":
-        return export_csv_response(title, filename_prefix, headers, rows, filter_summary)
-    if export_format == "excel":
-        return export_excel_response(
+        response = export_csv_response(title, filename_prefix, headers, rows_list, filter_summary)
+    elif export_format == "excel":
+        response = export_excel_response(
             title,
             filename_prefix,
             headers,
-            rows,
+            rows_list,
             filter_summary=filter_summary,
             sheet_name=sheet_name,
         )
-    if export_format == "pdf":
-        return export_pdf_response(
+    elif export_format == "pdf":
+        response = export_pdf_response(
             title,
             filename_prefix,
             headers,
-            rows,
+            rows_list,
             filter_summary=filter_summary,
             col_widths=pdf_col_widths,
             use_landscape=True,
         )
-    raise ValueError(f"Unsupported export format: {export_format}")
+    else:
+        raise ValueError(f"Unsupported export format: {export_format}")
+
+    if truncated:
+        response["X-ITAMS-Export-Truncated"] = "true"
+    return response
