@@ -760,3 +760,60 @@ textarea:focus-visible,
 .perm-checkbox.form-check-input:focus {
     box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
 }
+
+/* Shared clickable snapshot / KPI cards */
+a.snapshot-card-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    border-radius: 10px;
+    height: 100%;
+    cursor: pointer;
+    transition: transform var(--itams-transition, 180ms ease),
+                box-shadow var(--itams-transition, 180ms ease),
+                border-color var(--itams-transition, 180ms ease);
+}
+
+a.snapshot-card-link:hover {
+    color: inherit;
+    text-decoration: none;
+    transform: translateY(-2px);
+}
+
+a.snapshot-card-link:hover > .card,
+a.snapshot-card-link:hover > .dashboard-card,
+a.snapshot-card-link:hover > .assignment-stat-card,
+a.snapshot-card-link:hover > .reports-kpi-card {
+    border-color: var(--itams-primary, #1E3A8A) !important;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08) !important;
+}
+
+a.snapshot-card-link:focus-visible {
+    outline: 2px solid var(--itams-primary, #1E3A8A);
+    outline-offset: 2px;
+}
+
+a.snapshot-card-link:hover .stat-link {
+    color: var(--itams-primary-hover, #294A9B);
+    text-decoration: underline;
+}
+
+a.status-row-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    padding: 6px 8px;
+    margin: -6px -8px;
+    border-radius: 8px;
+    transition: background-color var(--itams-transition, 180ms ease);
+}
+
+a.status-row-link:hover {
+    color: inherit;
+    background-color: var(--itams-primary-tint, #EFF6FF);
+}
+
+a.status-row-link:focus-visible {
+    outline: 2px solid var(--itams-primary, #1E3A8A);
+    outline-offset: 2px;
+}

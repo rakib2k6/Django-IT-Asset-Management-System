@@ -48,87 +48,99 @@
     <!-- Summary Cards -->
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="text-muted small fw-semibold">Total Records</span>
-                        <span class="rounded-3 bg-primary bg-opacity-10 text-primary px-2 py-1">
-                            <i class="bi bi-wrench-adjustable"></i>
-                        </span>
+            <a href="{% url 'maintenance:maintenance_list' %}" class="snapshot-card-link" aria-label="Total Records: {{ summary.total|default:0 }}. Show all maintenance records">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-semibold">Total Records</span>
+                            <span class="rounded-3 bg-primary bg-opacity-10 text-primary px-2 py-1">
+                                <i class="bi bi-wrench-adjustable" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-0">{{ summary.total|default:0 }}</h4>
                     </div>
-                    <h4 class="fw-bold mb-0">{{ summary.total|default:0 }}</h4>
                 </div>
-            </div>
+            </a>
         </div>
 
         <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="text-muted small fw-semibold">Reported</span>
-                        <span class="rounded-3 bg-warning bg-opacity-10 text-warning px-2 py-1">
-                            <i class="bi bi-flag"></i>
-                        </span>
+            <a href="{% url 'maintenance:maintenance_list' %}?status=reported" class="snapshot-card-link" aria-label="Reported: {{ summary.reported|default:0 }}. Filter reported maintenance">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-semibold">Reported</span>
+                            <span class="rounded-3 bg-warning bg-opacity-10 text-warning px-2 py-1">
+                                <i class="bi bi-flag" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-0">{{ summary.reported|default:0 }}</h4>
                     </div>
-                    <h4 class="fw-bold mb-0">{{ summary.reported|default:0 }}</h4>
                 </div>
-            </div>
+            </a>
         </div>
 
         <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="text-muted small fw-semibold">In Progress</span>
-                        <span class="rounded-3 bg-info bg-opacity-10 text-info px-2 py-1">
-                            <i class="bi bi-gear-wide-connected"></i>
-                        </span>
+            <a href="{% url 'maintenance:maintenance_list' %}?status=in_progress" class="snapshot-card-link" aria-label="In Progress: {{ summary.in_progress|default:0 }}. Filter in-progress maintenance">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-semibold">In Progress</span>
+                            <span class="rounded-3 bg-info bg-opacity-10 text-info px-2 py-1">
+                                <i class="bi bi-gear-wide-connected" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-0">{{ summary.in_progress|default:0 }}</h4>
                     </div>
-                    <h4 class="fw-bold mb-0">{{ summary.in_progress|default:0 }}</h4>
                 </div>
-            </div>
+            </a>
         </div>
 
         <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="text-muted small fw-semibold">Completed</span>
-                        <span class="rounded-3 bg-success bg-opacity-10 text-success px-2 py-1">
-                            <i class="bi bi-check-circle"></i>
-                        </span>
+            <a href="{% url 'maintenance:maintenance_list' %}?status=completed" class="snapshot-card-link" aria-label="Completed: {{ summary.completed|default:0 }}. Filter completed maintenance">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-semibold">Completed</span>
+                            <span class="rounded-3 bg-success bg-opacity-10 text-success px-2 py-1">
+                                <i class="bi bi-check-circle" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-0">{{ summary.completed|default:0 }}</h4>
                     </div>
-                    <h4 class="fw-bold mb-0">{{ summary.completed|default:0 }}</h4>
                 </div>
-            </div>
+            </a>
         </div>
 
         <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="text-muted small fw-semibold">Cancelled</span>
-                        <span class="rounded-3 bg-secondary bg-opacity-10 text-secondary px-2 py-1">
-                            <i class="bi bi-x-circle"></i>
-                        </span>
+            <a href="{% url 'maintenance:maintenance_list' %}?status=cancelled" class="snapshot-card-link" aria-label="Cancelled: {{ summary.cancelled|default:0 }}. Filter cancelled maintenance">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-semibold">Cancelled</span>
+                            <span class="rounded-3 bg-secondary bg-opacity-10 text-secondary px-2 py-1">
+                                <i class="bi bi-x-circle" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-0">{{ summary.cancelled|default:0 }}</h4>
                     </div>
-                    <h4 class="fw-bold mb-0">{{ summary.cancelled|default:0 }}</h4>
                 </div>
-            </div>
+            </a>
         </div>
 
         <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="text-muted small fw-semibold">Total Cost</span>
-                        <span class="rounded-3 bg-dark bg-opacity-10 text-dark px-2 py-1">
-                            <i class="bi bi-cash-stack"></i>
-                        </span>
+            <a href="{% url 'maintenance:maintenance_list' %}?status=completed" class="snapshot-card-link" aria-label="Total Cost: {{ summary.total_cost|default:'0.00'|floatformat:2 }}. View completed maintenance">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-semibold">Total Cost</span>
+                            <span class="rounded-3 bg-dark bg-opacity-10 text-dark px-2 py-1">
+                                <i class="bi bi-cash-stack" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <h4 class="fw-bold mb-0">{{ summary.total_cost|default:"0.00"|floatformat:2 }}</h4>
                     </div>
-                    <h4 class="fw-bold mb-0">{{ summary.total_cost|default:"0.00"|floatformat:2 }}</h4>
                 </div>
-            </div>
+            </a>
         </div>
     </div>
 

@@ -35,56 +35,64 @@
     <!-- Summary Cards -->
     <div class="row g-3 mb-4">
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body d-flex align-items-center p-4">
-                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3 me-3">
-                        <i class="bi bi-tools fs-3"></i>
-                    </div>
-                    <div>
-                        <div class="text-muted small">Total Repairs</div>
-                        <h3 class="fw-bold mb-0">{{ summary.total|default:0 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_list' %}" class="snapshot-card-link" aria-label="Total Repairs: {{ summary.total|default:0 }}. Show all repairs">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body d-flex align-items-center p-4">
+                        <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3 me-3">
+                            <i class="bi bi-tools fs-3" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div class="text-muted small">Total Repairs</div>
+                            <h3 class="fw-bold mb-0">{{ summary.total|default:0 }}</h3>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body d-flex align-items-center p-4">
-                    <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3 me-3">
-                        <i class="bi bi-hourglass-split fs-3"></i>
-                    </div>
-                    <div>
-                        <div class="text-muted small">Open Repairs</div>
-                        <h3 class="fw-bold mb-0">{{ summary.open_count|default:0 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_list' %}" class="snapshot-card-link" aria-label="Open Repairs: {{ summary.open_count|default:0 }}. View repairs queue">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body d-flex align-items-center p-4">
+                        <div class="rounded-3 bg-warning bg-opacity-10 text-warning-emphasis p-3 me-3">
+                            <i class="bi bi-hourglass-split fs-3" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div class="text-muted small">Open Repairs</div>
+                            <h3 class="fw-bold mb-0">{{ summary.open_count|default:0 }}</h3>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body d-flex align-items-center p-4">
-                    <div class="rounded-3 bg-success bg-opacity-10 text-success p-3 me-3">
-                        <i class="bi bi-check-circle fs-3"></i>
-                    </div>
-                    <div>
-                        <div class="text-muted small">Completed</div>
-                        <h3 class="fw-bold mb-0">{{ summary.completed|default:0 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_list' %}?status=completed" class="snapshot-card-link" aria-label="Completed Repairs: {{ summary.completed|default:0 }}. Filter completed repairs">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body d-flex align-items-center p-4">
+                        <div class="rounded-3 bg-success bg-opacity-10 text-success p-3 me-3">
+                            <i class="bi bi-check-circle fs-3" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div class="text-muted small">Completed</div>
+                            <h3 class="fw-bold mb-0">{{ summary.completed|default:0 }}</h3>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body d-flex align-items-center p-4">
-                    <div class="rounded-3 bg-info bg-opacity-10 text-info-emphasis p-3 me-3">
-                        <i class="bi bi-currency-dollar fs-3"></i>
-                    </div>
-                    <div>
-                        <div class="text-muted small">Total Actual Cost</div>
-                        <h3 class="fw-bold mb-0">{{ summary.total_actual_cost|default:0|floatformat:2 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_history' %}" class="snapshot-card-link" aria-label="Total Actual Cost: {{ summary.total_actual_cost|default:0|floatformat:2 }}. Open repair history">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body d-flex align-items-center p-4">
+                        <div class="rounded-3 bg-info bg-opacity-10 text-info-emphasis p-3 me-3">
+                            <i class="bi bi-currency-dollar fs-3" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div class="text-muted small">Total Actual Cost</div>
+                            <h3 class="fw-bold mb-0">{{ summary.total_actual_cost|default:0|floatformat:2 }}</h3>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
     </div>
 

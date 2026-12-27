@@ -27,36 +27,44 @@
     <!-- Summary Cards -->
     <div class="row g-3 mb-4">
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small">Matching Repairs</div>
-                    <h3 class="fw-bold mb-0">{{ repair_summary.total|default:0 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_history' %}" class="snapshot-card-link" aria-label="Matching Repairs: {{ repair_summary.total|default:0 }}. Reset repair history filters">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="text-muted small">Matching Repairs</div>
+                        <h3 class="fw-bold mb-0">{{ repair_summary.total|default:0 }}</h3>
+                    </div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small">Completed</div>
-                    <h3 class="fw-bold text-success mb-0">{{ repair_summary.completed|default:0 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_history' %}?status=completed" class="snapshot-card-link" aria-label="Completed Repairs: {{ repair_summary.completed|default:0 }}. Filter completed repairs">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="text-muted small">Completed</div>
+                        <h3 class="fw-bold text-success mb-0">{{ repair_summary.completed|default:0 }}</h3>
+                    </div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small">Cancelled</div>
-                    <h3 class="fw-bold text-secondary mb-0">{{ repair_summary.cancelled|default:0 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_history' %}?status=cancelled" class="snapshot-card-link" aria-label="Cancelled Repairs: {{ repair_summary.cancelled|default:0 }}. Filter cancelled repairs">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="text-muted small">Cancelled</div>
+                        <h3 class="fw-bold text-secondary mb-0">{{ repair_summary.cancelled|default:0 }}</h3>
+                    </div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small">Total Actual Cost</div>
-                    <h3 class="fw-bold text-primary mb-0">{{ repair_summary.total_cost|default:0|floatformat:2 }}</h3>
+            <a href="{% url 'warranty_repairs:repair_history' %}?status=completed" class="snapshot-card-link" aria-label="Total Actual Cost: {{ repair_summary.total_cost|default:0|floatformat:2 }}. View completed repairs">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="text-muted small">Total Actual Cost</div>
+                        <h3 class="fw-bold text-primary mb-0">{{ repair_summary.total_cost|default:0|floatformat:2 }}</h3>
+                    </div>
                 </div>
-            </div>
+            </a>
         </div>
     </div>
 

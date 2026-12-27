@@ -366,79 +366,103 @@
     <div class="row g-3 mb-4">
 
         <div class="col-12 col-sm-6 col-xl-3">
+            {% if perms.employees.view_employee %}
+            <a href="{% url 'employee_list' %}" class="snapshot-card-link" aria-label="Total Employees: {{ total_employees }}. Manage employees">
+            {% endif %}
             <div class="dashboard-card p-3">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <div class="stat-label">Total Employees</div>
                         <div class="stat-number">{{ total_employees }}</div>
                         {% if perms.employees.view_employee %}
-                            <a href="{% url 'employee_list' %}" class="stat-link">
-                                Manage employees <i class="bi bi-arrow-right ms-1"></i>
-                            </a>
+                            <span class="stat-link">
+                                Manage employees <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                            </span>
                         {% endif %}
                     </div>
                     <div class="stat-icon icon-navy">
-                        <i class="bi bi-people"></i>
+                        <i class="bi bi-people" aria-hidden="true"></i>
                     </div>
                 </div>
             </div>
+            {% if perms.employees.view_employee %}
+            </a>
+            {% endif %}
         </div>
 
         <div class="col-12 col-sm-6 col-xl-3">
+            {% if perms.assets.view_asset %}
+            <a href="{% url 'asset_list' %}" class="snapshot-card-link" aria-label="Total Assets: {{ total_assets }}. Manage assets">
+            {% endif %}
             <div class="dashboard-card p-3">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <div class="stat-label">Total Assets</div>
                         <div class="stat-number">{{ total_assets }}</div>
                         {% if perms.assets.view_asset %}
-                            <a href="{% url 'asset_list' %}" class="stat-link">
-                                Manage assets <i class="bi bi-arrow-right ms-1"></i>
-                            </a>
+                            <span class="stat-link">
+                                Manage assets <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                            </span>
                         {% endif %}
                     </div>
                     <div class="stat-icon icon-blue">
-                        <i class="bi bi-laptop"></i>
+                        <i class="bi bi-laptop" aria-hidden="true"></i>
                     </div>
                 </div>
             </div>
+            {% if perms.assets.view_asset %}
+            </a>
+            {% endif %}
         </div>
 
         <div class="col-12 col-sm-6 col-xl-3">
+            {% if perms.assets.view_asset %}
+            <a href="{% url 'asset_list' %}?status=available" class="snapshot-card-link" aria-label="Available Assets: {{ available_assets }}. View available assets">
+            {% endif %}
             <div class="dashboard-card p-3">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <div class="stat-label">Available Assets</div>
                         <div class="stat-number">{{ available_assets }}</div>
                         {% if perms.assets.view_asset %}
-                            <a href="{% url 'asset_list' %}?status=available" class="stat-link">
-                                View available <i class="bi bi-arrow-right ms-1"></i>
-                            </a>
+                            <span class="stat-link">
+                                View available <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                            </span>
                         {% endif %}
                     </div>
                     <div class="stat-icon icon-teal">
-                        <i class="bi bi-check-circle"></i>
+                        <i class="bi bi-check-circle" aria-hidden="true"></i>
                     </div>
                 </div>
             </div>
+            {% if perms.assets.view_asset %}
+            </a>
+            {% endif %}
         </div>
 
         <div class="col-12 col-sm-6 col-xl-3">
+            {% if perms.assets.view_asset %}
+            <a href="{% url 'asset_list' %}?status=assigned" class="snapshot-card-link" aria-label="Assigned Assets: {{ assigned_assets }}. View assigned assets">
+            {% endif %}
             <div class="dashboard-card p-3">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <div class="stat-label">Assigned Assets</div>
                         <div class="stat-number">{{ assigned_assets }}</div>
                         {% if perms.assets.view_asset %}
-                            <a href="{% url 'asset_list' %}?status=assigned" class="stat-link">
-                                View assigned <i class="bi bi-arrow-right ms-1"></i>
-                            </a>
+                            <span class="stat-link">
+                                View assigned <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                            </span>
                         {% endif %}
                     </div>
                     <div class="stat-icon icon-amber">
-                        <i class="bi bi-person-check"></i>
+                        <i class="bi bi-person-check" aria-hidden="true"></i>
                     </div>
                 </div>
             </div>
+            {% if perms.assets.view_asset %}
+            </a>
+            {% endif %}
         </div>
 
     </div>
@@ -456,6 +480,7 @@
                 <div class="p-3">
 
                     <div class="mb-3">
+                        {% if perms.assets.view_asset %}<a href="{% url 'asset_list' %}?status=available" class="status-row-link">{% endif %}
                         <div class="d-flex justify-content-between mb-2">
                             <span class="status-name">
                                 <span class="status-dot dot-available"></span>
@@ -470,9 +495,11 @@
                                  style="width: {{ available_percentage }}%;">
                             </div>
                         </div>
+                        {% if perms.assets.view_asset %}</a>{% endif %}
                     </div>
                 
                     <div class="mb-3">
+                        {% if perms.assets.view_asset %}<a href="{% url 'asset_list' %}?status=assigned" class="status-row-link">{% endif %}
                         <div class="d-flex justify-content-between mb-2">
                             <span class="status-name">
                                 <span class="status-dot dot-assigned"></span>
@@ -487,9 +514,11 @@
                                  style="width: {{ assigned_percentage }}%;">
                             </div>
                         </div>
+                        {% if perms.assets.view_asset %}</a>{% endif %}
                     </div>
                 
                     <div class="mb-3">
+                        {% if perms.assets.view_asset %}<a href="{% url 'asset_list' %}?status=maintenance" class="status-row-link">{% endif %}
                         <div class="d-flex justify-content-between mb-2">
                             <span class="status-name">
                                 <span class="status-dot dot-maintenance"></span>
@@ -504,9 +533,11 @@
                                  style="width: {{ maintenance_percentage }}%;">
                             </div>
                         </div>
+                        {% if perms.assets.view_asset %}</a>{% endif %}
                     </div>
                 
                     <div>
+                        {% if perms.assets.view_asset %}<a href="{% url 'asset_list' %}?status=retired" class="status-row-link">{% endif %}
                         <div class="d-flex justify-content-between mb-2">
                             <span class="status-name">
                                 <span class="status-dot dot-retired"></span>
@@ -521,6 +552,7 @@
                                  style="width: {{ retired_percentage }}%;">
                             </div>
                         </div>
+                        {% if perms.assets.view_asset %}</a>{% endif %}
                     </div>
                 
                 </div>
@@ -614,6 +646,9 @@
         <div class="row g-3">
 
             <div class="col-12 col-sm-4">
+                {% if perms.assignments.view_assignment %}
+                <a href="{% url 'assignment_list' %}" class="snapshot-card-link" aria-label="Total Assignments: {{ total_assignments }}. View all assignments">
+                {% endif %}
                 <div class="assignment-stat-card">
                     <div class="d-flex justify-content-between">
                         <div>
@@ -626,13 +661,19 @@
                         </div>
 
                         <div class="stat-icon icon-navy">
-                            <i class="bi bi-clipboard-data"></i>
+                            <i class="bi bi-clipboard-data" aria-hidden="true"></i>
                         </div>
                     </div>
                 </div>
+                {% if perms.assignments.view_assignment %}
+                </a>
+                {% endif %}
             </div>
 
             <div class="col-12 col-sm-4">
+                {% if perms.assignments.view_assignment %}
+                <a href="{% url 'assignment_list' %}?status=active" class="snapshot-card-link" aria-label="Active Assignments: {{ active_assignments }}. View active assignments">
+                {% endif %}
                 <div class="assignment-stat-card">
                     <div class="d-flex justify-content-between">
                         <div>
@@ -643,20 +684,26 @@
                                 {{ active_assignments }}
                             </div>
                             {% if overdue_assignments and perms.assignments.view_assignment %}
-                            <a href="{% url 'assignment_list' %}?status=overdue" class="small text-danger fw-semibold text-decoration-none">
+                            <span class="small text-danger fw-semibold">
                                 {{ overdue_assignments }} overdue
-                            </a>
+                            </span>
                             {% endif %}
                         </div>
 
                         <div class="stat-icon icon-amber">
-                            <i class="bi bi-arrow-left-right"></i>
+                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
                         </div>
                     </div>
                 </div>
+                {% if perms.assignments.view_assignment %}
+                </a>
+                {% endif %}
             </div>
 
             <div class="col-12 col-sm-4">
+                {% if perms.assignments.view_assignment %}
+                <a href="{% url 'assignment_list' %}?status=returned" class="snapshot-card-link" aria-label="Returned Assignments: {{ returned_assignments }}. View returned assignments">
+                {% endif %}
                 <div class="assignment-stat-card">
                     <div class="d-flex justify-content-between">
                         <div>
@@ -669,10 +716,13 @@
                         </div>
 
                         <div class="stat-icon icon-teal">
-                            <i class="bi bi-check-circle"></i>
+                            <i class="bi bi-check-circle" aria-hidden="true"></i>
                         </div>
                     </div>
                 </div>
+                {% if perms.assignments.view_assignment %}
+                </a>
+                {% endif %}
             </div>
 
         </div>
@@ -699,54 +749,70 @@
         <div class="row g-3">
             {% if can_view_warranties and warranty_kpis %}
             <div class="col-12 col-sm-6 col-md-4 col-xxl-2">
+                <a href="{% url 'warranty_repairs:warranty_list' %}?status=active" class="snapshot-card-link" aria-label="Active Warranties: {{ warranty_kpis.active|default:0 }}. View active warranties">
                 <div class="assignment-stat-card">
                     <div class="stat-label">Active Warranties</div>
                     <div class="stat-number">{{ warranty_kpis.active|default:0 }}</div>
-                    <a href="{% url 'warranty_repairs:warranty_list' %}?status=active" class="stat-link mt-1">View active</a>
+                    <span class="stat-link mt-1">View active</span>
                 </div>
+                </a>
             </div>
             <div class="col-12 col-sm-6 col-md-4 col-xxl-2">
+                <a href="{% url 'warranty_repairs:warranty_list' %}?status=expiring_30" class="snapshot-card-link" aria-label="Expiring in 30 days: {{ warranty_kpis.expiring_30|default:0 }}. Review expiring warranties">
                 <div class="assignment-stat-card">
                     <div class="stat-label">Expiring (30d)</div>
                     <div class="stat-number text-warning-emphasis">{{ warranty_kpis.expiring_30|default:0 }}</div>
-                    <a href="{% url 'warranty_repairs:warranty_list' %}?status=expiring_30" class="stat-link mt-1">Review expiring</a>
+                    <span class="stat-link mt-1">Review expiring</span>
                 </div>
+                </a>
             </div>
             {% endif %}
 
             {% if can_view_claims and claim_kpis %}
             <div class="col-12 col-sm-6 col-md-4 col-xxl-2">
+                <a href="{% url 'warranty_repairs:claim_list' %}" class="snapshot-card-link" aria-label="Pending Claims: {{ claim_kpis.pending|default:0 }}. Track claims">
                 <div class="assignment-stat-card">
                     <div class="stat-label">Pending Claims</div>
                     <div class="stat-number">{{ claim_kpis.pending|default:0 }}</div>
-                    <a href="{% url 'warranty_repairs:claim_list' %}" class="stat-link mt-1">Track claims</a>
+                    <span class="stat-link mt-1">Track claims</span>
                 </div>
+                </a>
             </div>
             {% endif %}
 
             {% if can_view_repairs and repair_kpis %}
             <div class="col-12 col-sm-6 col-md-4 col-xxl-2">
+                <a href="{% url 'warranty_repairs:repair_list' %}" class="snapshot-card-link" aria-label="Open Repairs: {{ repair_kpis.open_repairs|default:0 }}. Open repair queue">
                 <div class="assignment-stat-card">
                     <div class="stat-label">Open Repairs</div>
                     <div class="stat-number">{{ repair_kpis.open_repairs|default:0 }}</div>
-                    <a href="{% url 'warranty_repairs:repair_list' %}" class="stat-link mt-1">Repair queue</a>
+                    <span class="stat-link mt-1">Repair queue</span>
                 </div>
+                </a>
             </div>
             <div class="col-12 col-sm-6 col-md-4 col-xxl-2">
+                <a href="{% url 'warranty_repairs:repair_history' %}" class="snapshot-card-link" aria-label="Total Repair Cost: {{ repair_kpis.total_cost|default:0|floatformat:0 }}. Open repair history">
                 <div class="assignment-stat-card">
                     <div class="stat-label">Total Repair Cost</div>
                     <div class="stat-number">{{ repair_kpis.total_cost|default:0|floatformat:0 }}</div>
-                    <a href="{% url 'warranty_repairs:repair_history' %}" class="stat-link mt-1">Repair history</a>
+                    <span class="stat-link mt-1">Repair history</span>
                 </div>
+                </a>
             </div>
             <div class="col-12 col-sm-6 col-md-4 col-xxl-2">
+                {% if perms.assets.view_asset %}
+                <a href="{% url 'asset_list' %}?status=maintenance" class="snapshot-card-link" aria-label="Assets Under Repair: {{ maintenance_assets }}. View assets in maintenance">
+                {% endif %}
                 <div class="assignment-stat-card">
                     <div class="stat-label">Assets Under Repair</div>
                     <div class="stat-number">{{ maintenance_assets }}</div>
                     {% if perms.assets.view_asset %}
-                    <a href="{% url 'asset_list' %}?status=maintenance" class="stat-link mt-1">View assets</a>
+                    <span class="stat-link mt-1">View assets</span>
                     {% endif %}
                 </div>
+                {% if perms.assets.view_asset %}
+                </a>
+                {% endif %}
             </div>
             {% endif %}
         </div>
