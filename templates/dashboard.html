@@ -337,6 +337,40 @@
 
 
 
+    .assignment-pie-wrap {
+        position: relative;
+        width: 100%;
+        max-width: 220px;
+        height: 220px;
+        margin: 0 auto;
+    }
+
+    .assignment-kpi-compact {
+        padding: 12px 14px;
+    }
+
+    .assignment-kpi-compact .stat-number {
+        font-size: 22px;
+        margin: 3px 0 0;
+    }
+
+    .assignment-kpi-compact .stat-label {
+        font-size: 12px;
+        margin-bottom: 0;
+    }
+
+    .assignment-kpi-compact .stat-icon {
+        width: 34px;
+        height: 34px;
+        font-size: 15px;
+        flex-shrink: 0;
+    }
+
+    .icon-rose {
+        background: #FEE2E2;
+        color: #B91C1C;
+    }
+
 </style>
 {% endblock %}
 
@@ -562,173 +596,131 @@
 
         <div class="col-12 col-lg-7">
             <div class="section-card">
-                <div class="section-heading">
-                    <h5>Quick Actions</h5>
-                    <p>Frequently used asset management operations.</p>
+                <div class="section-heading d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h5>Assignment Overview</h5>
+                        <p>Summary of employee asset allocation records.</p>
+                    </div>
+                    {% if perms.assignments.view_assignment %}
+                    <a href="{% url 'assignment_list' %}" class="view-all-link">
+                        Manage assignments <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                    </a>
+                    {% endif %}
                 </div>
 
                 <div class="p-3">
-                    <div class="row g-2">
-
-                        {% if perms.employees.add_employee %}
-                        <div class="col-12 col-sm-6">
-                            <a href="{% url 'employee_create' %}" class="quick-action">
-                                <i class="bi bi-person-plus"></i>
-                                <span>
-                                    <strong>Add Employee</strong>
-                                    <small>Register a new employee</small>
-                                </span>
-                            </a>
-                        </div>
-                        {% endif %}
-
-                        {% if perms.assets.add_asset %}
-                        <div class="col-12 col-sm-6">
-                            <a href="{% url 'asset_create' %}" class="quick-action">
-                                <i class="bi bi-plus-square"></i>
-                                <span>
-                                    <strong>Add Asset</strong>
-                                    <small>Register a new IT asset</small>
-                                </span>
-                            </a>
-                        </div>
-                        {% endif %}
-
-                        {% if perms.assignments.add_assignment %}
-                        <div class="col-12 col-sm-6">
-                            <a href="{% url 'assignment_create' %}" class="quick-action">
-                                <i class="bi bi-arrow-left-right"></i>
-                                <span>
-                                    <strong>Assign Asset</strong>
-                                    <small>Assign an asset to an employee</small>
-                                </span>
-                            </a>
-                        </div>
-                        {% endif %}
-
-                        {% if perms.assignments.view_assignment %}
-                        <div class="col-12 col-sm-6">
-                            <a href="{% url 'assignment_list' %}" class="quick-action">
-                                <i class="bi bi-clipboard-data"></i>
-                                <span>
-                                    <strong>Assignments</strong>
-                                    <small>Review assignment records</small>
-                                </span>
-                            </a>
-                        </div>
-                        {% endif %}
-
-                        {% if not perms.employees.add_employee and not perms.assets.add_asset and not perms.assignments.add_assignment and not perms.assignments.view_assignment %}
-                        <div class="col-12">
-                            <div class="text-muted small py-3 text-center">
-                                <i class="bi bi-info-circle me-1"></i>
-                                No quick actions are available for your current module permissions.
+                    <div class="row g-3 align-items-center">
+                        <!-- Pie Chart -->
+                        <div class="col-12 col-md-5 text-center">
+                            {% if total_assignments > 0 %}
+                            <div class="assignment-pie-wrap">
+                                <canvas id="assignmentOverviewPieChart"
+                                        role="img"
+                                        aria-label="Assignment distribution pie chart: {{ on_time_active_assignments }} active on time, {{ overdue_assignments }} overdue, {{ returned_assignments }} returned"></canvas>
                             </div>
-                        </div>
-                        {% endif %}
-
-                    </div>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <!-- Assignment Overview -->
-<div class="section-card mb-4">
-
-    <div class="section-heading">
-        <h5>Assignment Overview</h5>
-        <p>Summary of employee asset allocation records.</p>
-    </div>
-
-    <div class="p-3">
-        <div class="row g-3">
-
-            <div class="col-12 col-sm-4">
-                {% if perms.assignments.view_assignment %}
-                <a href="{% url 'assignment_list' %}" class="snapshot-card-link" aria-label="Total Assignments: {{ total_assignments }}. View all assignments">
-                {% endif %}
-                <div class="assignment-stat-card">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <div class="stat-label">
-                                Total Assignments
+                            <div class="d-flex flex-wrap justify-content-center gap-3 mt-2 small text-muted">
+                                <span><span class="status-dot dot-assigned me-1"></span>Active</span>
+                                <span><span class="status-dot" style="background:#EF4444;margin-right:4px;"></span>Overdue</span>
+                                <span><span class="status-dot dot-available me-1"></span>Returned</span>
                             </div>
-                            <div class="stat-number">
-                                {{ total_assignments }}
+                            {% else %}
+                            <div class="py-4 text-muted small">
+                                <i class="bi bi-pie-chart fs-2 d-block mb-2 text-secondary" aria-hidden="true"></i>
+                                No assignment data to chart yet.
                             </div>
-                        </div>
-
-                        <div class="stat-icon icon-navy">
-                            <i class="bi bi-clipboard-data" aria-hidden="true"></i>
-                        </div>
-                    </div>
-                </div>
-                {% if perms.assignments.view_assignment %}
-                </a>
-                {% endif %}
-            </div>
-
-            <div class="col-12 col-sm-4">
-                {% if perms.assignments.view_assignment %}
-                <a href="{% url 'assignment_list' %}?status=active" class="snapshot-card-link" aria-label="Active Assignments: {{ active_assignments }}. View active assignments">
-                {% endif %}
-                <div class="assignment-stat-card">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <div class="stat-label">
-                                Active Assignments
-                            </div>
-                            <div class="stat-number">
-                                {{ active_assignments }}
-                            </div>
-                            {% if overdue_assignments and perms.assignments.view_assignment %}
-                            <span class="small text-danger fw-semibold">
-                                {{ overdue_assignments }} overdue
-                            </span>
                             {% endif %}
                         </div>
 
-                        <div class="stat-icon icon-amber">
-                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                        <!-- Multiple KPIs -->
+                        <div class="col-12 col-md-7">
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    {% if perms.assignments.view_assignment %}
+                                    <a href="{% url 'assignment_list' %}" class="snapshot-card-link" aria-label="Total Assignments: {{ total_assignments }}. View all assignments">
+                                    {% endif %}
+                                    <div class="assignment-stat-card assignment-kpi-compact">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <div>
+                                                <div class="stat-label">Total</div>
+                                                <div class="stat-number">{{ total_assignments }}</div>
+                                            </div>
+                                            <div class="stat-icon icon-navy">
+                                                <i class="bi bi-clipboard-data" aria-hidden="true"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {% if perms.assignments.view_assignment %}
+                                    </a>
+                                    {% endif %}
+                                </div>
+
+                                <div class="col-6">
+                                    {% if perms.assignments.view_assignment %}
+                                    <a href="{% url 'assignment_list' %}?status=active" class="snapshot-card-link" aria-label="Active Assignments: {{ active_assignments }}. View active assignments">
+                                    {% endif %}
+                                    <div class="assignment-stat-card assignment-kpi-compact">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <div>
+                                                <div class="stat-label">Active</div>
+                                                <div class="stat-number">{{ active_assignments }}</div>
+                                            </div>
+                                            <div class="stat-icon icon-blue">
+                                                <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {% if perms.assignments.view_assignment %}
+                                    </a>
+                                    {% endif %}
+                                </div>
+
+                                <div class="col-6">
+                                    {% if perms.assignments.view_assignment %}
+                                    <a href="{% url 'assignment_list' %}?status=overdue" class="snapshot-card-link" aria-label="Overdue Assignments: {{ overdue_assignments }}. View overdue assignments">
+                                    {% endif %}
+                                    <div class="assignment-stat-card assignment-kpi-compact">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <div>
+                                                <div class="stat-label">Overdue</div>
+                                                <div class="stat-number {% if overdue_assignments %}text-danger{% endif %}">{{ overdue_assignments }}</div>
+                                            </div>
+                                            <div class="stat-icon icon-rose">
+                                                <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {% if perms.assignments.view_assignment %}
+                                    </a>
+                                    {% endif %}
+                                </div>
+
+                                <div class="col-6">
+                                    {% if perms.assignments.view_assignment %}
+                                    <a href="{% url 'assignment_list' %}?status=returned" class="snapshot-card-link" aria-label="Returned Assignments: {{ returned_assignments }}. View returned assignments">
+                                    {% endif %}
+                                    <div class="assignment-stat-card assignment-kpi-compact">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <div>
+                                                <div class="stat-label">Returned</div>
+                                                <div class="stat-number">{{ returned_assignments }}</div>
+                                            </div>
+                                            <div class="stat-icon icon-teal">
+                                                <i class="bi bi-check-circle" aria-hidden="true"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {% if perms.assignments.view_assignment %}
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
-                {% if perms.assignments.view_assignment %}
-                </a>
-                {% endif %}
             </div>
-
-            <div class="col-12 col-sm-4">
-                {% if perms.assignments.view_assignment %}
-                <a href="{% url 'assignment_list' %}?status=returned" class="snapshot-card-link" aria-label="Returned Assignments: {{ returned_assignments }}. View returned assignments">
-                {% endif %}
-                <div class="assignment-stat-card">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <div class="stat-label">
-                                Returned Assignments
-                            </div>
-                            <div class="stat-number">
-                                {{ returned_assignments }}
-                            </div>
-                        </div>
-
-                        <div class="stat-icon icon-teal">
-                            <i class="bi bi-check-circle" aria-hidden="true"></i>
-                        </div>
-                    </div>
-                </div>
-                {% if perms.assignments.view_assignment %}
-                </a>
-                {% endif %}
-            </div>
-
         </div>
-    </div>
 
-</div>
+    </div>
 
 {% if can_view_warranties or can_view_claims or can_view_repairs %}
 <!-- Warranty & Repair Overview -->
@@ -922,4 +914,53 @@
     </div>
 
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% if total_assignments > 0 %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const canvas = document.getElementById("assignmentOverviewPieChart");
+    if (!canvas || typeof Chart === "undefined") {
+        return;
+    }
+
+    const onTimeActive = {{ on_time_active_assignments|default:0 }};
+    const overdue = {{ overdue_assignments|default:0 }};
+    const returned = {{ returned_assignments|default:0 }};
+    const total = onTimeActive + overdue + returned;
+
+    new Chart(canvas, {
+        type: "pie",
+        data: {
+            labels: ["Active (On Time)", "Overdue", "Returned"],
+            datasets: [{
+                data: [onTimeActive, overdue, returned],
+                backgroundColor: ["#2563EB", "#EF4444", "#22C55E"],
+                borderColor: "#FFFFFF",
+                borderWidth: 2,
+                hoverOffset: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function (ctx) {
+                            const val = ctx.raw || 0;
+                            const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+                            return ` ${ctx.label}: ${val} (${pct}%)`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+});
+</script>
+{% endif %}
 {% endblock %}

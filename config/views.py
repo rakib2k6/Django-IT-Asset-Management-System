@@ -156,6 +156,10 @@ def dashboard(request):
         "total_assignments": assignment_stats["total_assignments"],
         "active_assignments": assignment_stats["active_assignments"],
         "overdue_assignments": assignment_stats["overdue_assignments"],
+        "on_time_active_assignments": max(
+            assignment_stats["active_assignments"] - assignment_stats["overdue_assignments"],
+            0,
+        ),
         "returned_assignments": assignment_stats["returned_assignments"],
 
         "recent_assignments": recent_assignments,
