@@ -74,11 +74,12 @@
 
                     <!-- Search -->
                     <div class="col-12 col-md-6 col-lg-4">
-                        <label class="form-label fw-semibold">
+                        <label for="id_assign_filter_q" class="form-label fw-semibold">
                             Search Assignment
                         </label>
 
                         <input
+                            id="id_assign_filter_q"
                             type="text"
                             name="q"
                             class="form-control"
@@ -90,11 +91,11 @@
 
                     <!-- Status Filter -->
                     <div class="col-12 col-md-6 col-lg-3">
-                        <label class="form-label fw-semibold">
+                        <label for="id_assign_filter_status" class="form-label fw-semibold">
                             Assignment Status
                         </label>
 
-                        <select name="status" class="form-select">
+                        <select id="id_assign_filter_status" name="status" class="form-select">
                             <option value="">All Status</option>
 
                             <option value="active"
@@ -117,11 +118,12 @@
 
                     <!-- Assigned Date -->
                     <div class="col-12 col-md-6 col-lg-3">
-                        <label class="form-label fw-semibold">
+                        <label for="id_assign_filter_date" class="form-label fw-semibold">
                             Assigned Date
                         </label>
 
                         <input
+                            id="id_assign_filter_date"
                             type="date"
                             name="assigned_date"
                             class="form-control"

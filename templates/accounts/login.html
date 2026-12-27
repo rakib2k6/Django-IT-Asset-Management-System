@@ -6,6 +6,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1e3a8a">
+    <meta name="description" content="Enterprise IT Asset Management System for tracking equipment, assignments, maintenance, warranties, and repairs.">
+    <meta property="og:title" content="ITAMS - IT Asset Management System">
+    <meta property="og:description" content="Track IT assets, employee assignments, helpdesk tickets, maintenance, warranties, and repairs in one workspace.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="{% static 'images/favicon/apple-touch-icon.png' %}">
 
     <title>Login | ITAMS</title>
 
@@ -79,6 +84,13 @@
             background: #294A9B;
             color: #FFFFFF;
         }
+
+        a:focus-visible,
+        button:focus-visible,
+        input:focus-visible {
+            outline: 2px solid #1E3A8A;
+            outline-offset: 2px;
+        }
     </style>
 </head>
 
@@ -88,7 +100,7 @@
 
     <div class="text-center mb-4">
         <div class="brand-icon">
-            <i class="bi bi-pc-display-horizontal"></i>
+            <i class="bi bi-pc-display-horizontal" aria-hidden="true"></i>
         </div>
 
         <h3 class="fw-bold mb-1">ITAMS</h3>
@@ -117,7 +129,7 @@
         {% endif %}
     {% endif %}
 
-    <form method="POST">
+    <form method="POST" id="loginForm">
         {% csrf_token %}
 
         <div class="mb-3">
@@ -156,8 +168,8 @@
 
         <input type="hidden" name="next" value="{{ next }}">
 
-        <button type="submit" class="btn btn-login w-100">
-            <i class="bi bi-box-arrow-in-right me-2"></i>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-login w-100">
+            <i class="bi bi-box-arrow-in-right me-2" aria-hidden="true"></i>
             Sign In
         </button>
     </form>
@@ -169,6 +181,23 @@
     </div>
 
 </div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const form = document.getElementById("loginForm");
+        const btn = document.getElementById("loginSubmitBtn");
+        if (!form || !btn) return;
+        form.addEventListener("submit", function (event) {
+            if (form.dataset.submitting === "true") {
+                event.preventDefault();
+                return;
+            }
+            form.dataset.submitting = "true";
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Signing In...';
+        });
+    });
+</script>
 
 </body>
 </html>

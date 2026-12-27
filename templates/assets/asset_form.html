@@ -30,7 +30,7 @@
 
             <div class="card-body p-4">
 
-                <form method="POST" id="assetForm" data-is-edit="{% if is_edit %}true{% else %}false{% endif %}">
+                <form method="POST" id="assetForm" data-no-loading="true" data-is-edit="{% if is_edit %}true{% else %}false{% endif %}">
                     {% csrf_token %}
 
                     <!-- Non-field Errors -->

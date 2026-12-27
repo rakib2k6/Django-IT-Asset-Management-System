@@ -235,6 +235,8 @@
                         <div class="d-grid gap-2">
                             {% for target_val, target_label in allowed_targets %}
                             <button type="submit" name="target_status" value="{{ target_val }}"
+                                    {% if target_val == 'cancelled' %}data-confirm="Cancel repair {{ repair.repair_number }}? Cancelled repair requests are permanently locked in history."
+                                    {% elif target_val == 'completed' %}data-confirm="Mark repair {{ repair.repair_number }} as Completed? Completed repairs are permanently locked and may return the asset to Available."{% endif %}
                                     class="btn {% if target_val == 'completed' %}btn-success{% elif target_val == 'cancelled' %}btn-outline-danger{% else %}btn-primary{% endif %} btn-sm">
                                 Mark as {{ target_label }}
                             </button>

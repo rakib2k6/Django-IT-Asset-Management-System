@@ -340,7 +340,7 @@
 
                             <input type="hidden" name="action" value="comment">
 
-                            <label class="form-label fw-semibold">
+                            <label for="{{ comment_form.comment.id_for_label }}" class="form-label fw-semibold">
                                 Add Comment
                             </label>
 
@@ -392,11 +392,11 @@
 
                                 <input type="hidden" name="action" value="assign">
 
-                                <label class="form-label">
+                                <label for="id_ticket_assign_to" class="form-label">
                                     Select Technician
                                 </label>
 
-                                <select name="assigned_to" class="form-select" required>
+                                <select id="id_ticket_assign_to" name="assigned_to" class="form-select" required>
                                     <option value="">Choose technician</option>
 
                                     {% for technician in technicians %}
@@ -448,11 +448,11 @@
                                 <input type="hidden" name="action" value="status">
 
                                 <div class="mb-3">
-                                    <label class="form-label">
+                                    <label for="id_ticket_next_status" class="form-label">
                                         Next Ticket Status
                                     </label>
 
-                                    <select name="status" class="form-select" required>
+                                    <select id="id_ticket_next_status" name="status" class="form-select" required>
                                         <option value="" selected disabled>
                                             Choose next status
                                         </option>
@@ -466,11 +466,12 @@
                                 </div>
 
                                 <div class="mb-3">
-                                    <label class="form-label">
+                                    <label for="id_ticket_resolution_notes" class="form-label">
                                         Resolution Notes
                                     </label>
 
                                     <textarea
+                                        id="id_ticket_resolution_notes"
                                         name="resolution_notes"
                                         class="form-control"
                                         rows="4"

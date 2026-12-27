@@ -34,8 +34,9 @@
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-12">
-                        <label class="form-label fw-semibold">Search Tickets</label>
+                        <label for="id_hd_filter_q" class="form-label fw-semibold">Search Tickets</label>
                         <input
+                            id="id_hd_filter_q"
                             type="text"
                             name="q"
                             value="{{ query }}"
@@ -47,8 +48,8 @@
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Status</label>
-                        <select name="status" class="form-select">
+                        <label for="id_hd_filter_status" class="form-label fw-semibold">Status</label>
+                        <select id="id_hd_filter_status" name="status" class="form-select">
                             <option value="">All Statuses</option>
                             {% for value, label in status_choices %}
                                 <option value="{{ value }}"
@@ -60,8 +61,8 @@
                     </div>
 
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Priority</label>
-                        <select name="priority" class="form-select">
+                        <label for="id_hd_filter_priority" class="form-label fw-semibold">Priority</label>
+                        <select id="id_hd_filter_priority" name="priority" class="form-select">
                             <option value="">All Priorities</option>
                             {% for value, label in priority_choices %}
                                 <option value="{{ value }}"
@@ -73,8 +74,8 @@
                     </div>
 
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Category</label>
-                        <select name="category" class="form-select">
+                        <label for="id_hd_filter_category" class="form-label fw-semibold">Category</label>
+                        <select id="id_hd_filter_category" name="category" class="form-select">
                             <option value="">All Categories</option>
                             {% for value, label in category_choices %}
                                 <option value="{{ value }}"
@@ -173,7 +174,7 @@
                                 {{ ticket.ticket_id }}
                             </td>
 
-                            <td>{{ ticket.title }}</td>
+                            <td class="text-break-cell" style="max-width: 260px;">{{ ticket.title }}</td>
 
                             <td>
                                 {{ ticket.employee.first_name }}
@@ -235,11 +236,19 @@
                         {% empty %}
                         <tr>
                             <td colspan="9" class="text-center text-muted py-5">
-                                <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-                                <strong>No support tickets found.</strong>
-                                <p class="mb-0 small">
-                                    Try changing your search criteria or filters.
+                                <i class="bi bi-inbox fs-1 d-block mb-2" aria-hidden="true"></i>
+                                <strong class="d-block mb-1">No support tickets found.</strong>
+                                <p class="mb-3 small">
+                                    Try changing your search criteria or create a new support ticket.
                                 </p>
+                                <div class="d-flex flex-wrap justify-content-center gap-2">
+                                    <a href="{% url 'helpdesk:ticket_create' %}" class="btn btn-primary btn-sm">
+                                        <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Create Ticket
+                                    </a>
+                                    <a href="{% url 'helpdesk:ticket_list' %}" class="btn btn-outline-secondary btn-sm">
+                                        <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Reset Filters
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}

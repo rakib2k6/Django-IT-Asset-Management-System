@@ -64,14 +64,14 @@
         <div class="card-body p-4">
             <form method="get" class="row g-3 align-items-end">
                 <div class="col-12 col-md-4">
-                    <label class="form-label fw-semibold small text-muted">Search</label>
-                    <input type="text" name="q" class="form-control"
+                    <label for="id_emp_filter_q" class="form-label fw-semibold small text-muted">Search</label>
+                    <input id="id_emp_filter_q" type="text" name="q" class="form-control"
                            value="{{ search_query }}"
                            placeholder="ID, name, email, phone, or department...">
                 </div>
                 <div class="col-12 col-sm-6 col-md-3">
-                    <label class="form-label fw-semibold small text-muted">Department</label>
-                    <select name="department" class="form-select">
+                    <label for="id_emp_filter_dept" class="form-label fw-semibold small text-muted">Department</label>
+                    <select id="id_emp_filter_dept" name="department" class="form-select">
                         <option value="">All Departments</option>
                         {% for dept in departments %}
                             <option value="{{ dept }}" {% if selected_department|lower == dept|lower %}selected{% endif %}>
@@ -81,8 +81,8 @@
                     </select>
                 </div>
                 <div class="col-12 col-sm-6 col-md-3">
-                    <label class="form-label fw-semibold small text-muted">Status</label>
-                    <select name="status" class="form-select">
+                    <label for="id_emp_filter_status" class="form-label fw-semibold small text-muted">Status</label>
+                    <select id="id_emp_filter_status" name="status" class="form-select">
                         <option value="">All Statuses</option>
                         {% for value, label in status_choices %}
                             <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>

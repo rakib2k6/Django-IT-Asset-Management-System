@@ -106,6 +106,9 @@
                         <div class="d-grid gap-2">
                             {% for target_val, target_label in allowed_targets %}
                             <button type="submit" name="target_status" value="{{ target_val }}"
+                                    {% if target_val == 'rejected' %}data-confirm="Reject warranty claim {{ claim.claim_number }}? Rejected claims are permanently locked."
+                                    {% elif target_val == 'cancelled' %}data-confirm="Cancel warranty claim {{ claim.claim_number }}? Cancelled claims are permanently locked."
+                                    {% elif target_val == 'completed' %}data-confirm="Mark warranty claim {{ claim.claim_number }} as Completed? Completed claims are permanently locked."{% endif %}
                                     class="btn {% if target_val == 'approved' or target_val == 'completed' %}btn-success{% elif target_val == 'rejected' or target_val == 'cancelled' %}btn-outline-danger{% else %}btn-primary{% endif %} btn-sm">
                                 Mark as {{ target_label }}
                             </button>

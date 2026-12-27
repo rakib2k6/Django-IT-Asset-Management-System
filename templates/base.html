@@ -6,6 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1e3a8a">
+    <meta name="robots" content="noindex, nofollow">
 
     <title>{% block title %}ITAMS - IT Asset Management{% endblock %}</title>
 
@@ -44,6 +45,9 @@
 </head>
 
 <body>
+<a href="#main-content" class="visually-hidden-focusable position-fixed top-0 start-0 m-2 px-3 py-2 bg-primary text-white rounded shadow-sm" style="z-index: 2000;">
+    Skip to main content
+</a>
 {% with url_name=request.resolver_match.url_name|default:"" app_name=request.resolver_match.app_name|default:"" %}
 
     <!-- Deep Blue Enterprise Sidebar -->
@@ -430,7 +434,7 @@
                     <div class="top-header-title">
                         IT Asset Management System
                     </div>
-                    <div class="top-header-subtitle">
+                    <div class="top-header-subtitle d-none d-sm-block">
                         Enterprise IT resource, allocation, maintenance &amp; reporting workspace
                     </div>
                 </div>
@@ -447,7 +451,7 @@
         </header>
 
         <!-- Page Content -->
-        <main class="main-content">
+        <main class="main-content" id="main-content" tabindex="-1">
 
             {% if messages %}
                 {% for message in messages %}
@@ -574,6 +578,50 @@
             }
 
             window.addEventListener("resize", syncTooltips);
+
+            // Global confirmation & double-submit protection for POST forms
+            document.addEventListener("click", function (event) {
+                const trigger = event.target.closest("button[data-confirm], input[data-confirm]");
+                if (!trigger) return;
+                const message = trigger.getAttribute("data-confirm");
+                if (message && !window.confirm(message)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            });
+
+            document.addEventListener("submit", function (event) {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement)) return;
+                if (form.dataset.noLoading === "true") return;
+                if ((form.getAttribute("method") || "get").toLowerCase() !== "post") return;
+                if (form.dataset.itamsSubmitting === "true") {
+                    event.preventDefault();
+                    return;
+                }
+                form.dataset.itamsSubmitting = "true";
+
+                const submitter = event.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+                if (submitter) {
+                    if (submitter.name) {
+                        const hidden = document.createElement("input");
+                        hidden.type = "hidden";
+                        hidden.name = submitter.name;
+                        hidden.value = submitter.value;
+                        form.appendChild(hidden);
+                    }
+                    if (submitter.tagName === "BUTTON" && !submitter.dataset.noSpinner) {
+                        const spinner = document.createElement("span");
+                        spinner.className = "spinner-border spinner-border-sm me-1";
+                        spinner.setAttribute("role", "status");
+                        spinner.setAttribute("aria-hidden", "true");
+                        submitter.prepend(spinner);
+                    }
+                }
+                form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (btn) {
+                    btn.disabled = true;
+                });
+            });
         });
     </script>
 

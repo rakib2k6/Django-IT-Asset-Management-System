@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1e3a8a">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Server Error | ITAMS</title>
+    <style>
+        body {
+            min-height: 100vh;
+            margin: 0;
+            background: #F8FAFC;
+            color: #1F2937;
+            font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            box-sizing: border-box;
+        }
+        .error-card {
+            max-width: 520px;
+            width: 100%;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 12px;
+            padding: 40px 32px;
+            text-align: center;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+        }
+        .badge {
+            display: inline-block;
+            background: #FEE2E2;
+            color: #B91C1C;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 6px 12px;
+            border-radius: 999px;
+            margin-bottom: 16px;
+        }
+        h1 {
+            font-size: 1.5rem;
+            margin: 0 0 10px;
+        }
+        p {
+            color: #64748B;
+            line-height: 1.6;
+            margin: 0 0 24px;
+            font-size: 0.95rem;
+        }
+        a.btn {
+            display: inline-block;
+            background: #1E3A8A;
+            color: #FFFFFF;
+            text-decoration: none;
+            font-weight: 600;
+            padding: 10px 22px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+        a.btn:hover, a.btn:focus-visible {
+            background: #294A9B;
+            outline: 2px solid #1E3A8A;
+            outline-offset: 2px;
+        }
+    </style>
+</head>
+<body>
+    <main class="error-card">
+        <span class="badge">500 Server Error</span>
+        <h1>Something went wrong</h1>
+        <p>
+            An unexpected server error occurred while processing your request.
+            No changes may have been saved. Please refresh the page or return to the dashboard.
+            If this problem continues, contact your IT administrator.
+        </p>
+        <a href="/" class="btn">Return to Home</a>
+    </main>
+</body>
+</html>

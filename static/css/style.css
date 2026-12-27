@@ -518,13 +518,25 @@ textarea:focus-visible,
     }
 
     .top-header {
-        height: 64px;
-        padding: 0 16px;
+        min-height: 64px;
+        height: auto;
+        padding: 10px 16px;
     }
 
     .main-content {
         padding: 20px 16px;
     }
+}
+
+/* Long text safety on detail views and tables */
+.card-body dd,
+.card-body p {
+    overflow-wrap: break-word;
+}
+
+.text-break-cell {
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 /* ==========================================================
