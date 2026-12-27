@@ -340,9 +340,30 @@
     .assignment-pie-wrap {
         position: relative;
         width: 100%;
-        max-width: 220px;
-        height: 220px;
+        max-width: 210px;
+        height: 210px;
         margin: 0 auto;
+    }
+
+    .assignment-pie-tooltip {
+        position: absolute;
+        pointer-events: none;
+        background: #0F172A;
+        color: #FFFFFF;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 5px 9px;
+        border-radius: 6px;
+        white-space: nowrap;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+        opacity: 0;
+        transform: translate(-50%, -115%);
+        transition: opacity 120ms ease;
+        z-index: 10;
+    }
+
+    .assignment-pie-tooltip.visible {
+        opacity: 1;
     }
 
     .assignment-kpi-compact {
@@ -615,8 +636,12 @@
                             {% if total_assignments > 0 %}
                             <div class="assignment-pie-wrap">
                                 <canvas id="assignmentOverviewPieChart"
+                                        width="210"
+                                        height="210"
                                         role="img"
+                                        style="width:210px;height:210px;cursor:{% if perms.assignments.view_assignment %}pointer{% else %}default{% endif %};"
                                         aria-label="Assignment distribution pie chart: {{ on_time_active_assignments }} active on time, {{ overdue_assignments }} overdue, {{ returned_assignments }} returned"></canvas>
+                                <div id="assignmentPieTooltip" class="assignment-pie-tooltip" aria-hidden="true"></div>
                             </div>
                             <div class="d-flex flex-wrap justify-content-center gap-3 mt-2 small text-muted">
                                 <span><span class="status-dot dot-assigned me-1"></span>Active</span>
@@ -918,48 +943,162 @@
 
 {% block extra_js %}
 {% if total_assignments > 0 %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     const canvas = document.getElementById("assignmentOverviewPieChart");
-    if (!canvas || typeof Chart === "undefined") {
+    const tooltip = document.getElementById("assignmentPieTooltip");
+    if (!canvas || !canvas.getContext) {
         return;
     }
 
-    const onTimeActive = {{ on_time_active_assignments|default:0 }};
-    const overdue = {{ overdue_assignments|default:0 }};
-    const returned = {{ returned_assignments|default:0 }};
-    const total = onTimeActive + overdue + returned;
-
-    new Chart(canvas, {
-        type: "pie",
-        data: {
-            labels: ["Active (On Time)", "Overdue", "Returned"],
-            datasets: [{
-                data: [onTimeActive, overdue, returned],
-                backgroundColor: ["#2563EB", "#EF4444", "#22C55E"],
-                borderColor: "#FFFFFF",
-                borderWidth: 2,
-                hoverOffset: 6
-            }]
+    const canViewAssignments = {% if perms.assignments.view_assignment %}true{% else %}false{% endif %};
+    const segments = [
+        {
+            label: "Active (On Time)",
+            value: {{ on_time_active_assignments|default:0 }},
+            color: "#2563EB",
+            url: "{% url 'assignment_list' %}?status=active"
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        label: function (ctx) {
-                            const val = ctx.raw || 0;
-                            const pct = total > 0 ? Math.round((val / total) * 100) : 0;
-                            return ` ${ctx.label}: ${val} (${pct}%)`;
-                        }
-                    }
-                }
+        {
+            label: "Overdue",
+            value: {{ overdue_assignments|default:0 }},
+            color: "#EF4444",
+            url: "{% url 'assignment_list' %}?status=overdue"
+        },
+        {
+            label: "Returned",
+            value: {{ returned_assignments|default:0 }},
+            color: "#22C55E",
+            url: "{% url 'assignment_list' %}?status=returned"
+        }
+    ];
+
+    const total = segments.reduce(function (sum, seg) { return sum + seg.value; }, 0);
+    if (total <= 0) {
+        return;
+    }
+
+    const size = 210;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    canvas.style.width = size + "px";
+    canvas.style.height = size + "px";
+
+    const ctx = canvas.getContext("2d");
+    const cx = size / 2;
+    const cy = size / 2;
+    const baseRadius = 90;
+
+    // Precompute angle ranges
+    let angle = -Math.PI / 2;
+    const slices = segments
+        .filter(function (seg) { return seg.value > 0; })
+        .map(function (seg) {
+            const sweep = (seg.value / total) * Math.PI * 2;
+            const slice = {
+                label: seg.label,
+                value: seg.value,
+                color: seg.color,
+                url: seg.url,
+                start: angle,
+                end: angle + sweep,
+                mid: angle + sweep / 2
+            };
+            angle += sweep;
+            return slice;
+        });
+
+    function draw(hoveredIndex) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, size, size);
+
+        slices.forEach(function (slice, idx) {
+            const isHovered = idx === hoveredIndex;
+            const offset = isHovered ? 6 : 0;
+            const ox = Math.cos(slice.mid) * offset;
+            const oy = Math.sin(slice.mid) * offset;
+
+            ctx.beginPath();
+            ctx.moveTo(cx + ox, cy + oy);
+            ctx.arc(cx + ox, cy + oy, baseRadius, slice.start, slice.end);
+            ctx.closePath();
+            ctx.fillStyle = slice.color;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#FFFFFF";
+            ctx.stroke();
+
+            // Draw percentage label inside slices large enough (>= 8%)
+            const pct = Math.round((slice.value / total) * 100);
+            if (pct >= 8) {
+                const lx = cx + ox + Math.cos(slice.mid) * (baseRadius * 0.58);
+                const ly = cy + oy + Math.sin(slice.mid) * (baseRadius * 0.58);
+                ctx.fillStyle = "#FFFFFF";
+                ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(pct + "%", lx, ly);
+            }
+        });
+
+        ctx.restore();
+    }
+
+    function hitTest(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+        const dx = x - cx;
+        const dy = y - cy;
+        if (Math.sqrt(dx * dx + dy * dy) > baseRadius + 6) {
+            return { index: -1, x: x, y: y };
+        }
+        let a = Math.atan2(dy, dx);
+        if (a < -Math.PI / 2) {
+            a += Math.PI * 2;
+        }
+        for (let i = 0; i < slices.length; i++) {
+            if (a >= slices[i].start && a <= slices[i].end) {
+                return { index: i, x: x, y: y };
             }
         }
+        return { index: -1, x: x, y: y };
+    }
+
+    draw(-1);
+
+    canvas.addEventListener("mousemove", function (event) {
+        const hit = hitTest(event.clientX, event.clientY);
+        draw(hit.index);
+        if (hit.index >= 0 && tooltip) {
+            const s = slices[hit.index];
+            const pct = Math.round((s.value / total) * 100);
+            tooltip.textContent = s.label + ": " + s.value + " (" + pct + "%)";
+            tooltip.style.left = hit.x + "px";
+            tooltip.style.top = hit.y + "px";
+            tooltip.classList.add("visible");
+        } else if (tooltip) {
+            tooltip.classList.remove("visible");
+        }
     });
+
+    canvas.addEventListener("mouseleave", function () {
+        draw(-1);
+        if (tooltip) {
+            tooltip.classList.remove("visible");
+        }
+    });
+
+    if (canViewAssignments) {
+        canvas.addEventListener("click", function (event) {
+            const hit = hitTest(event.clientX, event.clientY);
+            if (hit.index >= 0) {
+                window.location.href = slices[hit.index].url;
+            }
+        });
+    }
 });
 </script>
 {% endif %}
