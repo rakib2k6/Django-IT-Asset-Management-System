@@ -1130,6 +1130,7 @@ class NavigationSeparationPhase2Tests(TestCase):
 
         self.assertNotIn("warrantyRepairsSubmenu", html)
         self.assertIn("warrantyClaimsSubmenu", html)
+        self.assertIn("repairsSubmenu", html)
 
         submenu_html = self._extract_submenu_html(html, "warrantyClaimsSubmenu")
         self.assertIn("Warranty Management", submenu_html)
@@ -1137,10 +1138,15 @@ class NavigationSeparationPhase2Tests(TestCase):
         self.assertNotIn("Repair Management", submenu_html)
         self.assertNotIn("Repair History", submenu_html)
 
+        repairs_submenu_html = self._extract_submenu_html(html, "repairsSubmenu")
+        self.assertIn("Repair Management", repairs_submenu_html)
+        self.assertIn("Repair History", repairs_submenu_html)
+
         for label in (
             "Helpdesk",
             "Maintenance Management",
             "Warranty &amp; Claims",
+            "Repairs",
             "Repair Management",
             "Repair History",
         ):
@@ -1149,49 +1155,53 @@ class NavigationSeparationPhase2Tests(TestCase):
     def test_active_navigation_state_isolation_and_separated_headers(self):
         self.client.force_login(self.superuser)
 
-        # Repair Management page: active only on Repair Management, Warranty & Claims collapsed
+        # Repair Management page: expands Repairs, active only on Repair Management, Warranty & Claims collapsed
         repair_resp = self.client.get(reverse("warranty_repairs:repair_list"))
         repair_html = repair_resp.content.decode("utf-8")
         self.assertNotContains(repair_resp, "Warranty &amp; Repair Management")
         self.assertContains(repair_resp, "Repair Management")
         self.assertIn('id="warrantyClaimsSubmenu"', repair_html)
-        self.assertIn('class="sidebar-submenu collapse "', repair_html)
+        self.assertIn('id="repairsSubmenu"', repair_html)
+        self.assertIn('class="sidebar-submenu collapse "\n                        id="warrantyClaimsSubmenu"', repair_html)
+        self.assertIn('class="sidebar-submenu collapse show"\n                        id="repairsSubmenu"', repair_html)
         self.assertIn(
-            f'href="{reverse("warranty_repairs:repair_list")}"\n                       class="sidebar-link active"',
+            f'href="{reverse("warranty_repairs:repair_list")}"\n                               class="sidebar-sublink active"',
             repair_html,
         )
         self.assertIn(
-            f'href="{reverse("warranty_repairs:repair_history")}"\n                       class="sidebar-link "',
+            f'href="{reverse("warranty_repairs:repair_history")}"\n                               class="sidebar-sublink "',
             repair_html,
         )
 
-        # Repair History page: active only on Repair History, read-only eyebrow, Warranty & Claims collapsed
+        # Repair History page: expands Repairs, active only on Repair History, read-only eyebrow, Warranty & Claims collapsed
         hist_resp = self.client.get(reverse("warranty_repairs:repair_history"))
         hist_html = hist_resp.content.decode("utf-8")
         self.assertNotContains(hist_resp, "Warranty &amp; Repair Management")
         self.assertContains(hist_resp, "Repair History &bull; Read-Only")
-        self.assertIn('class="sidebar-submenu collapse "', hist_html)
+        self.assertIn('class="sidebar-submenu collapse "\n                        id="warrantyClaimsSubmenu"', hist_html)
+        self.assertIn('class="sidebar-submenu collapse show"\n                        id="repairsSubmenu"', hist_html)
         self.assertIn(
-            f'href="{reverse("warranty_repairs:repair_history")}"\n                       class="sidebar-link active"',
+            f'href="{reverse("warranty_repairs:repair_history")}"\n                               class="sidebar-sublink active"',
             hist_html,
         )
         self.assertIn(
-            f'href="{reverse("warranty_repairs:repair_list")}"\n                       class="sidebar-link "',
+            f'href="{reverse("warranty_repairs:repair_list")}"\n                               class="sidebar-sublink "',
             hist_html,
         )
 
-        # Warranty List page: expands Warranty & Claims, Repair links inactive
+        # Warranty List page: expands Warranty & Claims, Repairs collapsed & inactive
         warranty_resp = self.client.get(reverse("warranty_repairs:warranty_list"))
         warranty_html = warranty_resp.content.decode("utf-8")
         self.assertNotContains(warranty_resp, "Warranty &amp; Repair Management")
         self.assertContains(warranty_resp, "Warranty &amp; Claims")
-        self.assertIn('class="sidebar-submenu collapse show"', warranty_html)
+        self.assertIn('class="sidebar-submenu collapse show"\n                        id="warrantyClaimsSubmenu"', warranty_html)
+        self.assertIn('class="sidebar-submenu collapse "\n                        id="repairsSubmenu"', warranty_html)
         self.assertIn(
             f'href="{reverse("warranty_repairs:warranty_list")}"\n                               class="sidebar-sublink active"',
             warranty_html,
         )
         self.assertIn(
-            f'href="{reverse("warranty_repairs:repair_list")}"\n                       class="sidebar-link "',
+            f'href="{reverse("warranty_repairs:repair_list")}"\n                               class="sidebar-sublink "',
             warranty_html,
         )
 
@@ -1199,7 +1209,7 @@ class NavigationSeparationPhase2Tests(TestCase):
         claim_resp = self.client.get(reverse("warranty_repairs:claim_list"))
         claim_html = claim_resp.content.decode("utf-8")
         self.assertNotContains(claim_resp, "Warranty &amp; Repair Management")
-        self.assertIn('class="sidebar-submenu collapse show"', claim_html)
+        self.assertIn('class="sidebar-submenu collapse show"\n                        id="warrantyClaimsSubmenu"', claim_html)
         self.assertIn(
             f'href="{reverse("warranty_repairs:claim_list")}"\n                               class="sidebar-sublink active"',
             claim_html,
@@ -1225,8 +1235,9 @@ class NavigationSeparationPhase2Tests(TestCase):
         resp = self.client.get(reverse("warranty_repairs:repair_list"))
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode("utf-8")
-        self.assertIn('title="Repair Management"', html)
-        self.assertIn('title="Repair History"', html)
+        self.assertIn("repairsSubmenu", html)
+        self.assertIn("Repair Management", html)
+        self.assertIn("Repair History", html)
         self.assertNotIn("warrantyClaimsSubmenu", html)
         self.assertNotIn('title="Maintenance Management"', html)
         self.assertNotIn('title="Helpdesk"', html)
@@ -1238,8 +1249,9 @@ class NavigationSeparationPhase2Tests(TestCase):
         self.assertIn("warrantyClaimsSubmenu", html)
         self.assertIn("Warranty Management", html)
         self.assertNotIn("Warranty Claims", html)
-        self.assertNotIn('title="Repair Management"', html)
-        self.assertNotIn('title="Repair History"', html)
+        self.assertNotIn("repairsSubmenu", html)
+        self.assertNotIn("Repair Management", html)
+        self.assertNotIn("Repair History", html)
 
         self.client.force_login(self.maintenance_only)
         resp = self.client.get(reverse("maintenance:maintenance_list"))
@@ -1247,8 +1259,9 @@ class NavigationSeparationPhase2Tests(TestCase):
         html = resp.content.decode("utf-8")
         self.assertIn("Maintenance Management", html)
         self.assertNotIn("warrantyClaimsSubmenu", html)
-        self.assertNotIn('title="Repair Management"', html)
-        self.assertNotIn('title="Repair History"', html)
+        self.assertNotIn("repairsSubmenu", html)
+        self.assertNotIn("Repair Management", html)
+        self.assertNotIn("Repair History", html)
 
         self.client.force_login(self.no_perms)
         self.assertEqual(self.client.get(reverse("warranty_repairs:repair_list")).status_code, 403)
