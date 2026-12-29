@@ -4,74 +4,59 @@
 
 {% block content %}
 
-<div class="container-fluid py-3">
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-9 col-xl-8">
 
-    <!-- Page Header -->
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
-
-        <div>
-            <span class="text-primary fw-semibold small text-uppercase">
-                IT Asset Management &bull; {{ assignment.assignment_number }}
-            </span>
-
-            <h2 class="fw-bold text-dark mb-1 mt-1">
-                <i class="bi bi-box-arrow-in-left me-2"></i>
-                Return Asset
-            </h2>
-
-            <p class="text-muted mb-0">
-                Record return date, asset condition, and optional handover remarks.
-            </p>
+        <!-- Page Header -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            <div>
+                <span class="text-primary fw-semibold small text-uppercase">
+                    {{ assignment.assignment_number }}
+                </span>
+                <h2 class="fw-bold text-dark mb-1 mt-1">
+                    <i class="bi bi-box-arrow-in-left text-primary me-2" aria-hidden="true"></i>
+                    Return Asset
+                </h2>
+                <p class="text-muted mb-0">
+                    Record return date, asset condition, and optional handover remarks.
+                </p>
+            </div>
+            <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                Back to Assignments
+            </a>
         </div>
 
-        <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i>
-            Back to Assignments
-        </a>
+        <div class="card itams-form-card shadow-sm">
+            <div class="card-header">
+                <h5 class="fw-semibold mb-0">
+                    <i class="bi bi-clipboard-check text-primary me-2" aria-hidden="true"></i>
+                    Return Custody &amp; Inspection
+                </h5>
+            </div>
 
-    </div>
-
-    <div class="row justify-content-center">
-
-        <div class="col-12 col-lg-8 col-xl-7">
-
-            <div class="card border-0 shadow-sm">
-
-                <div class="card-header bg-white border-bottom py-3">
-
-                    <h5 class="fw-bold mb-1">
-                        <i class="bi bi-clipboard-check text-primary me-2"></i>
-                        Return Custody &amp; Inspection
-                    </h5>
-
-                    <small class="text-muted">
-                        Verify assignment information and inspect the returned equipment.
-                    </small>
-
+            {% if assignment.return_date %}
+                <div class="card-body">
+                    <div class="alert alert-info d-flex gap-2 align-items-start mb-0">
+                        <i class="bi bi-info-circle-fill mt-1" aria-hidden="true"></i>
+                        <div>
+                            <strong>Already Returned</strong>
+                            <p class="mb-0">
+                                This asset was already returned on {{ assignment.return_date|date:"d M Y" }}
+                                {% if assignment.return_condition %}({{ assignment.get_return_condition_display }}){% endif %}.
+                            </p>
+                        </div>
+                    </div>
                 </div>
+                <div class="card-footer d-flex flex-wrap justify-content-end gap-2">
+                    <a href="{% url 'assignment_detail' assignment.pk %}" class="btn btn-outline-primary">View Assignment Detail</a>
+                    <a href="{% url 'assignment_list' %}" class="btn btn-primary">Back to Assignments</a>
+                </div>
+            {% else %}
+                <form method="POST" id="assignmentReturnForm" novalidate>
+                    {% csrf_token %}
 
-                <div class="card-body p-4">
-
-                    {% if assignment.return_date %}
-
-                        <div class="alert alert-info d-flex gap-2 align-items-start">
-                            <i class="bi bi-info-circle-fill mt-1"></i>
-                            <div>
-                                <strong>Already Returned</strong>
-                                <p class="mb-0">
-                                    This asset was already returned on {{ assignment.return_date|date:"d M Y" }}
-                                    {% if assignment.return_condition %}({{ assignment.get_return_condition_display }}){% endif %}.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div class="d-flex gap-2 mt-3">
-                            <a href="{% url 'assignment_detail' assignment.pk %}" class="btn btn-outline-primary">View Assignment Detail</a>
-                            <a href="{% url 'assignment_list' %}" class="btn btn-primary">Back to Assignments</a>
-                        </div>
-
-                    {% else %}
-
+                    <div class="card-body">
                         <!-- Assignment Summary Table -->
                         <div class="table-responsive mb-4">
                             <table class="table table-bordered align-middle mb-0">
@@ -97,7 +82,7 @@
                                     <tr>
                                         <th class="bg-light">Assigned Date / Condition</th>
                                         <td>
-                                            <i class="bi bi-calendar3 text-muted me-1"></i>
+                                            <i class="bi bi-calendar3 text-muted me-1" aria-hidden="true"></i>
                                             {{ assignment.assigned_date|date:"d M Y" }}
                                             &middot;
                                             <span class="badge bg-light text-dark border">{{ assignment.get_assign_condition_display }}</span>
@@ -107,91 +92,90 @@
                             </table>
                         </div>
 
-                        <form method="POST" id="assignmentReturnForm" novalidate>
-                            {% csrf_token %}
-
-                            {% if form.non_field_errors %}
-                            <div class="alert alert-danger">
+                        {% if form.non_field_errors %}
+                        <div class="alert alert-danger d-flex align-items-start gap-2 mb-4" role="alert">
+                            <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
+                            <div>
                                 {% for err in form.non_field_errors %}
-                                <div><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
+                                <div>{{ err }}</div>
                                 {% endfor %}
                             </div>
-                            {% endif %}
+                        </div>
+                        {% endif %}
 
-                            <div class="row g-3 mb-3">
-                                <div class="col-md-6">
-                                    <label for="{{ form.return_date.id_for_label }}" class="form-label fw-semibold">
-                                        {{ form.return_date.label }} <span class="text-danger">*</span>
-                                    </label>
-                                    {{ form.return_date }}
-                                    {% for err in form.return_date.errors %}
-                                    <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
-                                    {% endfor %}
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label for="{{ form.return_condition.id_for_label }}" class="form-label fw-semibold">
-                                        {{ form.return_condition.label }} <span class="text-danger">*</span>
-                                    </label>
-                                    {{ form.return_condition }}
-                                    {% for err in form.return_condition.errors %}
-                                    <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
-                                    {% endfor %}
-                                </div>
-                            </div>
-
-                            <div id="damagedFollowupBox" class="alert alert-warning border mb-3 d-none">
-                                <div class="fw-semibold mb-2">
-                                    <i class="bi bi-tools me-1"></i>
-                                    Damaged Return Handling
-                                </div>
-                                <p class="small mb-2">
-                                    Returning an asset as <strong>Damaged / Needs Maintenance</strong> will keep it out of <strong>Available</strong> stock and set its status to <strong>Maintenance</strong>.
-                                </p>
-                                {% for radio in form.damaged_followup %}
-                                <div class="form-check mb-1">
-                                    {{ radio.tag }}
-                                    <label class="form-check-label small fw-semibold" for="{{ radio.id_for_label }}">
-                                        {{ radio.choice_label }}
-                                    </label>
-                                </div>
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <label for="{{ form.return_date.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.return_date.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ form.return_date }}
+                                {% for err in form.return_date.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ err }}</div>
                                 {% endfor %}
                             </div>
 
-                            <div class="mb-4">
+                            <div class="col-12 col-md-6">
+                                <label for="{{ form.return_condition.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.return_condition.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ form.return_condition }}
+                                {% for err in form.return_condition.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ err }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="col-12">
+                                <div id="damagedFollowupBox" class="alert alert-warning border mb-0 d-none">
+                                    <div class="fw-semibold mb-2">
+                                        <i class="bi bi-tools me-1" aria-hidden="true"></i>
+                                        Damaged Return Handling
+                                    </div>
+                                    <p class="small mb-2">
+                                        Returning an asset as <strong>Damaged / Needs Maintenance</strong> will keep it out of <strong>Available</strong> stock and set its status to <strong>Maintenance</strong>.
+                                    </p>
+                                    {% for radio in form.damaged_followup %}
+                                    <div class="form-check mb-1">
+                                        {{ radio.tag }}
+                                        <label class="form-check-label small fw-semibold" for="{{ radio.id_for_label }}">
+                                            {{ radio.choice_label }}
+                                        </label>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="col-12">
                                 <label for="{{ form.return_notes.id_for_label }}" class="form-label fw-semibold">
                                     {{ form.return_notes.label }}
                                 </label>
                                 {{ form.return_notes }}
                                 {% for err in form.return_notes.errors %}
-                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ err }}</div>
                                 {% endfor %}
                             </div>
+                        </div>
+                    </div>
 
-                            <div class="border-top pt-4">
-                                <div class="d-flex flex-wrap gap-2">
-                                    <button type="submit" class="btn btn-warning px-4">
-                                        <i class="bi bi-box-arrow-in-left me-1"></i>
-                                        Confirm Return
-                                    </button>
-                                    <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary px-4">
-                                        <i class="bi bi-x-circle me-1"></i>
-                                        Cancel
-                                    </a>
-                                </div>
-                            </div>
-                        </form>
-
-                    {% endif %}
-
-                </div>
-
-            </div>
-
+                    <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <small class="text-muted">
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                            Fields marked with <span class="text-danger">*</span> are required.
+                        </small>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary">
+                                Cancel
+                            </a>
+                            <button type="submit" class="btn btn-warning px-4">
+                                <i class="bi bi-box-arrow-in-left me-1" aria-hidden="true"></i>
+                                Confirm Return
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            {% endif %}
         </div>
 
     </div>
-
 </div>
 
 {% endblock %}

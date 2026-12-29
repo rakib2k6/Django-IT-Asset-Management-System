@@ -68,6 +68,135 @@ def _asset_can_become_available(asset, *, exclude_assignment_pk=None):
     return True
 
 
+def create_multiple_assignments_atomic(
+    *,
+    employee_pk,
+    asset_pks,
+    assigned_date,
+    expected_return_date=None,
+    assign_condition=Assignment.CONDITION_GOOD,
+    notes=None,
+    user=None,
+    request=None,
+):
+    """Atomically assign one or more assets to one active employee, creating one Assignment per asset.
+
+    If any selected asset fails validation inside the database lock, the entire
+    transaction is rolled back and no assignments are created.
+    """
+    unique_asset_pks = []
+    seen = set()
+    for pk in asset_pks:
+        if pk not in seen:
+            seen.add(pk)
+            unique_asset_pks.append(pk)
+
+    if not unique_asset_pks:
+        raise ValidationError(
+            {"assets": "Please select at least one available asset to assign."}
+        )
+
+    if expected_return_date and assigned_date and expected_return_date < assigned_date:
+        raise ValidationError(
+            {
+                "expected_return_date": (
+                    "Expected return date cannot be earlier than assigned date."
+                )
+            }
+        )
+
+    with transaction.atomic():
+        employee = Employee.objects.select_for_update().get(pk=employee_pk)
+        if employee.status != "active":
+            raise ValidationError(
+                {"employee": "Assets cannot be assigned to an inactive employee."}
+            )
+
+        # Lock all target assets in deterministic PK order to prevent deadlocks.
+        locked_assets_map = {
+            asset.pk: asset
+            for asset in Asset.objects.select_for_update()
+            .filter(pk__in=unique_asset_pks)
+            .order_by("pk")
+        }
+
+        asset_errors = []
+        ordered_assets = []
+        for pk in unique_asset_pks:
+            asset = locked_assets_map.get(pk)
+            if asset is None:
+                asset_errors.append(f"Asset with ID {pk} does not exist.")
+                continue
+            if Assignment.objects.filter(asset=asset, return_date__isnull=True).exists():
+                asset_errors.append(
+                    f"Asset '{asset.asset_tag}' is already assigned to another employee."
+                )
+            elif asset.status != "available":
+                asset_errors.append(
+                    f"Asset '{asset.asset_tag}' cannot be assigned "
+                    f"(current status: {asset.get_status_display()})."
+                )
+            else:
+                service_err = _has_open_service_work(asset)
+                if service_err:
+                    asset_errors.append(f"Asset '{asset.asset_tag}': {service_err}")
+            ordered_assets.append(asset)
+
+        if asset_errors:
+            raise ValidationError({"assets": asset_errors})
+
+        acting_user = (
+            user if user is not None and getattr(user, "is_authenticated", False) else None
+        )
+        resolved_condition = assign_condition or Assignment.CONDITION_GOOD
+        cleaned_notes = (notes or "").strip() or None
+
+        created_assignments = []
+        for asset in ordered_assets:
+            assignment = Assignment(
+                employee=employee,
+                asset=asset,
+                assigned_date=assigned_date,
+                expected_return_date=expected_return_date,
+                assign_condition=resolved_condition,
+                assigned_by=acting_user,
+                notes=cleaned_notes,
+                return_date=None,
+            )
+            assignment.save()
+
+            old_asset_status = asset.get_status_display()
+            asset.status = "assigned"
+            asset.save(update_fields=["status", "updated_at"])
+
+            changes = {
+                field: {"old": None, "new": value}
+                for field, value in capture_model_snapshot(
+                    assignment, ASSIGNMENT_AUDIT_FIELDS
+                ).items()
+                if value not in (None, "")
+            }
+            changes["asset_status"] = {
+                "old": old_asset_status,
+                "new": asset.get_status_display(),
+            }
+            log_activity(
+                user=user,
+                action=AuditLog.ACTION_CREATE,
+                module="Assignment",
+                instance=assignment,
+                description=(
+                    f"Assigned asset {asset.asset_tag} ({assignment.assignment_number}) to "
+                    f"{employee.employee_id} ({employee.first_name} {employee.last_name})."
+                ),
+                changes=changes,
+                request=request,
+            )
+            created_assignments.append(assignment)
+
+        return created_assignments
+
+
 def create_assignment_atomic(form, *, user, request=None):
     """Create an active assignment atomically, locking Employee and Asset and syncing Asset status."""
     with transaction.atomic():

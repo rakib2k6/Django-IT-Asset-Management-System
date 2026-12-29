@@ -817,3 +817,54 @@ a.status-row-link:focus-visible {
     outline: 2px solid var(--itams-primary, #1E3A8A);
     outline-offset: 2px;
 }
+
+/* ==========================================================
+   Unified Enterprise Form Layout Helpers
+   ========================================================== */
+
+.itams-form-card {
+    background-color: var(--itams-card-bg);
+    border: 1px solid var(--itams-border);
+    border-radius: var(--itams-radius);
+    overflow: hidden;
+}
+
+.itams-form-card > .card-header {
+    background-color: #FFFFFF;
+    border-bottom: 1px solid var(--itams-border);
+    padding: 16px 24px;
+}
+
+.itams-form-card > .card-body {
+    padding: 24px;
+}
+
+.itams-form-card > .card-footer,
+.itams-form-actions {
+    background-color: #F8FAFC;
+    border-top: 1px solid var(--itams-border);
+    padding: 16px 24px;
+}
+
+.itams-form-section-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--itams-primary);
+    padding-bottom: 8px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--itams-border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+@media (max-width: 575.98px) {
+    .itams-form-card > .card-header,
+    .itams-form-card > .card-body,
+    .itams-form-card > .card-footer,
+    .itams-form-actions {
+        padding: 16px;
+    }
+}

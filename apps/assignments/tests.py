@@ -229,9 +229,7 @@ class AssignmentPhase1HardeningTests(TestCase):
         self.client.force_login(self.superuser)
         resp = self.client.get(reverse("assignment_create"))
         self.assertEqual(resp.status_code, 200)
-        dropdown_ids = set(
-            resp.context["form"].fields["asset"].queryset.values_list("pk", flat=True)
-        )
+        dropdown_ids = {asset.pk for asset in resp.context["eligible_assets"]}
         self.assertIn(self.avail_asset.pk, dropdown_ids)
         self.assertIn(self.avail_asset2.pk, dropdown_ids)
         self.assertNotIn(self.assigned_asset.pk, dropdown_ids)
@@ -247,9 +245,7 @@ class AssignmentPhase1HardeningTests(TestCase):
             created_by=self.superuser,
         )
         resp_after_repair = self.client.get(reverse("assignment_create"))
-        dropdown_ids2 = set(
-            resp_after_repair.context["form"].fields["asset"].queryset.values_list("pk", flat=True)
-        )
+        dropdown_ids2 = {asset.pk for asset in resp_after_repair.context["eligible_assets"]}
         self.assertNotIn(self.avail_asset2.pk, dropdown_ids2)
 
         for bad_asset in (self.assigned_asset, self.maint_asset, self.retired_asset, self.avail_asset2):
@@ -1077,8 +1073,8 @@ class AssignmentPhase4IntegrationTests(TestCase):
         )
         self.assertEqual(prefill_resp.status_code, 200)
         self.assertEqual(
-            prefill_resp.context["form"].initial.get("asset"),
-            self.available_asset.pk,
+            prefill_resp.context["form"].initial.get("assets"),
+            [self.available_asset.pk],
         )
 
     def test_helpdesk_ticket_detail_shows_current_asset_custodian_with_permission(self):
@@ -1128,3 +1124,219 @@ class AssignmentPhase4IntegrationTests(TestCase):
             cust_resp,
             reverse("assignment_detail", args=[self.overdue_assignment.pk]),
         )
+
+
+class MultiAssetAssignmentAndFilterTests(TestCase):
+    """Tests for multi-asset atomic assignment, independent partial returns, and list filters."""
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="multi_admin",
+            email="multi_admin@example.com",
+            first_name="Multi",
+            last_name="Admin",
+            password="pass",
+        )
+        self.emp1 = Employee.objects.create(
+            employee_id="EMP-M01",
+            first_name="Rakib",
+            last_name="Hasan",
+            email="rakib_m01@example.com",
+            department="Engineering",
+            status="active",
+        )
+        self.emp2 = Employee.objects.create(
+            employee_id="EMP-M02",
+            first_name="Nadia",
+            last_name="Islam",
+            email="nadia_m02@example.com",
+            department="Finance",
+            status="active",
+        )
+        self.inactive_emp = Employee.objects.create(
+            employee_id="EMP-M03",
+            first_name="Inactive",
+            last_name="User",
+            email="inactive_m03@example.com",
+            department="Ops",
+            status="inactive",
+        )
+        self.cat_laptop = AssetCategory.objects.create(name="MultiLaptops", tag_prefix="MLP")
+        self.cat_monitor = AssetCategory.objects.create(name="MultiMonitors", tag_prefix="MMN")
+        self.cat_accessory = AssetCategory.objects.create(name="MultiAccessories", tag_prefix="MAC")
+
+        self.laptop = Asset.objects.create(
+            asset_tag="MLP-001", name="Dell Laptop", category=self.cat_laptop, status="available"
+        )
+        self.monitor = Asset.objects.create(
+            asset_tag="MMN-001", name="Dell Monitor", category=self.cat_monitor, status="available"
+        )
+        self.keyboard = Asset.objects.create(
+            asset_tag="MAC-001", name="Keyboard", category=self.cat_accessory, status="available"
+        )
+        self.mouse = Asset.objects.create(
+            asset_tag="MAC-002", name="Mouse", category=self.cat_accessory, status="available"
+        )
+        self.retired_asset = Asset.objects.create(
+            asset_tag="MLP-RET", name="Old Laptop", category=self.cat_laptop, status="retired"
+        )
+        self.maint_asset = Asset.objects.create(
+            asset_tag="MLP-MNT", name="Service Laptop", category=self.cat_laptop, status="maintenance"
+        )
+        self.repair_asset = Asset.objects.create(
+            asset_tag="MLP-RPR", name="Repair Laptop", category=self.cat_laptop, status="available"
+        )
+        RepairRequest.objects.create(
+            asset=self.repair_asset,
+            repair_type=RepairRequest.TYPE_INTERNAL,
+            status=RepairRequest.STATUS_IN_PROGRESS,
+            reported_date=date.today(),
+            problem_description="Screen flicker",
+            created_by=self.superuser,
+        )
+
+    def test_assign_multiple_assets_creates_separate_records_and_audit_logs(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.emp1.pk,
+                "assets": [self.laptop.pk, self.monitor.pk, self.keyboard.pk, self.mouse.pk],
+                "assigned_date": date.today().isoformat(),
+                "assign_condition": Assignment.CONDITION_GOOD,
+                "notes": "Onboarding kit",
+            },
+        )
+        self.assertRedirects(resp, reverse("assignment_list"))
+        assignments = Assignment.objects.filter(employee=self.emp1)
+        self.assertEqual(assignments.count(), 4)
+        self.assertEqual(
+            set(assignments.values_list("asset__asset_tag", flat=True)),
+            {"MLP-001", "MMN-001", "MAC-001", "MAC-002"},
+        )
+        for asset in (self.laptop, self.monitor, self.keyboard, self.mouse):
+            asset.refresh_from_db()
+            self.assertEqual(asset.status, "assigned")
+        self.assertEqual(
+            AuditLog.objects.filter(module="Assignment", action=AuditLog.ACTION_CREATE).count(),
+            4,
+        )
+
+    def test_duplicate_asset_ids_in_single_submission_are_deduplicated(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.emp1.pk,
+                "assets": [self.laptop.pk, self.laptop.pk, self.monitor.pk],
+                "assigned_date": date.today().isoformat(),
+            },
+        )
+        self.assertRedirects(resp, reverse("assignment_list"))
+        self.assertEqual(Assignment.objects.filter(employee=self.emp1).count(), 2)
+
+    def test_atomic_rollback_when_one_selected_asset_is_unavailable(self):
+        self.client.force_login(self.superuser)
+        for blocked_asset in (self.retired_asset, self.maint_asset, self.repair_asset):
+            resp = self.client.post(
+                reverse("assignment_create"),
+                {
+                    "employee": self.emp1.pk,
+                    "assets": [self.laptop.pk, blocked_asset.pk],
+                    "assigned_date": date.today().isoformat(),
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, blocked_asset.asset_tag)
+            self.assertEqual(Assignment.objects.count(), 0)
+            self.laptop.refresh_from_db()
+            self.assertEqual(self.laptop.status, "available")
+
+    def test_atomic_rollback_when_one_asset_already_assigned(self):
+        Assignment.objects.create(
+            employee=self.emp2,
+            asset=self.monitor,
+            assigned_date=date.today(),
+        )
+        self.monitor.status = "assigned"
+        self.monitor.save(update_fields=["status"])
+
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.emp1.pk,
+                "assets": [self.laptop.pk, self.monitor.pk],
+                "assigned_date": date.today().isoformat(),
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.monitor.asset_tag)
+        self.assertEqual(Assignment.objects.filter(employee=self.emp1).count(), 0)
+        self.laptop.refresh_from_db()
+        self.assertEqual(self.laptop.status, "available")
+
+    def test_partial_independent_asset_return(self):
+        self.client.force_login(self.superuser)
+        self.client.post(
+            reverse("assignment_create"),
+            {
+                "employee": self.emp1.pk,
+                "assets": [self.laptop.pk, self.monitor.pk, self.keyboard.pk, self.mouse.pk],
+                "assigned_date": date.today().isoformat(),
+            },
+        )
+        laptop_asn = Assignment.objects.get(employee=self.emp1, asset=self.laptop)
+        resp = self.client.post(
+            reverse("assignment_return", args=[laptop_asn.pk]),
+            {
+                "return_date": date.today().isoformat(),
+                "return_condition": Assignment.CONDITION_GOOD,
+                "return_notes": "Returned laptop only",
+            },
+        )
+        self.assertRedirects(resp, reverse("assignment_list"))
+
+        self.laptop.refresh_from_db()
+        self.assertEqual(self.laptop.status, "available")
+        for kept in (self.monitor, self.keyboard, self.mouse):
+            kept.refresh_from_db()
+            self.assertEqual(kept.status, "assigned")
+        self.assertEqual(
+            Assignment.objects.filter(employee=self.emp1, return_date__isnull=True).count(),
+            3,
+        )
+
+    def test_assignment_list_filters_by_employee_category_and_return_date(self):
+        today = date.today()
+        yesterday = today - timedelta(days=1)
+        a1 = Assignment.objects.create(
+            employee=self.emp1,
+            asset=self.laptop,
+            assigned_date=yesterday,
+            return_date=today,
+            return_condition=Assignment.CONDITION_GOOD,
+        )
+        a2 = Assignment.objects.create(
+            employee=self.emp2,
+            asset=self.monitor,
+            assigned_date=today,
+        )
+
+        self.client.force_login(self.superuser)
+
+        resp_emp = self.client.get(reverse("assignment_list"), {"employee": self.emp1.pk})
+        self.assertContains(resp_emp, a1.assignment_number)
+        self.assertNotContains(resp_emp, a2.assignment_number)
+
+        resp_cat = self.client.get(reverse("assignment_list"), {"category": self.cat_monitor.pk})
+        self.assertContains(resp_cat, a2.assignment_number)
+        self.assertNotContains(resp_cat, a1.assignment_number)
+
+        resp_ret = self.client.get(reverse("assignment_list"), {"return_date": today.isoformat()})
+        self.assertContains(resp_ret, a1.assignment_number)
+        self.assertNotContains(resp_ret, a2.assignment_number)
+
+        resp_bad = self.client.get(reverse("assignment_list"), {"return_date": "bad-date"})
+        self.assertEqual(resp_bad.status_code, 200)
+        self.assertContains(resp_bad, "Invalid Return Date filter ignored")

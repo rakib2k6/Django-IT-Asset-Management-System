@@ -799,8 +799,8 @@ class UserInterfacePhaseTests(TestCase):
         self.assertContains(dash_resp, reverse("accounts:logout"))
         self.assertNotContains(dash_resp, reverse("accounts:user_list"))
         self.assertNotContains(dash_resp, reverse("admin:index"))
+        self.assertContains(dash_resp, reverse("asset_list"))
         self.assertNotContains(dash_resp, reverse("employee_create"))
-        self.assertContains(dash_resp, reverse("asset_create"))
         self.assertNotContains(dash_resp, reverse("assignment_create"))
 
         # Employees: view only -> no Add/Edit/Delete buttons
@@ -864,7 +864,7 @@ class UserInterfacePhaseTests(TestCase):
             (reverse("accounts:user_list"), reverse("accounts:user_list")),
         ]
         active_pattern = re.compile(
-            r'<a\s+href="([^"]+)"[^>]*class="[^"]*sidebar-link[^"]*\bactive\b[^"]*"',
+            r'<a\s+href="([^"]+)"[^>]*class="[^"]*sidebar-(?:sub)?link[^"]*\bactive\b[^"]*"',
             re.DOTALL,
         )
 

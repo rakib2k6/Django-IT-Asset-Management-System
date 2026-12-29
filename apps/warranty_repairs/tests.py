@@ -581,7 +581,7 @@ class AssetAndAssignmentIntegrationSprint6Tests(TestCase):
             },
         )
         self.assertEqual(assign_blocked.status_code, 200)
-        self.assertTrue(assign_blocked.context["form"].errors.get("asset"))
+        self.assertTrue(assign_blocked.context["form"].errors.get("assets"))
 
         # Walk valid lifecycle and complete repair -> Asset stays available and Asset Detail shows full lifecycle
         for next_st in (

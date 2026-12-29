@@ -11,6 +11,163 @@ from apps.warranty_repairs.models import RepairRequest
 from .models import Assignment
 
 
+def get_eligible_assets_queryset(*, include_asset_pk=None):
+    """Return queryset of assets eligible for a new assignment (no active assignment/maintenance/repair)."""
+    blocked_asset_ids = (
+        set(
+            Assignment.objects.filter(return_date__isnull=True).values_list(
+                "asset_id", flat=True
+            )
+        )
+        | set(
+            MaintenanceRecord.objects.filter(
+                status__in=MaintenanceRecord.OPEN_STATUSES
+            ).values_list("asset_id", flat=True)
+        )
+        | set(
+            RepairRequest.objects.filter(
+                status__in=RepairRequest.OPEN_STATUSES
+            ).values_list("asset_id", flat=True)
+        )
+    )
+    eligible_q = Q(status="available") & ~Q(pk__in=blocked_asset_ids)
+    if include_asset_pk:
+        eligible_q |= Q(pk=include_asset_pk)
+    return (
+        Asset.objects.filter(eligible_q)
+        .select_related("category")
+        .order_by("asset_tag")
+    )
+
+
+def get_asset_assignment_block_reason(asset):
+    """Return a clear error message explaining why an asset cannot be assigned, or None if eligible."""
+    if Assignment.objects.filter(asset=asset, return_date__isnull=True).exists():
+        return f"Asset '{asset.asset_tag}' is already assigned to another employee."
+    if asset.status != "available":
+        return (
+            f"Asset '{asset.asset_tag}' cannot be assigned "
+            f"(current status: {asset.get_status_display()})."
+        )
+    if MaintenanceRecord.objects.filter(
+        asset=asset,
+        status__in=MaintenanceRecord.OPEN_STATUSES,
+    ).exists():
+        return f"Asset '{asset.asset_tag}' has an open maintenance record and cannot be assigned."
+    if RepairRequest.objects.filter(
+        asset=asset,
+        status__in=RepairRequest.OPEN_STATUSES,
+    ).exists():
+        return f"Asset '{asset.asset_tag}' has an open repair request and cannot be assigned."
+    return None
+
+
+class MultiAssetAssignmentForm(forms.Form):
+    """Create one or more individual Assignment records for one active employee atomically."""
+
+    employee = forms.ModelChoiceField(
+        label="Employee",
+        queryset=Employee.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    assets = forms.ModelMultipleChoiceField(
+        label="Assets to Assign",
+        queryset=Asset.objects.none(),
+        widget=forms.CheckboxSelectMultiple(),
+        error_messages={
+            "required": "Please select at least one available asset to assign.",
+        },
+    )
+    assigned_date = forms.DateField(
+        label="Assigned Date",
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+    expected_return_date = forms.DateField(
+        label="Expected Return Date (Optional)",
+        required=False,
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+    assign_condition = forms.ChoiceField(
+        label="Assignment Condition",
+        required=False,
+        choices=Assignment.ASSIGN_CONDITION_CHOICES,
+        initial=Assignment.CONDITION_GOOD,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    notes = forms.CharField(
+        label="Assignment Notes",
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": "form-control",
+                "rows": 3,
+                "placeholder": "Enter assignment notes or handover remarks",
+            }
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = Employee.objects.filter(
+            status="active"
+        ).order_by("employee_id")
+        # Allow any asset ID through initial queryset lookup so clean_assets can
+        # produce a clear error naming the specific unavailable/restricted asset.
+        self.fields["assets"].queryset = (
+            Asset.objects.select_related("category").order_by("asset_tag")
+        )
+        self.eligible_assets = list(get_eligible_assets_queryset())
+        if not self.is_bound:
+            self.initial.setdefault("assigned_date", timezone.localdate())
+            self.initial.setdefault("assign_condition", Assignment.CONDITION_GOOD)
+
+    def clean_employee(self):
+        employee = self.cleaned_data.get("employee")
+        if employee and employee.status != "active":
+            raise forms.ValidationError("Assets cannot be assigned to an inactive employee.")
+        return employee
+
+    def clean_assets(self):
+        raw_assets = self.cleaned_data.get("assets")
+        if not raw_assets:
+            raise forms.ValidationError(
+                "Please select at least one available asset to assign."
+            )
+
+        # Deduplicate while preserving order
+        seen = set()
+        unique_assets = []
+        for asset in raw_assets:
+            if asset.pk not in seen:
+                seen.add(asset.pk)
+                unique_assets.append(asset)
+
+        errors = []
+        for asset in unique_assets:
+            reason = get_asset_assignment_block_reason(asset)
+            if reason:
+                errors.append(reason)
+        if errors:
+            raise forms.ValidationError(errors)
+
+        return unique_assets
+
+    def clean_assign_condition(self):
+        val = (self.cleaned_data.get("assign_condition") or "").strip()
+        return val or Assignment.CONDITION_GOOD
+
+    def clean(self):
+        cleaned_data = super().clean()
+        assigned_date = cleaned_data.get("assigned_date")
+        expected_return_date = cleaned_data.get("expected_return_date")
+        if expected_return_date and assigned_date and expected_return_date < assigned_date:
+            self.add_error(
+                "expected_return_date",
+                "Expected return date cannot be earlier than assigned date.",
+            )
+        return cleaned_data
+
+
 class AssignmentForm(forms.ModelForm):
 
     class Meta:
@@ -79,30 +236,8 @@ class AssignmentForm(forms.ModelForm):
         if not is_edit:
             self.initial.setdefault("assign_condition", Assignment.CONDITION_GOOD)
 
-        blocked_asset_ids = (
-            list(
-                Assignment.objects.filter(return_date__isnull=True).values_list(
-                    "asset_id", flat=True
-                )
-            )
-            + list(
-                MaintenanceRecord.objects.filter(
-                    status__in=MaintenanceRecord.OPEN_STATUSES
-                ).values_list("asset_id", flat=True)
-            )
-            + list(
-                RepairRequest.objects.filter(
-                    status__in=RepairRequest.OPEN_STATUSES
-                ).values_list("asset_id", flat=True)
-            )
-        )
-        eligible_q = Q(status="available") & ~Q(pk__in=set(blocked_asset_ids))
-        if is_edit and self.instance.asset_id:
-            eligible_q |= Q(pk=self.instance.asset_id)
-        self.fields["asset"].queryset = (
-            Asset.objects.filter(eligible_q)
-            .select_related("category")
-            .order_by("asset_tag")
+        self.fields["asset"].queryset = get_eligible_assets_queryset(
+            include_asset_pk=self.instance.asset_id if is_edit else None
         )
 
     def clean_assign_condition(self):

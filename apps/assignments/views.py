@@ -11,10 +11,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from .forms import AssignmentForm, AssignmentReturnForm
+from apps.assets.models import AssetCategory
+from apps.employees.models import Employee
+
+from .forms import AssignmentForm, AssignmentReturnForm, MultiAssetAssignmentForm
 from .models import Assignment
 from .services import (
     create_assignment_atomic,
+    create_multiple_assignments_atomic,
     delete_assignment_atomic,
     return_assignment_atomic,
     update_assignment_atomic,
@@ -35,7 +39,7 @@ def _attach_validation_errors(form, exc):
 @permission_required("assignments.view_assignment", raise_exception=True)
 def assignment_list(request):
     assignments = Assignment.objects.select_related(
-        "employee", "asset", "assigned_by", "returned_by"
+        "employee", "asset", "asset__category", "assigned_by", "returned_by"
     ).all()
 
     # Search
@@ -67,6 +71,24 @@ def assignment_list(request):
     elif status_filter == "returned":
         assignments = assignments.filter(return_date__isnull=False)
 
+    # Employee filter
+    employee_filter = request.GET.get("employee", "").strip()
+    if employee_filter:
+        if employee_filter.isdigit():
+            assignments = assignments.filter(employee_id=int(employee_filter))
+        else:
+            messages.warning(request, "Invalid Employee filter ignored.")
+            employee_filter = ""
+
+    # Asset Category filter
+    category_filter = request.GET.get("category", "").strip()
+    if category_filter:
+        if category_filter.isdigit():
+            assignments = assignments.filter(asset__category_id=int(category_filter))
+        else:
+            messages.warning(request, "Invalid Asset Category filter ignored.")
+            category_filter = ""
+
     # Assigned date filter
     assigned_date_filter = request.GET.get("assigned_date", "").strip()
 
@@ -78,11 +100,22 @@ def assignment_list(request):
             messages.warning(request, "Invalid Assigned Date filter ignored. Use YYYY-MM-DD format.")
             assigned_date_filter = ""
 
+    # Return date filter
+    return_date_filter = request.GET.get("return_date", "").strip()
+
+    if return_date_filter:
+        parsed_return_date = parse_date(return_date_filter)
+        if parsed_return_date is not None:
+            assignments = assignments.filter(return_date=parsed_return_date)
+        else:
+            messages.warning(request, "Invalid Return Date filter ignored. Use YYYY-MM-DD format.")
+            return_date_filter = ""
+
     paginator = Paginator(assignments, 15)
     page_obj = paginator.get_page(request.GET.get("page"))
 
     query_params = {}
-    for key in ("q", "status", "assigned_date"):
+    for key in ("q", "status", "employee", "category", "assigned_date", "return_date"):
         val = request.GET.get(key, "").strip()
         if val:
             query_params[key] = val
@@ -93,7 +126,12 @@ def assignment_list(request):
         "total_assignments": paginator.count,
         "search_query": search_query,
         "status_filter": status_filter,
+        "employee_filter": employee_filter,
+        "category_filter": category_filter,
         "assigned_date_filter": assigned_date_filter,
+        "return_date_filter": return_date_filter,
+        "employees": Employee.objects.order_by("employee_id"),
+        "categories": AssetCategory.objects.order_by("name"),
         "filter_querystring": urlencode(query_params),
     }
 
@@ -130,37 +168,64 @@ def assignment_detail(request, assignment_id):
 @permission_required("assignments.add_assignment", raise_exception=True)
 def assignment_create(request):
     if request.method == "POST":
-        form = AssignmentForm(request.POST)
+        post_data = request.POST.copy()
+        # Backward compatibility: accept legacy single "asset" field alongside "assets"
+        if "assets" not in post_data and post_data.get("asset"):
+            post_data.setlist("assets", post_data.getlist("asset"))
+
+        form = MultiAssetAssignmentForm(post_data)
 
         if form.is_valid():
             try:
-                assignment = create_assignment_atomic(
-                    form,
+                created_list = create_multiple_assignments_atomic(
+                    employee_pk=form.cleaned_data["employee"].pk,
+                    asset_pks=[a.pk for a in form.cleaned_data["assets"]],
+                    assigned_date=form.cleaned_data["assigned_date"],
+                    expected_return_date=form.cleaned_data.get("expected_return_date"),
+                    assign_condition=form.cleaned_data.get("assign_condition")
+                    or Assignment.CONDITION_GOOD,
+                    notes=form.cleaned_data.get("notes"),
                     user=request.user,
                     request=request,
                 )
             except ValidationError as exc:
                 _attach_validation_errors(form, exc)
             else:
-                messages.success(
-                    request,
-                    f"Assignment {assignment.assignment_number}: Asset '{assignment.asset.asset_tag}' assigned to '{assignment.employee.employee_id}'.",
-                )
+                if len(created_list) == 1:
+                    assignment = created_list[0]
+                    messages.success(
+                        request,
+                        f"Assignment {assignment.assignment_number}: Asset '{assignment.asset.asset_tag}' assigned to '{assignment.employee.employee_id}'.",
+                    )
+                else:
+                    tags = ", ".join(a.asset.asset_tag for a in created_list)
+                    emp_id = created_list[0].employee.employee_id
+                    messages.success(
+                        request,
+                        f"Created {len(created_list)} assignments for '{emp_id}': {tags}.",
+                    )
                 return redirect("assignment_list")
 
+        selected_asset_ids = {str(v) for v in post_data.getlist("assets")}
     else:
         initial = {}
+        selected_asset_ids = set()
         asset_param = (request.GET.get("asset") or "").strip()
         employee_param = (request.GET.get("employee") or "").strip()
         if asset_param.isdigit():
-            initial["asset"] = int(asset_param)
+            initial["assets"] = [int(asset_param)]
+            selected_asset_ids.add(asset_param)
         if employee_param.isdigit():
             initial["employee"] = int(employee_param)
-        form = AssignmentForm(initial=initial)
+        form = MultiAssetAssignmentForm(initial=initial)
 
     context = {
         "form": form,
         "title": "Create New Assignment",
+        "is_create": True,
+        "eligible_assets": form.eligible_assets,
+        "asset_categories": AssetCategory.objects.order_by("name"),
+        "selected_asset_ids": selected_asset_ids,
     }
 
     return render(

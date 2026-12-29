@@ -50,6 +50,6 @@ class EmployeeForm(forms.ModelForm):
             }),
 
             "status": forms.Select(attrs={
-                "class": "form-control",
+                "class": "form-select",
             }),
         }

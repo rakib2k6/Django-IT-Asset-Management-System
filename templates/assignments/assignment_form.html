@@ -1,180 +1,417 @@
-
 {% extends "base.html" %}
 
 {% block title %}{{ title }} | ITAMS{% endblock %}
 
 {% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-10 col-xl-9">
 
-<div class="container-fluid py-3">
-
-    <!-- Page Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-
-        <div>
-            <span class="text-primary fw-semibold small text-uppercase">
-                IT Asset Management
-            </span>
-
-            <h2 class="fw-bold text-dark mb-1 mt-1">
-                <i class="bi bi-arrow-left-right me-2"></i>
-                {{ title }}
-            </h2>
-
-            <p class="text-muted mb-0">
-                Assign and manage IT assets for employees.
-            </p>
+        <!-- Page Header -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h2 class="fw-bold text-dark mb-1">
+                    <i class="bi bi-arrow-left-right text-primary me-2" aria-hidden="true"></i>
+                    {{ title }}
+                </h2>
+                <p class="text-muted mb-0">
+                    {% if is_create %}
+                        Assign one or more available IT assets to an active employee. Each asset creates its own Assignment record.
+                    {% else %}
+                        Update assignment information while preserving custody history.
+                    {% endif %}
+                </p>
+            </div>
+            <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                Back to Assignments
+            </a>
         </div>
 
-        <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i>
-            Back to Assignments
-        </a>
+        <!-- Assignment Form Card -->
+        <div class="card itams-form-card shadow-sm">
+            <div class="card-header">
+                <h5 class="fw-semibold mb-0">
+                    <i class="bi bi-clipboard-plus text-primary me-2" aria-hidden="true"></i>
+                    Assignment Information
+                </h5>
+            </div>
 
-    </div>
+            <form method="POST" id="assignmentForm" novalidate>
+                {% csrf_token %}
 
+                <div class="card-body">
+                    {% if assignment %}
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <span class="badge bg-light text-primary border px-3 py-2">
+                                Assignment ID: {{ assignment.assignment_number }}
+                            </span>
+                            {% if assignment.assigned_by %}
+                            <small class="text-muted">Assigned By: <strong>{{ assignment.assigned_by.username }}</strong></small>
+                            {% endif %}
+                        </div>
+                    {% endif %}
 
-    <!-- Assignment Form -->
-    <div class="row justify-content-center">
-
-        <div class="col-12 col-xl-9 col-xxl-8">
-
-            <div class="card border-0 shadow-sm">
-
-                <div class="card-header bg-white border-bottom py-3">
-
-                    <h5 class="fw-bold mb-1">
-                        <i class="bi bi-clipboard-plus text-primary me-2"></i>
-                        Assignment Information
-                    </h5>
-
-                    <small class="text-muted">
-                        Complete the following information to save the assignment.
-                    </small>
-
-                </div>
-
-
-                <div class="card-body p-4">
-
-                    <form method="POST">
-                        {% csrf_token %}
-
-                        {% if assignment %}
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <span class="badge bg-light text-primary border px-3 py-2">
-                                    Assignment ID: {{ assignment.assignment_number }}
-                                </span>
-                                {% if assignment.assigned_by %}
-                                <small class="text-muted">Assigned By: <strong>{{ assignment.assigned_by.username }}</strong></small>
-                                {% endif %}
+                    {% if assignment and assignment.return_date %}
+                        <div class="alert alert-info d-flex align-items-start gap-2 mb-4">
+                            <i class="bi bi-lock-fill mt-1" aria-hidden="true"></i>
+                            <div class="small">
+                                <strong>Historical Custody Locked:</strong>
+                                This assignment was returned on {{ assignment.return_date|date:"d M Y" }}. Employee, Asset, Assigned Date, Expected Return Date, and Assignment Condition cannot be changed; only Assignment Notes may be updated.
                             </div>
-                        {% endif %}
+                        </div>
+                    {% endif %}
 
-                        {% if assignment and assignment.return_date %}
-                            <div class="alert alert-info d-flex align-items-start gap-2">
-                                <i class="bi bi-lock-fill mt-1"></i>
-                                <div class="small">
-                                    <strong>Historical Custody Locked:</strong>
-                                    This assignment was returned on {{ assignment.return_date|date:"d M Y" }}. Employee, Asset, Assigned Date, Expected Return Date, and Assignment Condition cannot be changed; only Assignment Notes may be updated.
-                                </div>
+                    <!-- Non-field Errors -->
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger d-flex align-items-start gap-2 mb-4" role="alert">
+                            <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
+                            <div>
+                                {% for error in form.non_field_errors %}
+                                    <div>{{ error }}</div>
+                                {% endfor %}
                             </div>
-                        {% endif %}
+                        </div>
+                    {% endif %}
 
+                    {% if is_create %}
+                        <!-- Section 1: Employee & Assignment Details -->
+                        <div class="itams-form-section-title">
+                            <i class="bi bi-person-badge" aria-hidden="true"></i>
+                            Employee &amp; Schedule
+                        </div>
 
-                        <!-- Non-field Errors -->
-                        {% if form.non_field_errors %}
-                            <div class="alert alert-danger d-flex align-items-start gap-2">
-                                <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+                        <div class="row g-3 mb-4">
+                            <div class="col-12 col-md-6">
+                                <label for="{{ form.employee.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.employee.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ form.employee }}
+                                {% for error in form.employee.errors %}
+                                    <div class="text-danger small mt-1">
+                                        <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ error }}
+                                    </div>
+                                {% endfor %}
+                            </div>
 
+                            <div class="col-12 col-md-6">
+                                <label for="{{ form.assign_condition.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.assign_condition.label }}
+                                </label>
+                                {{ form.assign_condition }}
+                                {% for error in form.assign_condition.errors %}
+                                    <div class="text-danger small mt-1">
+                                        <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ error }}
+                                    </div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label for="{{ form.assigned_date.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.assigned_date.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ form.assigned_date }}
+                                {% for error in form.assigned_date.errors %}
+                                    <div class="text-danger small mt-1">
+                                        <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ error }}
+                                    </div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label for="{{ form.expected_return_date.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.expected_return_date.label }}
+                                </label>
+                                {{ form.expected_return_date }}
+                                {% for error in form.expected_return_date.errors %}
+                                    <div class="text-danger small mt-1">
+                                        <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ error }}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <!-- Section 2: Multi-Asset Picker -->
+                        <div class="itams-form-section-title">
+                            <i class="bi bi-laptop" aria-hidden="true"></i>
+                            Select Available Assets <span class="text-danger">*</span>
+                        </div>
+
+                        {% if form.assets.errors %}
+                            <div class="alert alert-danger d-flex align-items-start gap-2 mb-3" role="alert">
+                                <i class="bi bi-exclamation-circle-fill mt-1" aria-hidden="true"></i>
                                 <div>
-                                    {% for error in form.non_field_errors %}
+                                    {% for error in form.assets.errors %}
                                         <div>{{ error }}</div>
                                     {% endfor %}
                                 </div>
                             </div>
                         {% endif %}
 
+                        <!-- Search / Category Filter Toolbar -->
+                        <div class="row g-2 align-items-center mb-3">
+                            <div class="col-12 col-md-5">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white">
+                                        <i class="bi bi-search text-muted" aria-hidden="true"></i>
+                                    </span>
+                                    <input type="text"
+                                           id="assetPickerSearch"
+                                           class="form-control"
+                                           placeholder="Search by asset tag, name, or brand..."
+                                           aria-label="Filter available assets">
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <select id="assetPickerCategory" class="form-select form-select-sm" aria-label="Filter by category">
+                                    <option value="">All Categories</option>
+                                    {% for cat in asset_categories %}
+                                        <option value="{{ cat.pk }}">{{ cat.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-3 d-flex justify-content-md-end gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="selectVisibleAssetsBtn">
+                                    Select Visible
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="clearSelectedAssetsBtn">
+                                    Clear
+                                </button>
+                            </div>
+                        </div>
 
-                        <!-- Form Fields -->
+                        <!-- Scrollable Available Assets List -->
+                        <div class="border rounded-3 mb-3" style="max-height: 300px; overflow-y: auto;">
+                            {% if eligible_assets %}
+                                <table class="table table-hover table-sm align-middle mb-0" id="assetPickerTable">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th class="ps-3" style="width: 42px;">
+                                                <span class="visually-hidden">Select</span>
+                                            </th>
+                                            <th>Asset Tag</th>
+                                            <th>Asset Name</th>
+                                            <th>Category</th>
+                                            <th>Brand / Model</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for asset in eligible_assets %}
+                                        <tr class="asset-picker-row"
+                                            data-search="{{ asset.asset_tag|lower }} {{ asset.name|lower }} {{ asset.brand|default:''|lower }} {{ asset.model_number|default:''|lower }}"
+                                            data-category="{{ asset.category_id }}"
+                                            data-tag="{{ asset.asset_tag }}"
+                                            data-name="{{ asset.name }}">
+                                            <td class="ps-3">
+                                                <input class="form-check-input asset-picker-checkbox"
+                                                       type="checkbox"
+                                                       name="assets"
+                                                       value="{{ asset.pk }}"
+                                                       id="id_asset_{{ asset.pk }}"
+                                                       aria-label="Select {{ asset.asset_tag }} - {{ asset.name }}"
+                                                       {% if asset.pk|stringformat:"s" in selected_asset_ids %}checked{% endif %}>
+                                            </td>
+                                            <td>
+                                                <label class="fw-bold text-primary mb-0" for="id_asset_{{ asset.pk }}" style="cursor: pointer;">
+                                                    {{ asset.asset_tag }}
+                                                </label>
+                                            </td>
+                                            <td>
+                                                <label class="mb-0" for="id_asset_{{ asset.pk }}" style="cursor: pointer;">
+                                                    {{ asset.name }}
+                                                </label>
+                                            </td>
+                                            <td class="small text-muted">{{ asset.category.name }}</td>
+                                            <td class="small text-muted">
+                                                {{ asset.brand|default:"—" }}{% if asset.model_number %} / {{ asset.model_number }}{% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                                <div id="assetPickerEmptyFiltered" class="text-center text-muted py-4 small d-none">
+                                    No available assets match your filter.
+                                </div>
+                            {% else %}
+                                <div class="text-center text-muted py-4 small">
+                                    <i class="bi bi-inbox fs-4 d-block mb-1" aria-hidden="true"></i>
+                                    No available assets are currently eligible for assignment.
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Live Review Box -->
+                        <div class="bg-light border rounded-3 p-3 mb-4" id="selectedAssetsSummary">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <span class="small fw-semibold text-dark">
+                                    <i class="bi bi-check2-square text-primary me-1" aria-hidden="true"></i>
+                                    Selected Assets Review:
+                                    <span class="badge bg-primary ms-1" id="selectedAssetsCount">0</span>
+                                </span>
+                                <small class="text-muted">Each selected asset creates a separate Assignment record.</small>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1 mt-2" id="selectedAssetsPills">
+                                <span class="text-muted small">No assets selected yet.</span>
+                            </div>
+                        </div>
+
+                        <!-- Section 3: Notes -->
                         <div class="row g-3">
-
+                            <div class="col-12">
+                                <label for="{{ form.notes.id_for_label }}" class="form-label fw-semibold">
+                                    {{ form.notes.label }}
+                                </label>
+                                {{ form.notes }}
+                                {% for error in form.notes.errors %}
+                                    <div class="text-danger small mt-1">
+                                        <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ error }}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% else %}
+                        <!-- Single-Assignment Edit Mode -->
+                        <div class="row g-3">
                             {% for field in form %}
-
                                 <div class="{% if field.name == 'notes' %}col-12{% else %}col-12 col-md-6{% endif %}">
-
-                                    <label
-                                        for="{{ field.id_for_label }}"
-                                        class="form-label fw-semibold"
-                                    >
+                                    <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
                                         {{ field.label }}
-
                                         {% if field.field.required %}
                                             <span class="text-danger">*</span>
                                         {% endif %}
                                     </label>
 
-
                                     {{ field }}
 
-
                                     {% if field.help_text %}
-                                        <div class="form-text">
-                                            {{ field.help_text }}
-                                        </div>
+                                        <div class="form-text">{{ field.help_text }}</div>
                                     {% endif %}
-
 
                                     {% for error in field.errors %}
                                         <div class="text-danger small mt-1">
-                                            <i class="bi bi-exclamation-circle me-1"></i>
+                                            <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>
                                             {{ error }}
                                         </div>
                                     {% endfor %}
-
                                 </div>
-
                             {% endfor %}
-
                         </div>
-
-
-                        <!-- Form Buttons -->
-                        <div class="border-top mt-4 pt-4">
-
-                            <div class="d-flex flex-wrap gap-2">
-
-                                <button type="submit" class="btn btn-primary px-4">
-                                    <i class="bi bi-check-circle me-1"></i>
-                                    Save Assignment
-                                </button>
-
-                                <a
-                                    href="{% url 'assignment_list' %}"
-                                    class="btn btn-outline-secondary px-4"
-                                >
-                                    <i class="bi bi-x-circle me-1"></i>
-                                    Cancel
-                                </a>
-
-                            </div>
-
-                            <small class="text-muted d-block mt-3">
-                                <i class="bi bi-info-circle me-1"></i>
-                                Fields marked with * are required.
-                            </small>
-
-                        </div>
-
-                    </form>
-
+                    {% endif %}
                 </div>
 
-            </div>
-
+                <!-- Form Actions Footer -->
+                <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <small class="text-muted">
+                        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                        Fields marked with <span class="text-danger">*</span> are required.
+                    </small>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{% url 'assignment_list' %}" class="btn btn-outline-secondary">
+                            Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary px-4" id="saveAssignmentBtn">
+                            <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                            Save Assignment
+                        </button>
+                    </div>
+                </div>
+            </form>
         </div>
 
     </div>
-
 </div>
+{% endblock %}
 
+{% block extra_js %}
+{% if is_create %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const searchInput = document.getElementById("assetPickerSearch");
+    const categorySelect = document.getElementById("assetPickerCategory");
+    const selectVisibleBtn = document.getElementById("selectVisibleAssetsBtn");
+    const clearBtn = document.getElementById("clearSelectedAssetsBtn");
+    const rows = Array.from(document.querySelectorAll(".asset-picker-row"));
+    const checkboxes = Array.from(document.querySelectorAll(".asset-picker-checkbox"));
+    const emptyMsg = document.getElementById("assetPickerEmptyFiltered");
+    const countEl = document.getElementById("selectedAssetsCount");
+    const pillsEl = document.getElementById("selectedAssetsPills");
+    const saveBtn = document.getElementById("saveAssignmentBtn");
+
+    function applyFilter() {
+        const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+        const cat = (categorySelect ? categorySelect.value : "").trim();
+        let visibleCount = 0;
+
+        rows.forEach(function (row) {
+            const matchText = !q || row.dataset.search.includes(q);
+            const matchCat = !cat || row.dataset.category === cat;
+            const visible = matchText && matchCat;
+            row.classList.toggle("d-none", !visible);
+            if (visible) visibleCount += 1;
+        });
+
+        if (emptyMsg) {
+            emptyMsg.classList.toggle("d-none", visibleCount > 0 || rows.length === 0);
+        }
+    }
+
+    function updateSummary() {
+        const selected = checkboxes.filter(function (cb) { return cb.checked; });
+        if (countEl) {
+            countEl.textContent = String(selected.length);
+        }
+        if (pillsEl) {
+            pillsEl.innerHTML = "";
+            if (selected.length === 0) {
+                const span = document.createElement("span");
+                span.className = "text-muted small";
+                span.textContent = "No assets selected yet.";
+                pillsEl.appendChild(span);
+            } else {
+                selected.forEach(function (cb) {
+                    const row = cb.closest(".asset-picker-row");
+                    const tag = row ? row.dataset.tag : cb.value;
+                    const name = row ? row.dataset.name : "";
+                    const badge = document.createElement("span");
+                    badge.className = "badge bg-white text-primary border d-inline-flex align-items-center gap-1 px-2 py-1";
+                    badge.textContent = name ? tag + " — " + name : tag;
+                    pillsEl.appendChild(badge);
+                });
+            }
+        }
+        if (saveBtn) {
+            saveBtn.innerHTML = selected.length > 1
+                ? '<i class="bi bi-check-circle me-1" aria-hidden="true"></i>Assign ' + selected.length + ' Assets'
+                : '<i class="bi bi-check-circle me-1" aria-hidden="true"></i>Save Assignment';
+        }
+    }
+
+    if (searchInput) searchInput.addEventListener("input", applyFilter);
+    if (categorySelect) categorySelect.addEventListener("change", applyFilter);
+    checkboxes.forEach(function (cb) {
+        cb.addEventListener("change", updateSummary);
+    });
+
+    if (selectVisibleBtn) {
+        selectVisibleBtn.addEventListener("click", function () {
+            rows.forEach(function (row) {
+                if (!row.classList.contains("d-none")) {
+                    const cb = row.querySelector(".asset-picker-checkbox");
+                    if (cb) cb.checked = true;
+                }
+            });
+            updateSummary();
+        });
+    }
+
+    if (clearBtn) {
+        clearBtn.addEventListener("click", function () {
+            checkboxes.forEach(function (cb) { cb.checked = false; });
+            updateSummary();
+        });
+    }
+
+    updateSummary();
+});
+</script>
+{% endif %}
 {% endblock %}
